@@ -1,5 +1,6 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Why doesn't #7 see the 16 Dec workout? Is it there, and is Garmin upload on (compare with the key owner)?
-list #7 2026-12-16
+# Read-only: Garmin connection status, and whether data that is not #7's landed in #7's Intervals today.
 garmin #7
 garmin 0
+compare #7 2026-12-15
+recent

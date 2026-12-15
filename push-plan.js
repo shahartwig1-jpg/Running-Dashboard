@@ -247,6 +247,31 @@ async function main() {
 
   // Watch sync settings only: athlete fields whose name mentions garmin/upload, booleans only
   // (nothing personal is printed, the CI log is public).
+  // Read-only: did activities or wellness that are not this athlete's land in his calendar on <day>?
+  // Compares with the key owner's same day. Prints counts, sources and yes/no only (the CI log is public).
+  if (cmd === "compare") {
+    const ath = resolveAthlete(a1);
+    const owner = resolveAthlete("0");
+    const day = a2 || new Date().toISOString().slice(0, 10);
+    const [mine, his] = await Promise.all([ath, owner].map(x => call(x.key, "GET", `/athlete/${x.id}/activities?oldest=${day}&newest=${day}`)));
+    const count = (list, f) => Object.entries(list.reduce((m, a) => (m[f(a) || "?"] = (m[f(a) || "?"] || 0) + 1, m), {})).map(([k, v]) => `${k} x${v}`).join(", ") || "none";
+    console.log(`${ath.label} activities on ${day}: ${mine.length} (source: ${count(mine, a => a.source)}; type: ${count(mine, a => a.type)})`);
+    console.log(`key owner activities on ${day}: ${his.length} (source: ${count(his, a => a.source)})`);
+    const t = a => Date.parse(a.start_date || a.start_date_local);
+    const same = mine.filter(m => his.some(h => Math.abs(t(m) - t(h)) < 120000 &&
+      Math.abs((m.distance || 0) - (h.distance || 0)) <= Math.max(50, 0.02 * (h.distance || 0))));
+    console.log(`${ath.label} activities that match a key-owner activity (start within 2 min, same distance): ${same.length}`);
+    const [w1, w2] = await Promise.all([ath, owner].map(x => call(x.key, "GET", `/athlete/${x.id}/wellness?oldest=${day}&newest=${day}`).catch(e => ({ err: e.status }))));
+    if (w1.err || w2.err) { console.log(`wellness: read failed (HTTP ${w1.err || w2.err})`); return; }
+    const a = w1[0] || {}, b = w2[0] || {};
+    const fields = ["steps", "restingHR", "hrv", "sleepSecs", "weight", "vo2max", "spO2", "kcalConsumed", "sleepScore"];
+    const present = fields.filter(f => a[f] != null);
+    const equal = present.filter(f => b[f] != null && a[f] === b[f]);
+    console.log(`${ath.label} wellness on ${day}: ${present.length ? "has " + present.join(", ") : "none"}`);
+    console.log(`  identical to the key owner's value: ${equal.length ? equal.join(", ") : "none"}`);
+    return;
+  }
+
   if (cmd === "garmin") {
     const ath = resolveAthlete(a1 || "0");
     const a = await call(ath.key, "GET", `/athlete/${ath.id}`);
