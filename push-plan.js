@@ -6,7 +6,7 @@
  *   node push-plan.js list [athleteId] [YYYY-MM-DD]   show the planned events on that day
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
  *
- * athleteId "0" means the owner of the API key. A teammate's id (i123456) tests coach write access.
+ * athleteId "0" means the owner of the API key. A teammate's real id from config.json (e.g. i123456 is only a placeholder) tests coach write access.
  * Uses the same key as fetch-data.js (INTERVALS_API_KEY env var, key.txt, or a roster apiKey).
  */
 
@@ -115,5 +115,5 @@ main().catch(e => {
   console.error(e.message);
   if (e.body) console.error(e.body);
   if (e.status === 403) console.error("403: this key cannot write to that athlete's calendar (coach write access missing?).");
-  process.exit(1);
+  process.exitCode = 1; // not process.exit(): on Windows that can trip a libuv assertion while fetch's socket closes
 });
