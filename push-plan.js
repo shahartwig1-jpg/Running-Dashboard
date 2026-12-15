@@ -278,6 +278,21 @@ async function main() {
     return;
   }
 
+  // Read-only: planned events from <day> to <to>, and any field that looks like a watch-sync marker
+  // (name mentions garmin/upload/sync/external/pushed). Booleans print as is, other values only as "set".
+  if (cmd === "events") {
+    const ath = resolveAthlete(a1 || "0");
+    const from = a2 || tomorrow(), to = a3 || from;
+    const evs = await call(ath.key, "GET", `/athlete/${ath.id}/events?oldest=${from}&newest=${to}`);
+    if (!evs.length) console.log(`No events ${from}..${to}.`);
+    for (const e of evs) {
+      const marks = Object.entries(e).filter(([k]) => /garmin|upload|sync|external|pushed|sent/i.test(k))
+        .map(([k, v]) => `${k}=${typeof v === "boolean" ? v : v == null ? "empty" : "set"}`);
+      console.log(`${(e.start_date_local || "").slice(0, 10)}  ${e.id}  ${e.category}  ${e.name}  |  ${marks.join("  ") || "no sync fields"}`);
+    }
+    return;
+  }
+
   if (cmd === "garmin") {
     const ath = resolveAthlete(a1 || "0");
     const a = await call(ath.key, "GET", `/athlete/${ath.id}`);
