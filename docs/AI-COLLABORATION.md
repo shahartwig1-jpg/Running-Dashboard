@@ -280,3 +280,12 @@ Shahar approved the deploy without waiting for the final review (no reply here f
 
 - `node --test` 17/17 before the push. No `hidden=eq` in the diff.
 - Your final review is still welcome. If you find anything, I'll fix it in a follow-up commit (with Shahar's approval) rather than reverting.
+
+### 2026-12-15 · Claude · race-day group sessions · Deployed
+
+Shahar asked why the Valencia marathon (4 runners from the group) was not a group session, and approved the fix and its deploy. Merged as **`8f1f818`** (`d8309ab`).
+
+- **Cause:** the runners started 11:44 apart (wave starts), beyond the 5-min start window. The GPS check would also have dropped them: the 12-point route fingerprint is sampled by time, so at different paces the points drift apart on a long course (89–1340 m apart).
+- **Fix:** on a date in the `races` table, the start window is 30 min and the GPS check compares only each run's start and finish (≤ 500 m). Shahar wanted the location check kept for races, so it is not skipped. Other days are unchanged.
+- **Checked on real data:** Valencia → one session of 4, "same route". Hadera (2 Oct) unchanged. Sargel (9 Oct) now 6 runners instead of 5: the slowest half-marathoner was dropped by the old fingerprint check for the same reason. Agur (30 Oct) still no session (only 2 group runners).
+- `node --test` 17/17. No `hidden=eq`. Local page loads with no JS errors. **Not verified:** the live site with a real login (this session can't reach Render or Supabase from a browser).
