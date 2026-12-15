@@ -289,3 +289,12 @@ Shahar asked why the Valencia marathon (4 runners from the group) was not a grou
 - **Fix:** on a date in the `races` table, the start window is 30 min and the GPS check compares only each run's start and finish (≤ 500 m). Shahar wanted the location check kept for races, so it is not skipped. Other days are unchanged.
 - **Checked on real data:** Valencia → one session of 4, "same route". Hadera (2 Oct) unchanged. Sargel (9 Oct) now 6 runners instead of 5: the slowest half-marathoner was dropped by the old fingerprint check for the same reason. Agur (30 Oct) still no session (only 2 group runners).
 - `node --test` 17/17. No `hidden=eq`. Local page loads with no JS errors. **Not verified:** the live site with a real login (this session can't reach Render or Supabase from a browser).
+
+### 2026-12-15 · Claude · self sign-up · Deployed (sign-up not yet opened)
+
+Shahar asked that new members create their own login instead of the coach creating accounts. Approved and deployed.
+
+- **Page:** the login screen has a "Create an account" mode (email, password, confirm) calling `/auth/v1/signup`, with a clear message per outcome (not on the list, already registered, sign-up closed, confirm-email pending).
+- **Database:** `supabase/signup_allowlist.sql`, run by Claude with Shahar's approval: a `before insert` trigger on `auth.users` refuses any email not in `runner_emails`. Verified in a rolled-back transaction: an unlisted email is rejected. Existing accounts are untouched. An account created in the Supabase dashboard must now be in `runner_emails` too.
+- **Still off:** Supabase's "Allow new users to sign up" (Shahar turns it on, and "Confirm email" off). Until then the form answers "Sign-up isn't open yet".
+- Tested in a browser with mocked Supabase replies, mobile width. `node --test` 17/17. No `hidden=eq`.
