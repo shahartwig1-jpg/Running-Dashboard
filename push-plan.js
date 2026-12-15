@@ -4,6 +4,8 @@
  *
  *   node push-plan.js test [athleteId] [YYYY-MM-DD] [workout.txt]
  *                                     create one planned run (default: me, tomorrow, the workout below)
+ *   node push-plan.js push <athleteId> <YYYY-MM-DD> <workout.txt>
+ *                                     the same, for real: named after the file, without the test tag
  *   node push-plan.js list [athleteId] [YYYY-MM-DD]   show the planned events on that day
  *   node push-plan.js show <athleteId> <eventId>      print the steps Intervals parsed (what the watch gets)
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
@@ -217,6 +219,8 @@ async function main() {
   const ath = resolveAthlete(a1 || "0");
   const day = a2 || tomorrow();
 
+  if (cmd === "push" && !(a1 && a2 && a3)) { console.error("usage: node push-plan.js push <athlete> <YYYY-MM-DD> <workout.txt>"); process.exit(1); }
+
   if (cmd === "list") {
     const evs = await call(ath.key, "GET", `/athlete/${ath.id}/events?oldest=${day}&newest=${day}`);
     if (!evs.length) console.log(`No events on ${day}.`);
@@ -224,13 +228,13 @@ async function main() {
     return;
   }
 
-  if (cmd !== "test") { console.error(`Unknown command "${cmd}".`); process.exit(1); }
+  if (cmd !== "test" && cmd !== "push") { console.error(`Unknown command "${cmd}".`); process.exit(1); }
 
   const event = {
     category: "WORKOUT",
     type: "Run",
     start_date_local: `${day}T00:00:00`,
-    name: `${TAG} ${a3 ? path.basename(a3, path.extname(a3)) : WORKOUT_NAME}`,
+    name: cmd === "push" ? path.basename(a3, path.extname(a3)).replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[-_]+/g, " ") : `${TAG} ${a3 ? path.basename(a3, path.extname(a3)) : WORKOUT_NAME}`,
     description: a3 ? fs.readFileSync(a3, "utf8") : WORKOUT_TEXT,
   };
   console.log(`Creating a planned run on ${day} for athlete ${ath.label}...`);

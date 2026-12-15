@@ -1,2 +1,6 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-recent
+# Step 1: what is already planned on Wed 16 - Sat 19 Dec (to find the trial workout)
+list 0 2026-12-16
+list 0 2026-12-17
+list 0 2026-12-18
+list 0 2026-12-19
