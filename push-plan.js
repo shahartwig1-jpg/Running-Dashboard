@@ -202,6 +202,16 @@ async function main() {
     return;
   }
 
+  // Watch sync settings only: athlete fields whose name mentions garmin/upload, booleans only
+  // (nothing personal is printed, the CI log is public).
+  if (cmd === "garmin") {
+    const ath = resolveAthlete(a1 || "0");
+    const a = await call(ath.key, "GET", `/athlete/${ath.id}`);
+    const hits = Object.entries(a).filter(([k, v]) => /garmin|upload/i.test(k) && typeof v === "boolean");
+    console.log(`${ath.label}: ` + (hits.length ? hits.map(([k, v]) => `${k}=${v}`).join("  ") : "no garmin/upload switches in the athlete record"));
+    return;
+  }
+
   if (cmd === "delete" || cmd === "show") {
     if (!a1 || !a2) { console.error(`usage: node push-plan.js ${cmd} <athlete> <eventId>`); process.exit(1); }
     const ath = resolveAthlete(a1);
