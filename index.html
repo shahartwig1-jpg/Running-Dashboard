@@ -508,6 +508,7 @@
   #loginScreen .sub, #resetScreen .sub { color: rgba(255,255,255,0.72) !important; }
   #loginScreen input, #resetScreen input { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; color: #fff !important; }
   #loginScreen input::placeholder, #resetScreen input::placeholder { color: rgba(255,255,255,0.5); }
+  #loginScreen button.login-link { background: none; color: rgba(255,255,255,0.72); font-weight: 400; font-size: 13px; margin-top: 14px; text-decoration: underline; }
 
   /* Splash: the brand screen shown while the app loads, then faded out */
   #splash {
@@ -571,8 +572,10 @@
     <div class="sub" style="font-size:12px;color:var(--text-muted)">Login for group members only</div>
     <input type="email" id="loginEmail" placeholder="Email" autocomplete="username">
     <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password">
+    <input type="password" id="loginPassword2" placeholder="Confirm password" autocomplete="new-password" style="display:none">
     <button id="loginBtn" type="button">Log in</button>
     <div class="error" id="loginError"></div>
+    <button id="signupToggle" class="login-link" type="button">New to the group? Create an account</button>
   </div>
 </div>
 
@@ -3225,21 +3228,81 @@ async function attemptLoginFlow() {
   showLogin();
 }
 
+// Self sign-up. Only emails the coach has added to runner_emails can sign up: a trigger on
+// auth.users refuses the rest (supabase/signup_allowlist.sql), whatever this page does.
+async function supabaseSignUp(email, password) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = String(body.msg || body.error_description || body.message || "");
+    const err = new Error(msg || "sign-up failed");
+    err.kind = /already registered|already exists/i.test(msg) ? "exists"
+      : /database error|signup_not_allowed/i.test(msg) ? "not_allowed"
+      : /signups not allowed|disabled/i.test(msg) ? "closed"
+      : /password/i.test(msg) ? "password" : "other";
+    throw err;
+  }
+  return body; // a session ({ access_token, ... }) when "Confirm email" is off, else just the new user
+}
+
+let signupMode = false;
+function setSignupMode(on) {
+  signupMode = on;
+  document.getElementById("loginPassword2").style.display = on ? "" : "none";
+  document.getElementById("loginPassword").autocomplete = on ? "new-password" : "current-password";
+  document.getElementById("loginBtn").textContent = on ? "Create account" : "Log in";
+  document.getElementById("signupToggle").textContent = on ? "Already have an account? Log in" : "New to the group? Create an account";
+  const errEl = document.getElementById("loginError");
+  errEl.textContent = ""; errEl.style.color = "";
+}
+document.getElementById("signupToggle").addEventListener("click", () => setSignupMode(!signupMode));
+
 async function doLogin() {
   const email = document.getElementById("loginEmail").value.trim();
   const password = document.getElementById("loginPassword").value;
   const btn = document.getElementById("loginBtn");
-  btn.disabled = true;
   const errEl = document.getElementById("loginError");
   errEl.textContent = "";
   errEl.style.color = ""; // reset in case a "password updated" success message left it green
   let session;
-  try {
-    session = await supabaseSignIn(email, password);
-  } catch (e) {
-    errEl.textContent = "Wrong email or password";
-    btn.disabled = false;
-    return;
+  if (signupMode) {
+    if (!email) { errEl.textContent = "Enter your email"; return; }
+    if (password.length < 6) { errEl.textContent = "Password must be at least 6 characters"; return; }
+    if (password !== document.getElementById("loginPassword2").value) { errEl.textContent = "Passwords don't match"; return; }
+    btn.disabled = true;
+    try {
+      const res = await supabaseSignUp(email, password);
+      if (!res.access_token) { // "Confirm email" is on in Supabase: the account exists once they click the link
+        setSignupMode(false);
+        errEl.textContent = "Account created. Check your email to confirm it, then log in.";
+        errEl.style.color = "var(--good)";
+        btn.disabled = false;
+        return;
+      }
+      session = res;
+    } catch (e) {
+      errEl.textContent = {
+        exists: "This email already has an account. Log in instead.",
+        not_allowed: "This email isn't on the group list yet. Ask the coach to add it.",
+        closed: "Sign-up isn't open yet. Ask the coach.",
+        password: e.message,
+      }[e.kind] || "Couldn't create the account: " + e.message;
+      btn.disabled = false;
+      return;
+    }
+  } else {
+    btn.disabled = true;
+    try {
+      session = await supabaseSignIn(email, password);
+    } catch (e) {
+      errEl.textContent = "Wrong email or password";
+      btn.disabled = false;
+      return;
+    }
   }
   // Credentials were correct at this point — any error from here on is NOT a password
   // problem, so it must not be reported as one (that's what was hiding the real issue).
@@ -3255,7 +3318,8 @@ async function doLogin() {
   }
 }
 document.getElementById("loginBtn").addEventListener("click", doLogin);
-document.getElementById("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+document.getElementById("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter" && !signupMode) doLogin(); });
+document.getElementById("loginPassword2").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
 // Sign-out also removes this phone from the notification list, so the next person to log in
 // on the same device doesn't inherit (or collide with) the previous person's subscription.
 document.getElementById("signOutBtn").addEventListener("click", async () => {
