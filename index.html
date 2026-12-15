@@ -1548,7 +1548,13 @@ const recDate = ts => new Date(ts * 1000).toLocaleDateString("en-US", { month: "
    A block = 3+ different runners whose runs started within 5 min of each other and cover about the
    same distance (±8 %). Blocks less than 90 min apart are one session (warm-up -> main set ->
    cool-down). No GPS is available, so start time + distance is the whole signal. Needs 3+ runners
-   because two people starting the same minute with the same distance can be a coincidence. */
+   because two people starting the same minute with the same distance can be a coincidence.
+   Race days (a date in the races table) start in waves, so the window is 30 min, and the GPS check
+   compares only where each runner started and finished: the 12-point route fingerprint is sampled by
+   time, not distance, so long runs at different paces drift apart along the course (Valencia 2026:
+   11:44 between the first and last start, fingerprints 89-1340 m apart, starts within ~140 m and
+   identical finishes). */
+const GROUP_RACE_START_WINDOW_S = 30 * 60, GROUP_RACE_ENDS_TOL_M = 500;
 const GROUP_MIN_RUNNERS = 3, GROUP_START_WINDOW_S = 300, GROUP_DIST_TOL = 0.08, GROUP_SESSION_GAP_S = 90 * 60, GROUP_MAIN_RATIO = 1.15;
 const BLOCK_ROLE_LABEL = { main: "Main set", warmup: "Warm-up", cooldown: "Cool-down" };
 const blockLabel = b => BLOCK_ROLE_LABEL[b.role] || (b.session.blocks.length === 1 ? "Group run" : `Block ${b.index + 1} of ${b.session.blocks.length}`);
@@ -1568,14 +1574,19 @@ function sigDistanceM(a, b) { // mean gap between the two routes, in either runn
   const mean = (x, y) => x.reduce((t, p, i) => t + haversineM(p, y[i]), 0) / x.length;
   return Math.min(mean(a, b), mean(a, b.slice().reverse()));
 }
+function sigEndsDistanceM(a, b) { // mean gap between the two starts and the two finishes (pace does not move these)
+  return (haversineM(a[0], b[0]) + haversineM(a[a.length - 1], b[b.length - 1])) / 2;
+}
 // Keeps the runners whose GPS route matches the rest of the block. Needs 3+ routes to judge (otherwise the
 // time + distance verdict stands), and a runner with no GPS is given the benefit of the doubt.
-function confirmSameRoute(members) {
+// On a race day only the start and finish are compared (see GROUP_RACE_ENDS_TOL_M).
+function confirmSameRoute(members, raceDay = false) {
+  const dist = raceDay ? sigEndsDistanceM : sigDistanceM, tol = raceDay ? GROUP_RACE_ENDS_TOL_M : GROUP_ROUTE_TOL_M;
   const withSig = members.filter(m => ROUTE_SIGS[m.activityId]?.length);
   if (withSig.length < 3) return { members, confirmed: false };
-  const total = m => withSig.reduce((t, o) => t + (o === m ? 0 : sigDistanceM(ROUTE_SIGS[m.activityId], ROUTE_SIGS[o.activityId])), 0);
+  const total = m => withSig.reduce((t, o) => t + (o === m ? 0 : dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[o.activityId])), 0);
   const centre = withSig.reduce((best, m) => (best === null || total(m) < total(best)) ? m : best, null); // the route closest to everyone else's
-  const ok = new Set(withSig.filter(m => m === centre || sigDistanceM(ROUTE_SIGS[m.activityId], ROUTE_SIGS[centre.activityId]) <= GROUP_ROUTE_TOL_M).map(m => m.activityId));
+  const ok = new Set(withSig.filter(m => m === centre || dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[centre.activityId]) <= tol).map(m => m.activityId));
   return { members: members.filter(m => !ROUTE_SIGS[m.activityId]?.length || ok.has(m.activityId)), confirmed: true };
 }
 
@@ -1583,7 +1594,9 @@ let groupCache = { src: null, len: -1, sessions: [] };
 const paceOf = a => movingSec(a) / km(a);
 
 function groupSessions() {
-  if (groupCache.src === ACTIVITIES && groupCache.len === ACTIVITIES.length) return groupCache.sessions;
+  if (groupCache.src === ACTIVITIES && groupCache.len === ACTIVITIES.length && groupCache.races === RACES && groupCache.racesLen === RACES.length) return groupCache.sessions;
+  const raceDays = new Set(RACES.map(r => r.date));
+  const windowFor = t => raceDays.has(PD.activityYMD(t)) ? GROUP_RACE_START_WINDOW_S : GROUP_START_WINDOW_S;
   const acts = ACTIVITIES.filter(a => !a.hidden && a.distanceInMeters > 0 && a.durationInSeconds > 0)
     .sort((x, y) => x.startTimeInSeconds - y.startTimeInSeconds);
   const open = [];
@@ -1591,7 +1604,7 @@ function groupSessions() {
     let home = null;
     for (let i = open.length - 1; i >= 0; i--) {
       const b = open[i];
-      if (a.startTimeInSeconds - b.start > GROUP_START_WINDOW_S) break; // sorted by start: everything earlier is even further away
+      if (a.startTimeInSeconds - b.start > windowFor(a.startTimeInSeconds)) break; // sorted by start: everything earlier is even further away
       if (b.members.some(m => m.ownerId === a.ownerId)) continue;
       const avg = b.distSum / b.members.length;
       if (Math.abs(a.distanceInMeters - avg) / avg <= GROUP_DIST_TOL) { home = b; break; }
@@ -1601,7 +1614,7 @@ function groupSessions() {
   }
 
   const blocks = open.filter(b => b.members.length >= GROUP_MIN_RUNNERS).map(b => {
-    const check = confirmSameRoute(b.members);
+    const check = confirmSameRoute(b.members, windowFor(b.start) === GROUP_RACE_START_WINDOW_S);
     return { ...b, members: check.members, confirmed: check.confirmed, distSum: check.members.reduce((t, m) => t + m.distanceInMeters, 0) };
   }).filter(b => b.members.length >= GROUP_MIN_RUNNERS).map(b => {
     const members = b.members.slice().sort((x, y) => paceOf(x) - paceOf(y));
@@ -1609,7 +1622,7 @@ function groupSessions() {
     // Runners who set off with the group but covered a different distance (e.g. stopped early).
     const others = []; const seen = new Set();
     for (const a of acts) {
-      if (Math.abs(a.startTimeInSeconds - b.start) > GROUP_START_WINDOW_S || inBlock.has(a.ownerId) || seen.has(a.ownerId)) continue;
+      if (Math.abs(a.startTimeInSeconds - b.start) > windowFor(b.start) || inBlock.has(a.ownerId) || seen.has(a.ownerId)) continue;
       seen.add(a.ownerId); others.push(a);
     }
     return {
@@ -1638,7 +1651,7 @@ function groupSessions() {
     }
   });
   sessions.reverse(); // newest first
-  groupCache = { src: ACTIVITIES, len: ACTIVITIES.length, sessions };
+  groupCache = { src: ACTIVITIES, len: ACTIVITIES.length, races: RACES, racesLen: RACES.length, sessions };
   return sessions;
 }
 
