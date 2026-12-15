@@ -8,8 +8,12 @@
  *   node push-plan.js show <athleteId> <eventId>      print the steps Intervals parsed (what the watch gets)
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
  *
- * athleteId "0" means the owner of the API key. A teammate's real id from config.json (e.g. i123456 is only a placeholder) tests coach write access.
- * Uses the same key as fetch-data.js (INTERVALS_API_KEY env var, key.txt, or a roster apiKey).
+ *   node push-plan.js roster                          per runner: own key or shared key, and whether reading works
+ *
+ * <athlete> is "0" (the owner of the API key), a real Intervals id, or "#N": the N-th runner
+ * in the roster (ATHLETES_JSON in CI, else config.json). Output names runners only as "#N"
+ * and never prints ids or keys, because CI logs of this public repository are public.
+ * Key: the runner's own apiKey from the roster if it has one, else INTERVALS_API_KEY or key.txt.
  */
 
 const fs = require("fs");
@@ -18,25 +22,44 @@ const path = require("path");
 const BASE = "https://intervals.icu/api/v1";
 const TAG = "[dashboard push test]"; // marks what this script created, so it is easy to spot and delete
 
-function loadKey(athleteId) {
+function loadRoster() {
+  let list = [];
+  try {
+    if (process.env.ATHLETES_JSON) list = JSON.parse(process.env.ATHLETES_JSON);
+    else {
+      const cfgPath = path.join(__dirname, "config.json");
+      if (fs.existsSync(cfgPath)) list = JSON.parse(fs.readFileSync(cfgPath, "utf8")).athletes || [];
+    }
+  } catch (e) {
+    console.error("The roster is not valid JSON."); // never echo its contents
+    process.exit(1);
+  }
+  if (process.env.GITHUB_ACTIONS) // hide ids and keys from the public log, whatever prints them
+    for (const r of list) for (const v of [r.id, r.apiKey]) if (v && v !== "0") console.log(`::add-mask::${v}`);
+  return list;
+}
+
+function sharedKey() {
   if (process.env.INTERVALS_API_KEY) return process.env.INTERVALS_API_KEY;
   const keyPath = path.join(__dirname, "key.txt");
-  if (fs.existsSync(keyPath)) {
-    const k = fs.readFileSync(keyPath, "utf8").trim();
-    if (k) {
-      // A teammate may have their own key in config.json; prefer it for their calendar.
-      const cfgPath = path.join(__dirname, "config.json");
-      if (athleteId !== "0" && fs.existsSync(cfgPath)) {
-        try {
-          const row = (JSON.parse(fs.readFileSync(cfgPath, "utf8")).athletes || []).find(a => a.id === athleteId);
-          if (row && row.apiKey) return row.apiKey;
-        } catch (e) { /* fall back to the coach key */ }
-      }
-      return k;
-    }
-  }
+  const k = fs.existsSync(keyPath) ? fs.readFileSync(keyPath, "utf8").trim() : "";
+  if (k) return k;
   console.error("No API key: set INTERVALS_API_KEY or put it in key.txt.");
   process.exit(1);
+}
+
+// -> { id, key, label, ownKey }
+function resolveAthlete(arg = "0") {
+  const roster = loadRoster();
+  let row;
+  if (/^#\d+$/.test(arg)) {
+    row = roster[+arg.slice(1) - 1];
+    if (!row) { console.error(`No runner ${arg}: the roster has ${roster.length}.`); process.exit(1); }
+  } else {
+    row = roster.find(r => r.id === arg) || { id: arg };
+  }
+  const label = /^#/.test(arg) ? arg : arg === "0" ? "0 (key owner)" : "#" + (roster.indexOf(row) + 1 || "?");
+  return { id: row.id, key: row.apiKey || sharedKey(), label, ownKey: !!row.apiKey };
 }
 
 async function call(key, method, endpoint, body) {
@@ -117,27 +140,38 @@ function report(ev) {
 async function main() {
   const [cmd = "test", a1, a2, a3] = process.argv.slice(2);
 
-  if (cmd === "delete") {
-    if (!a1 || !a2) { console.error("usage: node push-plan.js delete <athleteId> <eventId>"); process.exit(1); }
-    await call(loadKey(a1), "DELETE", `/athlete/${a1}/events/${a2}`);
-    console.log(`Deleted event ${a2} from athlete ${a1}.`);
+  if (cmd === "roster") {
+    const roster = loadRoster();
+    const day = new Date().toISOString().slice(0, 10);
+    for (let i = 0; i < roster.length; i++) {
+      const ath = resolveAthlete("#" + (i + 1));
+      let read;
+      try { await call(ath.key, "GET", `/athlete/${ath.id}/events?oldest=${day}&newest=${day}`); read = "read OK"; }
+      catch (e) { read = `read failed (HTTP ${e.status})`; }
+      console.log(`#${i + 1}  ${ath.id === "0" ? "key owner" : ath.ownKey ? "own key" : "shared key"}  ${read}`);
+    }
     return;
   }
 
-  if (cmd === "show") {
-    if (!a1 || !a2) { console.error("usage: node push-plan.js show <athleteId> <eventId>"); process.exit(1); }
-    const ev = await call(loadKey(a1), "GET", `/athlete/${a1}/events/${a2}`);
-    console.log(`${ev.id}  ${ev.start_date_local}  ${ev.name}`);
-    report(ev);
+  if (cmd === "delete" || cmd === "show") {
+    if (!a1 || !a2) { console.error(`usage: node push-plan.js ${cmd} <athlete> <eventId>`); process.exit(1); }
+    const ath = resolveAthlete(a1);
+    if (cmd === "delete") {
+      await call(ath.key, "DELETE", `/athlete/${ath.id}/events/${a2}`);
+      console.log(`Deleted event ${a2} from athlete ${ath.label}.`);
+    } else {
+      const ev = await call(ath.key, "GET", `/athlete/${ath.id}/events/${a2}`);
+      console.log(`${ev.id}  ${ev.start_date_local}  ${ev.name}`);
+      report(ev);
+    }
     return;
   }
 
-  const athleteId = a1 || "0";
+  const ath = resolveAthlete(a1 || "0");
   const day = a2 || tomorrow();
-  const key = loadKey(athleteId);
 
   if (cmd === "list") {
-    const evs = await call(key, "GET", `/athlete/${athleteId}/events?oldest=${day}&newest=${day}`);
+    const evs = await call(ath.key, "GET", `/athlete/${ath.id}/events?oldest=${day}&newest=${day}`);
     if (!evs.length) console.log(`No events on ${day}.`);
     for (const e of evs) console.log(`${e.id}  ${e.category}  ${e.type || ""}  ${e.name}`);
     return;
@@ -152,11 +186,11 @@ async function main() {
     name: `${TAG} ${a3 ? path.basename(a3, path.extname(a3)) : WORKOUT_NAME}`,
     description: a3 ? fs.readFileSync(a3, "utf8") : WORKOUT_TEXT,
   };
-  console.log(`Creating a planned run on ${day} for athlete ${athleteId}...`);
-  const created = await call(key, "POST", `/athlete/${athleteId}/events`, event);
+  console.log(`Creating a planned run on ${day} for athlete ${ath.label}...`);
+  const created = await call(ath.key, "POST", `/athlete/${ath.id}/events`, event);
   console.log(`OK. Event id ${created.id}: "${created.name}"`);
   report(created);
-  console.log(`Undo: node push-plan.js delete ${athleteId} ${created.id}`);
+  console.log(`Undo: node push-plan.js delete ${a1 || "0"} ${created.id}`);
 }
 
 main().catch(e => {

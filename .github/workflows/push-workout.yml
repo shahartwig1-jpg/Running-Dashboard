@@ -1,9 +1,11 @@
 name: Push workout to Intervals.icu
 
-# Test only, on claude/* branches (never master): when a commit adds or changes a file in
-# workouts/, create it as a planned run for TODAY (Israel time) in the key owner's
-# Intervals.icu calendar. Intervals then uploads it to Garmin if "Upload planned workouts" is on.
-# Undo with: node push-plan.js delete 0 <event id printed in the log>
+# Test only, on claude/* branches (never master). On a commit that touches workouts/:
+#  - each added or changed workouts/*.txt (except run.txt) becomes a planned run for TODAY
+#    (Israel time) in the key owner's Intervals.icu calendar;
+#  - each line of a changed workouts/run.txt runs as "node push-plan.js <line>", e.g.
+#    "delete 0 123", "roster", "test #2 2026-12-20 workouts/5x1km.txt".
+# Runners are named "#N" (their place in ATHLETES_JSON); ids and keys are masked in the log.
 
 on:
   push:
@@ -20,11 +22,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Create the changed workouts for today
+      - name: Run push-plan.js
         env:
           INTERVALS_API_KEY: ${{ secrets.INTERVALS_API_KEY }}
+          ATHLETES_JSON: ${{ secrets.ATHLETES_JSON }}
         run: |
           day=$(TZ=Asia/Jerusalem date +%F)
+          status=0
           for f in $(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'workouts/*.txt'); do
-            node push-plan.js test 0 "$day" "$f"
+            if [ "$f" = workouts/run.txt ]; then
+              while IFS= read -r line || [ -n "$line" ]; do
+                line=${line%$'\r'}
+                case "$line" in ''|'#'*) continue ;; esac
+                if ! [[ "$line" =~ ^(test|list|show|delete|roster)(\ [#A-Za-z0-9._/-]+)*$ ]]; then
+                  echo "Skipped a line that is not a push-plan.js command."; status=1; continue
+                fi
+                echo "> $line"
+                node push-plan.js $line || status=1
+              done < "$f"
+            else
+              node push-plan.js test 0 "$day" "$f" || status=1
+            fi
           done
+          exit $status
