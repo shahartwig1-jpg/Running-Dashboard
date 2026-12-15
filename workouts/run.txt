@@ -1,6 +1,3 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only: Garmin connection status, and whether data that is not #7's landed in #7's Intervals today.
-garmin #7
-garmin 0
+# Read-only: is #7's matching run today the very same recording as the key owner's?
 compare #7 2026-12-15
-recent

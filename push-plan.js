@@ -261,6 +261,12 @@ async function main() {
     const same = mine.filter(m => his.some(h => Math.abs(t(m) - t(h)) < 120000 &&
       Math.abs((m.distance || 0) - (h.distance || 0)) <= Math.max(50, 0.02 * (h.distance || 0))));
     console.log(`${ath.label} activities that match a key-owner activity (start within 2 min, same distance): ${same.length}`);
+    for (const m of same) { // exact equality of several measured fields = the same recording, not two people running together
+      const h = his.find(h => Math.abs(t(m) - t(h)) < 120000);
+      const keys = ["start_date", "distance", "moving_time", "elapsed_time", "average_heartrate", "max_heartrate", "total_elevation_gain", "device_name", "external_id"];
+      console.log(`  identical fields: ${keys.filter(k => m[k] != null && m[k] === h[k]).join(", ") || "none"};` +
+        ` different: ${keys.filter(k => m[k] != null && h[k] != null && m[k] !== h[k]).join(", ") || "none"}`);
+    }
     const [w1, w2] = await Promise.all([ath, owner].map(x => call(x.key, "GET", `/athlete/${x.id}/wellness?oldest=${day}&newest=${day}`).catch(e => ({ err: e.status }))));
     if (w1.err || w2.err) { console.log(`wellness: read failed (HTTP ${w1.err || w2.err})`); return; }
     const a = w1[0] || {}, b = w2[0] || {};
