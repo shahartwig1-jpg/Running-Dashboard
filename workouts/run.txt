@@ -1,6 +1,4 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Step 2: the trial workout was already gone (16-19 Dec were empty); push the four days.
-push 0 2026-12-16 plans/2026-12-16-Intervals-ladder.txt
-push 0 2026-12-17 plans/2026-12-17-Easy-12km-optional.txt
-push 0 2026-12-18 plans/2026-12-18-Easy-10km-plus-8km-progressive.txt
-push 0 2026-12-19 plans/2026-12-19-Easy-12km-optional.txt
+# Before pushing Wed 16 Dec to #7: check the roster and what #7 already has that day.
+roster
+list #7 2026-12-16
