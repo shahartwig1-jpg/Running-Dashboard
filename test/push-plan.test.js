@@ -1,0 +1,25 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const { splitPlanLine, planRow } = require("../push-plan");
+
+test("splitPlanLine takes the Plan: line out of the Intervals description", () => {
+  const r = splitPlanLine("Plan: 12 ק\"מ קל\n\nEasy\n- 12km 5:00-5:45/km Pace\n");
+  assert.strictEqual(r.planText, "12 ק\"מ קל");
+  assert.strictEqual(r.description, "Easy\n- 12km 5:00-5:45/km Pace\n");
+});
+
+test("splitPlanLine leaves a file without a Plan: line as it is (CRLF and BOM too)", () => {
+  const text = "Warmup\r\n- 15m Z2 Pace\r\n";
+  assert.deepStrictEqual(splitPlanLine(text), { planText: null, description: text });
+  assert.strictEqual(splitPlanLine("﻿Plan: x\r\n- 1km Z2 Pace").planText, "x");
+});
+
+test("planRow keys the day like the dashboard: Saturday-before weekStart, weekday 0 = Sunday", () => {
+  const wed = planRow("i1", "2026-12-16", "t");
+  assert.strictEqual(wed.weekStart, "2026-12-12");
+  assert.strictEqual(wed.weekday, 3);
+  const sun = planRow("i1", "2026-12-13", "t");
+  assert.deepStrictEqual([sun.weekStart, sun.weekday], ["2026-12-12", 0]);
+  const sat = planRow("i1", "2026-12-19", "t");
+  assert.deepStrictEqual([sat.weekStart, sat.weekday], ["2026-12-12", 6]);
+});

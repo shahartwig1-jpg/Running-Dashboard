@@ -5,7 +5,11 @@
  *   node push-plan.js test [athleteId] [YYYY-MM-DD] [workout.txt]
  *                                     create one planned run (default: me, tomorrow, the workout below)
  *   node push-plan.js push <athleteId> <YYYY-MM-DD> <workout.txt>
- *                                     the same, for real: named after the file, without the test tag
+ *                                     the same, for real: named after the file, without the test tag,
+ *                                     and also saved as that athlete's day in the dashboard's plan
+ *                                     (Supabase plan_history). A first line "Plan: <text>" in the file
+ *                                     is the dashboard text (else the workout's name), and is not sent
+ *                                     to Intervals.icu.
  *   node push-plan.js list [athleteId] [YYYY-MM-DD]   show the planned events on that day
  *   node push-plan.js show <athleteId> <eventId>      print the steps Intervals parsed (what the watch gets)
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
@@ -24,6 +28,8 @@
 
 const fs = require("fs");
 const path = require("path");
+
+const PD = require("./plan-dates");
 
 const BASE = "https://intervals.icu/api/v1";
 const TAG = "[dashboard push test]"; // marks what this script created, so it is easy to spot and delete
@@ -143,6 +149,43 @@ function report(ev) {
   if (process.env.DEBUG) console.log(JSON.stringify(doc, null, 2));
 }
 
+// A workout file may start with "Plan: <text>": the dashboard's text for that day.
+// -> { planText (or null), description (the rest, sent to Intervals.icu) }
+function splitPlanLine(fileText) {
+  const m = fileText.match(/^\uFEFF?[ \t]*Plan:[ \t]*(.*?)[ \t]*\r?\n/i);
+  if (!m) return { planText: null, description: fileText };
+  return { planText: m[1] || null, description: fileText.slice(m[0].length).replace(/^\s*\n/, "") };
+}
+
+// The plan_history row for one day, keyed the way the dashboard stores weeks
+// (plan-dates.js: weekStart is the Saturday before the week's Sunday, weekday 0 = Sunday).
+function planRow(ownerId, day, text) {
+  return { ownerId, weekStart: PD.planWeekKey(PD.sundayOf(day)), weekday: PD.weekdayOf(day), text, fetchedAt: new Date().toISOString() };
+}
+
+const haveSupabase = () =>
+  !!(process.env.SUPABASE_URL || fs.existsSync(path.join(__dirname, "supabase-url.txt"))) &&
+  !!(process.env.SUPABASE_SERVICE_KEY || fs.existsSync(path.join(__dirname, "supabase-key.txt")));
+
+// Save the pushed workout as that athlete's day in the dashboard. Only that athlete's row is written.
+async function saveToDashboard(ath, day, text) {
+  if (!haveSupabase()) {
+    console.log("Dashboard plan NOT saved: no Supabase credentials here (SUPABASE_URL / SUPABASE_SERVICE_KEY).");
+    process.exitCode = 1;
+    return;
+  }
+  let ownerId = ath.id;
+  if (ownerId === "0") ownerId = String((await call(ath.key, "GET", "/athlete/0")).id); // the key owner's real id
+  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${ownerId}`);
+  try {
+    await require("./supabase").upsertPlanDays([planRow(ownerId, day, text)]);
+    console.log(`Dashboard plan saved for athlete ${ath.label} on ${day}: "${text}"`);
+  } catch (e) {
+    console.log(`Dashboard plan NOT saved (${e.message}).`);
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
   const [cmd = "test", a1, a2, a3] = process.argv.slice(2);
 
@@ -240,21 +283,25 @@ async function main() {
 
   if (cmd !== "test" && cmd !== "push") { console.error(`Unknown command "${cmd}".`); process.exit(1); }
 
+  const file = a3 ? splitPlanLine(fs.readFileSync(a3, "utf8")) : { planText: null, description: WORKOUT_TEXT };
   const event = {
     category: "WORKOUT",
     type: "Run",
     start_date_local: `${day}T00:00:00`,
     name: cmd === "push" ? path.basename(a3, path.extname(a3)).replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[-_]+/g, " ") : `${TAG} ${a3 ? path.basename(a3, path.extname(a3)) : WORKOUT_NAME}`,
-    description: a3 ? fs.readFileSync(a3, "utf8") : WORKOUT_TEXT,
+    description: file.description,
   };
   console.log(`Creating a planned run on ${day} for athlete ${ath.label}...`);
   const created = await call(ath.key, "POST", `/athlete/${ath.id}/events`, event);
   console.log(`OK. Event id ${created.id}: "${created.name}"`);
   report(created);
   console.log(`Undo: node push-plan.js delete ${a1 || "0"} ${created.id}`);
+  if (cmd === "push") await saveToDashboard(ath, day, file.planText || created.name);
 }
 
-main().catch(e => {
+module.exports = { splitPlanLine, planRow };
+
+if (require.main === module) main().catch(e => {
   console.error(e.message);
   if (e.body) console.error(e.body);
   if (e.status === 403) console.error("403: this key cannot write to that athlete's calendar (coach write access missing?).");
