@@ -9,6 +9,8 @@
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
  *
  *   node push-plan.js roster                          per runner: own key or shared key, and whether reading works
+ *   node push-plan.js probe                           per runner: can we write? creates a NOTE on a past date
+ *                                                     (notes never go to the watch) and deletes it at once
  *
  * <athlete> is "0" (the owner of the API key), a real Intervals id, or "#N": the N-th runner
  * in the roster (ATHLETES_JSON in CI, else config.json). Output names runners only as "#N"
@@ -150,6 +152,32 @@ async function main() {
       catch (e) { read = `read failed (HTTP ${e.status})`; }
       console.log(`#${i + 1}  ${ath.id === "0" ? "key owner" : ath.ownKey ? "own key" : "shared key"}  ${read}`);
     }
+    return;
+  }
+
+  if (cmd === "probe") {
+    const roster = loadRoster();
+    const day = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10); // over a year back
+    let leftover = 0;
+    for (let i = 0; i < roster.length; i++) {
+      const ath = resolveAthlete("#" + (i + 1));
+      let created;
+      try {
+        created = await call(ath.key, "POST", `/athlete/${ath.id}/events`,
+          { category: "NOTE", start_date_local: `${day}T00:00:00`, name: `${TAG} write check`, description: "Deleted right away." });
+      } catch (e) {
+        console.log(`#${i + 1}  write FAILED (HTTP ${e.status})`);
+        continue;
+      }
+      try {
+        await call(ath.key, "DELETE", `/athlete/${ath.id}/events/${created.id}`);
+        console.log(`#${i + 1}  write OK (note created and deleted)`);
+      } catch (e) {
+        leftover++;
+        console.log(`#${i + 1}  write OK, but deleting the note FAILED (HTTP ${e.status}): delete #${i + 1} ${created.id}`);
+      }
+    }
+    if (leftover) process.exitCode = 1;
     return;
   }
 

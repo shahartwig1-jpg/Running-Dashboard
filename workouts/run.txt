@@ -1,4 +1,2 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-delete 0 169073368
-delete 0 169090368
-roster
+probe
