@@ -1,0 +1,30 @@
+name: Push workout to Intervals.icu
+
+# Test only, on claude/* branches (never master): when a commit adds or changes a file in
+# workouts/, create it as a planned run for TODAY (Israel time) in the key owner's
+# Intervals.icu calendar. Intervals then uploads it to Garmin if "Upload planned workouts" is on.
+# Undo with: node push-plan.js delete 0 <event id printed in the log>
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["workouts/*.txt"]
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Create the changed workouts for today
+        env:
+          INTERVALS_API_KEY: ${{ secrets.INTERVALS_API_KEY }}
+        run: |
+          day=$(TZ=Asia/Jerusalem date +%F)
+          for f in $(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'workouts/*.txt'); do
+            node push-plan.js test 0 "$day" "$f"
+          done
