@@ -1,2 +1,2 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-probe
+recent

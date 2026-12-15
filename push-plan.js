@@ -9,6 +9,8 @@
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
  *
  *   node push-plan.js roster                          per runner: own key or shared key, and whether reading works
+ *   node push-plan.js recent                          per runner: activities Intervals.icu has in the last 45 days
+ *                                                     (count and newest date only, to check the upstream data)
  *   node push-plan.js probe                           per runner: can we write? creates a NOTE on a past date
  *                                                     (notes never go to the watch) and deletes it at once
  *
@@ -151,6 +153,23 @@ async function main() {
       try { await call(ath.key, "GET", `/athlete/${ath.id}/events?oldest=${day}&newest=${day}`); read = "read OK"; }
       catch (e) { read = `read failed (HTTP ${e.status})`; }
       console.log(`#${i + 1}  ${ath.id === "0" ? "key owner" : ath.ownKey ? "own key" : "shared key"}  ${read}`);
+    }
+    return;
+  }
+
+  if (cmd === "recent") {
+    const roster = loadRoster();
+    const iso = d => new Date(d).toISOString().slice(0, 10);
+    const oldest = iso(Date.now() - 45 * 86400000), newest = iso(Date.now() + 86400000);
+    for (let i = 0; i < roster.length; i++) {
+      const ath = resolveAthlete("#" + (i + 1));
+      try {
+        const acts = await call(ath.key, "GET", `/athlete/${ath.id}/activities?oldest=${oldest}&newest=${newest}`);
+        const dates = acts.map(a => (a.start_date_local || "").slice(0, 10)).filter(Boolean).sort();
+        console.log(`#${i + 1}  ${acts.length} activities since ${oldest}` + (dates.length ? `, newest ${dates[dates.length - 1]}` : ""));
+      } catch (e) {
+        console.log(`#${i + 1}  read failed (HTTP ${e.status})`);
+      }
     }
     return;
   }
