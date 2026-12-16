@@ -36,7 +36,7 @@ jobs:
               while IFS= read -r line || [ -n "$line" ]; do
                 line=${line%$'\r'}
                 case "$line" in ''|'#'*) continue ;; esac
-                if ! [[ "$line" =~ ^(test|push|list|show|delete|roster|probe|recent|garmin|compare|events|uidrepeat|eventkeys)(\ [#A-Za-z0-9._/-]+)*$ ]]; then
+                if ! [[ "$line" =~ ^(test|push|list|show|delete|roster|probe|recent|garmin|compare|events|uidrepeat|eventkeys|extidtest)(\ [#A-Za-z0-9._/-]+)*$ ]]; then
                   echo "Skipped a line that is not a push-plan.js command."; status=1; continue
                 fi
                 echo "> $line"

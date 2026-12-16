@@ -334,6 +334,34 @@ async function main() {
     return;
   }
 
+  // Controlled test (owner-approved): does Intervals.icu keep an external_id we send with the coach's API key?
+  // One plain create (no upsert) on a day with no other workout, read back by id and in the day list,
+  // then (only with "delete") the test event is removed. Never re-sent. Athlete ids are not printed.
+  if (cmd === "extidtest") {
+    if (!a1 || !a2 || !/^\d{4}-\d{2}-\d{2}$/.test(a2) || (a3 && a3 !== "delete")) { console.error("usage: node push-plan.js extidtest <athlete> <YYYY-MM-DD> [delete]"); process.exit(1); }
+    const ath = resolveAthlete(a1);
+    const q = `/athlete/${ath.id}/events?oldest=${a2}&newest=${a2}`;
+    const before = await call(ath.key, "GET", q);
+    if (before.some(e => e.category === "WORKOUT")) { console.log(`STOP: ${a2} already has a workout; nothing sent.`); process.exitCode = 1; return; }
+    const extId = "wbtest_" + require("crypto").randomBytes(8).toString("hex");
+    const body = { category: "WORKOUT", type: "Run", start_date_local: `${a2}T00:00:00`, name: "WB external_id test - not a real workout",
+      external_id: extId, description: "Main set\n- 1km 5:00-5:30/km Pace\n" };
+    const created = await call(ath.key, "POST", `/athlete/${ath.id}/events`, body);
+    console.log(`created: external_id in the answer = ${JSON.stringify(created.external_id ?? null)}  (sent ${extId})  push_errors=${JSON.stringify(created.push_errors ?? null)}`);
+    const one = await call(ath.key, "GET", `/athlete/${ath.id}/events/${created.id}`);
+    console.log(`read by id: external_id kept exactly = ${one.external_id === extId}  (${JSON.stringify(one.external_id ?? null)})  uid=${JSON.stringify(one.uid ?? null)}`);
+    report(one);
+    const day = await call(ath.key, "GET", q);
+    const hits = day.filter(e => e.external_id === extId);
+    console.log(`day list: ${day.length} event(s), ${hits.length} with this external_id, same id = ${hits.length === 1 && String(hits[0].id) === String(created.id)}`);
+    if (a3 === "delete") {
+      await call(ath.key, "DELETE", `/athlete/${ath.id}/events/${created.id}`);
+      const left = (await call(ath.key, "GET", q)).filter(e => String(e.id) === String(created.id)).length;
+      console.log(`test event deleted; still listed: ${left}`);
+    }
+    return;
+  }
+
   if (cmd === "garmin") {
     const ath = resolveAthlete(a1 || "0");
     const a = await call(ath.key, "GET", `/athlete/${ath.id}`);

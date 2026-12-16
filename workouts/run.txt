@@ -1,5 +1,3 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner-approved cleanup: remove only the workout builder's test event on 20 Dec, then confirm the day.
-show 0 169715929
-delete 0 169715929
-events 0 2026-12-20
+# Owner-approved test: does Intervals.icu keep the external_id we send? One create, read back, then delete.
+extidtest 0 2026-12-20 delete
