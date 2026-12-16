@@ -201,6 +201,49 @@
     background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px;
   }
   .plan-edit-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  /* Workout builder (Plans ▸ + Workout) */
+  .plan-add-btn { flex: 0 0 auto; margin-inline-start: auto; font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+  .plan-add-btn:hover { border-color: var(--accent); }
+  .wb { display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
+  .wb-who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wb label.wb-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  .wb input, .wb select { font: inherit; font-size: 16px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 44px; box-sizing: border-box; width: 100%; }
+  .wb input:focus-visible, .wb select:focus-visible, .wb button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .wb-summary { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
+  .wb-summary b { color: var(--text-primary); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .wb-strip { display: flex; align-items: flex-end; gap: 2px; height: 56px; padding: 4px 0; border-bottom: 1px solid var(--grid); }
+  .wb-strip span { display: block; min-width: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+  .wb-strip span.easy { background: var(--baseline); }
+  .wb-strip span.open { background: transparent; border: 1px dashed var(--baseline); border-bottom: none; }
+  .wb-steps { display: flex; flex-direction: column; gap: 8px; }
+  .wb-step { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
+  .wb-step.err { border-color: var(--accent); }
+  .wb-step-head { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; text-align: start; color: var(--text-primary); background: none; border: none; padding: 10px 12px; min-height: 48px; cursor: pointer; }
+  .wb-chip { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; color: var(--text-secondary); border: 1px solid var(--border); }
+  .wb-chip.work { color: var(--accent); border-color: var(--accent); }
+  .wb-step-main { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
+  .wb-step-sub { font-size: 12px; color: var(--text-muted); }
+  .wb-repeat { border: 1px solid var(--baseline); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .wb-repeat-head { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .wb-repeat-head .wb-reps { width: 72px; text-align: center; }
+  .wb-editor { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+  .wb-editor .full { grid-column: 1 / -1; }
+  .wb-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+  .wb-btn { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; min-height: 44px; cursor: pointer; }
+  .wb-btn:hover:not(:disabled) { border-color: var(--baseline); }
+  .wb-btn:disabled { opacity: .45; cursor: default; }
+  .wb-btn.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .wb-btn.danger { color: var(--accent); }
+  .wb-msg { font-size: 12px; color: var(--accent); }
+  .wb-warn { font-size: 12px; color: var(--text-secondary); }
+  .wb-actions { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); margin: 0 -20px -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--surface-1); border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wb-actions .grow { flex: 1 1 auto; font-size: 12px; color: var(--text-muted); }
+  .wb-review { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .wb-review .ltr { direction: ltr; unicode-bidi: isolate; }
+  .wb-status { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--page); border: 1px solid var(--border); }
+  .wb-status.good { border-color: var(--good); }
+  .wb-status.bad { border-color: var(--accent); }
+  @media (max-width: 600px) { .wb-who, .wb-editor { grid-template-columns: 1fr; } }
 
   /* Activity feed (Strava/Garmin-style, replaces the old plain table) */
   .feed-item { display: flex; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--grid); cursor: pointer; }
@@ -686,6 +729,7 @@
 </div>
 
 <script src="plan-dates.js"></script>
+<script src="workout-schema.js"></script>
 <script>
 "use strict";
 
@@ -1270,15 +1314,16 @@ function renderPlan() {
     return;
   }
 
-  if (!days) {
-    el.innerHTML = `<div class="empty-note">No plan saved for this week — tap Edit to add one</div>`;
-    return;
-  }
-  el.innerHTML = days.map((text, i) => `<div class="plan-row${i === todayIdx ? " today" : ""}${isRestText(text) ? " plan-rest" : ""}"${i === todayIdx ? ` aria-current="date"` : ""}>
+  const addBtn = i => WORKOUT_BUILDER_ON
+    ? `<button class="plan-add-btn" type="button" data-wb-day="${PD.addDays(pw.sunday, i)}" aria-label="Add a structured workout on ${WEEKDAY_EN[i]} ${esc(fmtDateEn(pw.day(i)))}">+ Workout</button>` : "";
+  el.innerHTML = (days ? "" : `<div class="empty-note">No plan saved for this week — tap Edit to add one${WORKOUT_BUILDER_ON ? ", or + Workout on a day" : ""}</div>`) +
+    (days || (WORKOUT_BUILDER_ON ? new Array(7).fill("") : [])).map((text, i) => `<div class="plan-row${i === todayIdx ? " today" : ""}${isRestText(text) ? " plan-rest" : ""}"${i === todayIdx ? ` aria-current="date"` : ""}>
       <div class="plan-day">${WEEKDAY_EN[i]}</div>
       <div class="plan-date">${fmtDateEn(pw.day(i))}</div>
       <div class="plan-text">${esc(text) || "—"}</div>
+      ${addBtn(i)}
     </div>`).join("");
+  el.querySelectorAll("[data-wb-day]").forEach(b => b.addEventListener("click", () => openWorkoutBuilder(ownerId, b.dataset.wbDay)));
 }
 
 // Upserts a full 7-day week for one runner into Supabase's plan_history table, using the
@@ -1355,6 +1400,366 @@ async function saveSharedWorkout(weekStartStr, weekday, text, ownerIds) {
     PLAN_HISTORY[ownerId][weekStartStr][weekday] = text;
   }
   notifyPush({ type: "plan", ownerIds });
+}
+
+// ===================== Workout builder (Plans ▸ + Workout) =====================
+// Builds one structured workout for one runner and day, edits it step by step, and sends it to
+// Intervals.icu (then the runner's watch) only after the coach approves the exact version shown.
+// The draft shape, validation, totals and the Intervals.icu text are in workout-schema.js; the
+// send itself is the workout-publish Edge Function, which re-checks everything server-side.
+// Off until the function and supabase/workout_builder.sql are live: set WORKOUT_BUILDER_ON.
+const WORKOUT_BUILDER_ON = true;
+const WORKOUT_PUBLISH_FUNCTION = "workout-publish";
+const WS = window.WorkoutSchema;
+const WB_ROLE_LABEL = { warmup: "Warm-up", work: "Work", recovery: "Recovery", steady: "Steady", cooldown: "Cool-down" };
+
+let wb = null; // { runnerId, item, draftId, draftVersion, open: path|null, phase, result, renderId }
+
+const wbKey = (runnerId, date) => `wb.draft.${(getSession()?.user?.email || "").toLowerCase()}.${runnerId}.${date}`;
+function wbStore() {
+  try { localStorage.setItem(wbKey(wb.runnerId, wb.item.date), JSON.stringify({ item: wb.item, draftId: wb.draftId, draftVersion: wb.draftVersion })); } catch { }
+}
+function wbLoad(runnerId, date) {
+  try { return JSON.parse(localStorage.getItem(wbKey(runnerId, date))); } catch { return null; }
+}
+function wbForget(runnerId, date) { try { localStorage.removeItem(wbKey(runnerId, date)); } catch { } }
+
+function openWorkoutBuilder(runnerId, date) {
+  const saved = wbLoad(runnerId, date);
+  wb = saved && saved.item && saved.item.date === date
+    ? { runnerId, item: saved.item, draftId: saved.draftId || null, draftVersion: saved.draftVersion || null, open: null, phase: "edit", result: null }
+    : { runnerId, item: WS.newItem(date, ""), draftId: null, draftVersion: null, open: null, phase: "edit", result: null };
+  renderWorkoutBuilder();
+  document.getElementById("wbTitle")?.focus();
+}
+
+// "15" = 15 min, "1:30" = 1 min 30 s, "1:02:00" = 1 h 2 min -> seconds; null if not a time
+function wbParseTime(text) {
+  const t = String(text || "").trim();
+  if (/^\d+(\.\d+)?$/.test(t)) return Math.round(parseFloat(t) * 60);
+  let m = t.match(/^(\d+):([0-5]\d)$/); if (m) return +m[1] * 60 + +m[2];
+  m = t.match(/^(\d+):([0-5]\d):([0-5]\d)$/); if (m) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+  return null;
+}
+const wbParseKm = text => { const v = parseFloat(String(text || "").replace(",", ".")); return Number.isFinite(v) ? Math.round(v * 1000) : null; };
+const wbKm = m => `${+(m / 1000).toFixed(2)} km`;
+
+// path "3" = item.steps[3]; "3.1" = step 1 inside repeat 3
+const wbGet = path => { const [a, b] = path.split(".").map(Number); return b === undefined ? wb.item.steps[a] : wb.item.steps[a].steps[b]; };
+const wbList = path => { const [a, b] = path.split(".").map(Number); return b === undefined ? [wb.item.steps, a] : [wb.item.steps[a].steps, b]; };
+
+function wbStepText(s) {
+  const L = s.length, T = s.target;
+  const len = L.type === "time" ? WS.fmtClock(L.seconds) : L.type === "distance" ? wbKm(L.meters) : "until lap";
+  const tgt = T.type === "pace" ? (T.min === T.max ? `@ ${WS.fmtPace(T.min)}/km` : `@ ${WS.fmtPace(T.min)}–${WS.fmtPace(T.max)}/km`) : "no pace target";
+  return { len, tgt };
+}
+
+// Intensity strip: width = time (measured or estimated), height = pace; open targets are outlined, never given a pace.
+function wbStrip(item) {
+  const segs = [];
+  const push = s => {
+    const p = s.target.type === "pace" ? (s.target.min + s.target.max) / 2 : null;
+    const sec = s.length.type === "time" ? s.length.seconds : s.length.type === "distance" && p ? s.length.meters / 1000 * p : 60;
+    segs.push({ sec, p, easy: s.role !== "work" });
+  };
+  for (const s of item.steps) { if (s.kind === "repeat") for (let r = 0; r < s.reps; r++) s.steps.forEach(push); else push(s); }
+  const total = segs.reduce((a, b) => a + b.sec, 0) || 1;
+  return segs.map(g => {
+    const h = g.p ? Math.max(18, Math.min(100, Math.round((480 - g.p) / (480 - 180) * 100))) : 22;
+    return `<span class="${g.p ? (g.easy ? "easy" : "") : "open"}" style="flex:${(g.sec / total).toFixed(4)} 1 0; height:${h}%"></span>`;
+  }).join("");
+}
+
+function wbSummary(item) {
+  const t = WS.totals(item);
+  const time = t.seconds + t.estSeconds, dist = t.meters + t.estMeters;
+  const timeTxt = t.timeUnknown ? (time ? `${WS.fmtClock(time)}+` : "unknown") : (t.estSeconds ? `≈ ${WS.fmtClock(time)}` : WS.fmtClock(time));
+  const distTxt = t.distanceUnknown ? (dist ? `${wbKm(dist)}+` : "unknown") : (t.estMeters ? `≈ ${wbKm(dist)}` : wbKm(dist));
+  return `<div><span>Time</span> <b class="ltr" dir="ltr">${esc(timeTxt)}</b></div><div><span>Distance</span> <b dir="ltr">${esc(distTxt)}</b></div>` +
+    (t.timeUnknown || t.distanceUnknown ? `<div class="wb-warn">"+" = parts with no pace can't be converted; ≈ = estimated from the pace</div>` : "");
+}
+
+function wbErrorsByPath(item) {
+  const map = {};
+  for (const e of WS.validateItem(item)) { const k = e.path.replace(/^steps\.(\d+)(?:\.steps\.(\d+))?.*$/, (m, a, b) => b === undefined ? a : `${a}.${b}`); (map[k] ??= []).push(e); }
+  return map;
+}
+
+function wbStepHtml(s, path, errs) {
+  const { len, tgt } = wbStepText(s);
+  const open = wb.open === path;
+  const myErrs = errs[path] || [];
+  const L = s.length, T = s.target;
+  const editor = !open ? "" : `<div class="wb-editor" data-path="${path}">
+      <label class="wb-field">Step type<select data-f="role">${WS.ROLES.map(r => `<option value="${r}"${r === s.role ? " selected" : ""}>${WB_ROLE_LABEL[r]}</option>`).join("")}</select></label>
+      <label class="wb-field">Measured by<select data-f="ltype"><option value="time"${L.type === "time" ? " selected" : ""}>Time</option><option value="distance"${L.type === "distance" ? " selected" : ""}>Distance</option></select></label>
+      <label class="wb-field">${L.type === "distance" ? "Distance (km)" : "Time (min or m:ss)"}<input data-f="lval" inputmode="decimal" dir="ltr" value="${L.type === "distance" ? +(L.meters / 1000).toFixed(3) : L.type === "time" ? WS.fmtClock(L.seconds) : ""}"></label>
+      <label class="wb-field">Target<select data-f="ttype"><option value="open"${T.type === "open" ? " selected" : ""}>No pace (easy / by feel)</option><option value="pace"${T.type === "pace" ? " selected" : ""}>Pace range</option></select></label>
+      ${T.type === "pace" ? `<label class="wb-field">Fastest (min/km)<input data-f="pmin" inputmode="decimal" dir="ltr" placeholder="4:10" value="${WS.fmtPace(T.min)}"></label>
+      <label class="wb-field">Slowest (min/km)<input data-f="pmax" inputmode="decimal" dir="ltr" placeholder="4:20" value="${WS.fmtPace(T.max)}"></label>` : ""}
+      <div class="wb-tools full">
+        <button class="wb-btn" type="button" data-act="up">Move up</button>
+        <button class="wb-btn" type="button" data-act="down">Move down</button>
+        <button class="wb-btn" type="button" data-act="dup">Duplicate</button>
+        <button class="wb-btn danger" type="button" data-act="del">Delete</button>
+        <button class="wb-btn" type="button" data-act="done">Done</button>
+      </div>
+      <div class="wb-msg full" data-f="msg" role="status"></div>
+    </div>`;
+  return `<div class="wb-step${myErrs.some(e => !e.soft) ? " err" : ""}">
+      <button class="wb-step-head" type="button" data-toggle="${path}" aria-expanded="${open}">
+        <span class="wb-chip ${s.role === "work" ? "work" : ""}">${WB_ROLE_LABEL[s.role] || "?"}</span>
+        <span class="wb-step-main"><span dir="ltr">${esc(len)}</span><div class="wb-step-sub" dir="ltr">${esc(tgt)}</div></span>
+      </button>
+      ${myErrs.map(e => `<div class="${e.soft ? "wb-warn" : "wb-msg"}" style="padding:0 12px 8px">${esc(e.message)}</div>`).join("")}
+      ${editor}
+    </div>`;
+}
+
+function renderWorkoutBuilder() {
+  const renderId = ++plansRenderId;
+  const sheet = document.getElementById("sheet");
+  const runner = RUNNERS.find(r => r.id === wb.runnerId);
+  const item = wb.item;
+  const errs = wbErrorsByPath(item);
+  const blocking = WS.blockingErrors(item);
+
+  let body;
+  if (wb.phase === "edit") {
+    body = `
+      <div class="wb-who">
+        <label class="wb-field">Runner<input value="${esc(runner?.name || "")}" disabled></label>
+        <label class="wb-field">Date<input type="date" id="wbDate" value="${esc(item.date)}"></label>
+      </div>
+      <label class="wb-field">Workout name<input id="wbTitle" maxlength="${WS.LIMITS.titleLength}" placeholder="e.g. Intervals ladder" value="${esc(item.title)}"></label>
+      ${[...(item.title.trim() ? errs.title || [] : []), ...(errs.date || []), ...(errs.steps || [])].filter(e => !e.soft).map(e => `<div class="wb-msg">${esc(e.message)}</div>`).join("")}
+      <div class="wb-summary" aria-live="polite">${wbSummary(item)}</div>
+      <div class="wb-strip" aria-hidden="true">${wbStrip(item)}</div>
+      <div class="wb-steps">
+        ${item.steps.map((s, i) => s.kind === "repeat" ? `<div class="wb-repeat">
+            <div class="wb-repeat-head">
+              <button class="wb-btn" type="button" data-reps="${i}" data-d="-1" aria-label="Fewer repeats">−</button>
+              <input class="wb-reps" data-repsinput="${i}" inputmode="numeric" value="${s.reps}" aria-label="Repeats"><span>×</span>
+              <button class="wb-btn" type="button" data-reps="${i}" data-d="1" aria-label="More repeats">+</button>
+              <span style="flex:1"></span>
+              <button class="wb-btn danger" type="button" data-delrep="${i}">Remove</button>
+            </div>
+            ${(errs[String(i)] || []).filter(e => /reps|steps$/.test(e.path)).map(e => `<div class="wb-msg">${esc(e.message)}</div>`).join("")}
+            ${s.steps.map((c, j) => wbStepHtml(c, `${i}.${j}`, errs)).join("")}
+            <button class="wb-btn" type="button" data-addin="${i}">+ Step in this repeat</button>
+          </div>` : wbStepHtml(s, String(i), errs)).join("")}
+      </div>
+      <div class="wb-tools">
+        <button class="wb-btn" type="button" id="wbAddStep">+ Step</button>
+        <button class="wb-btn" type="button" id="wbAddRepeat">+ Repeat</button>
+      </div>
+      <div class="wb-actions">
+        <span class="grow" id="wbSaved">${blocking.length ? esc(item.title.trim() ? "Fix the marked steps to continue" : "Name the workout to continue") : "Draft kept on this device"}</span>
+        <button class="wb-btn primary" type="button" id="wbReview"${blocking.length ? " disabled" : ""}>Review & send</button>
+      </div>`;
+  } else {
+    const r = wb.result;
+    const warnings = WS.validateItem(item).filter(e => e.soft);
+    const status = !r ? "" : r.kind === "accepted"
+      ? `<div class="wb-status good" role="status"><b>Accepted by Intervals.icu.</b> ${r.planSaved ? "Added to the plan." : esc(r.planError || "The dashboard plan was not updated: send again to repair it.")}
+          ${r.garmin && !r.garmin.uploadWorkouts ? `<br>This runner's Intervals.icu doesn't upload planned workouts to Garmin yet, so it won't reach the watch until they turn it on.` : `<br>Watch sync not confirmed: Intervals.icu sends it to Garmin on its own schedule.`}
+          ${r.pushErrors ? `<br>Intervals.icu reported a device sync error for this workout.` : ""}
+          ${r.readBackDiffs ? `<br>Intervals.icu read part of it differently: ${esc(r.readBackDiffs.join("; "))}` : ""}</div>`
+      : r.kind === "conflict" ? `<div class="wb-status bad" role="status">This day already has: ${esc(r.existing.join(", "))}. Add this workout as well, or skip it?</div>`
+      : r.kind === "skipped" ? `<div class="wb-status" role="status">Skipped: the day already has a workout. Nothing was sent.</div>`
+      : r.kind === "uncertain" ? `<div class="wb-status bad" role="status">No clear answer from Intervals.icu. It may or may not have been saved: “Check and retry” looks first and never creates a second copy.</div>`
+      : `<div class="wb-status bad" role="status">${esc(r.message || "Not sent.")} Your draft is kept.</div>`;
+    const sending = wb.phase === "sending";
+    body = `
+      <div class="wb-review">
+        <div><b>${esc(item.title)}</b></div>
+        <div>For <b>${esc(runner?.name || "")}</b> on <b>${esc(WEEKDAY_EN[PD.weekdayOf(item.date)])} ${esc(fmtDateEn(PD.labelDate(item.date)))}</b></div>
+        <div class="wb-summary">${wbSummary(item)}</div>
+        <div class="wb-strip" aria-hidden="true">${wbStrip(item)}</div>
+        <div class="ltr" dir="ltr" style="font-size:13px; color:var(--text-secondary)">${esc(WS.toPlanText(item))}</div>
+        ${warnings.map(e => `<div class="wb-warn">${esc(e.message)}</div>`).join("")}
+      </div>
+      ${status}
+      <div class="wb-actions">
+        ${r && r.kind === "accepted" ? `<span class="grow"></span><button class="wb-btn" type="button" id="wbNew">New workout</button><button class="wb-btn primary" type="button" id="wbBack">Back to plans</button>`
+        : r && r.kind === "conflict" ? `<button class="wb-btn" type="button" id="wbEdit">Edit</button><span class="grow"></span><button class="wb-btn" type="button" data-collision="skip"${sending ? " disabled" : ""}>Skip this day</button><button class="wb-btn primary" type="button" data-collision="add"${sending ? " disabled" : ""}>Add as well</button>`
+        : `<button class="wb-btn" type="button" id="wbEdit"${sending ? " disabled" : ""}>Edit</button><span class="grow">${sending ? "Sending…" : "Nothing is sent until you approve"}</span>
+           <button class="wb-btn primary" type="button" id="wbSend"${sending ? " disabled" : ""}>${r && r.kind === "uncertain" ? "Check and retry" : r ? "Try again" : "Approve & send to Intervals.icu"}</button>`}
+      </div>`;
+  }
+
+  sheet.innerHTML = `<div class="sheet-head"><div><h3>${wb.phase === "edit" ? "New workout" : "Review workout"}</h3></div>
+      <button class="close-btn" id="wbClose">‹ Plans</button></div>
+    <div class="wb" id="wbRoot">${body}</div>`;
+
+  document.getElementById("wbClose").addEventListener("click", () => { wb = null; renderPlan(); });
+  if (wb.phase === "edit") wbWireEditor(); else wbWireReview(renderId);
+}
+
+function wbChanged(rerender = true) {
+  wb.draftVersion = null; // any change invalidates what was reviewed
+  wbStore();
+  if (rerender) renderWorkoutBuilder();
+}
+
+function wbWireEditor() {
+  const root = document.getElementById("wbRoot");
+  document.getElementById("wbTitle").addEventListener("input", e => {
+    wb.item.title = e.target.value; wbChanged(false);
+    const blocked = WS.blockingErrors(wb.item).length > 0;
+    document.getElementById("wbReview").disabled = blocked;
+    document.getElementById("wbSaved").textContent = blocked ? (wb.item.title.trim() ? "Fix the marked steps to continue" : "Name the workout to continue") : "Draft kept on this device";
+  });
+  document.getElementById("wbDate").addEventListener("change", e => {
+    if (!e.target.value) return;
+    wbForget(wb.runnerId, wb.item.date);
+    wb.item.date = e.target.value; wbChanged();
+  });
+  root.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => {
+    wb.open = wb.open === b.dataset.toggle ? null : b.dataset.toggle;
+    renderWorkoutBuilder();
+    document.querySelector(`[data-toggle="${wb.open || b.dataset.toggle}"]`)?.focus();
+  }));
+  root.querySelectorAll("[data-reps]").forEach(b => b.addEventListener("click", () => {
+    const r = wb.item.steps[+b.dataset.reps];
+    r.reps = Math.max(1, Math.min(WS.LIMITS.reps[1], r.reps + +b.dataset.d)); wbChanged();
+    document.querySelector(`[data-reps="${b.dataset.reps}"][data-d="${b.dataset.d}"]`)?.focus();
+  }));
+  root.querySelectorAll("[data-repsinput]").forEach(inp => inp.addEventListener("change", () => {
+    const v = parseInt(inp.value, 10); wb.item.steps[+inp.dataset.repsinput].reps = Number.isFinite(v) ? v : 0; wbChanged();
+  }));
+  root.querySelectorAll("[data-delrep]").forEach(b => b.addEventListener("click", () => {
+    if (!confirm("Remove this repeat and its steps?")) return;
+    wb.item.steps.splice(+b.dataset.delrep, 1); wb.open = null; wbChanged();
+  }));
+  root.querySelectorAll("[data-addin]").forEach(b => b.addEventListener("click", () => {
+    const r = wb.item.steps[+b.dataset.addin];
+    r.steps.push(WS.newStep("recovery")); wb.open = `${b.dataset.addin}.${r.steps.length - 1}`; wbChanged();
+  }));
+  document.getElementById("wbAddStep").addEventListener("click", () => {
+    const cdAt = wb.item.steps.findIndex(s => s.kind === "step" && s.role === "cooldown");
+    const at = cdAt === -1 ? wb.item.steps.length : cdAt; // new steps go before the cool-down
+    wb.item.steps.splice(at, 0, WS.newStep("work")); wb.open = String(at); wbChanged();
+  });
+  document.getElementById("wbAddRepeat").addEventListener("click", () => {
+    const cdAt = wb.item.steps.findIndex(s => s.kind === "step" && s.role === "cooldown");
+    const at = cdAt === -1 ? wb.item.steps.length : cdAt;
+    wb.item.steps.splice(at, 0, { kind: "repeat", reps: 4, steps: [WS.newStep("work"), WS.newStep("recovery")] });
+    wb.item.steps[at].steps[0].length = { type: "time", seconds: 120 };
+    wb.item.steps[at].steps[1].length = { type: "time", seconds: 60 };
+    wb.open = `${at}.0`; wbChanged();
+  });
+
+  const ed = root.querySelector(".wb-editor");
+  if (ed) {
+    const path = ed.dataset.path, s = wbGet(path);
+    const msg = ed.querySelector('[data-f="msg"]');
+    const f = name => ed.querySelector(`[data-f="${name}"]`);
+    f("role").addEventListener("change", e => { s.role = e.target.value; wbChanged(); });
+    f("ltype").addEventListener("change", e => {
+      s.length = e.target.value === "distance" ? { type: "distance", meters: 1000 } : { type: "time", seconds: 300 }; wbChanged();
+    });
+    f("lval").addEventListener("change", e => {
+      if (s.length.type === "distance") { const m = wbParseKm(e.target.value); if (m === null) { msg.textContent = "Type the distance in km, e.g. 0.4 or 12"; return; } s.length.meters = m; }
+      else { const sec = wbParseTime(e.target.value); if (sec === null) { msg.textContent = "Type minutes (15) or m:ss (1:30)"; return; } s.length.seconds = sec; }
+      wbChanged();
+    });
+    f("ttype").addEventListener("change", e => {
+      s.target = e.target.value === "pace" ? { type: "pace", min: 270, max: 285 } : { type: "open" }; wbChanged();
+    });
+    for (const k of ["pmin", "pmax"]) f(k)?.addEventListener("change", e => {
+      const v = WS.parsePace(e.target.value);
+      if (v === null) { msg.textContent = "Type a pace as m:ss, e.g. 4:15"; return; }
+      s.target[k === "pmin" ? "min" : "max"] = v; wbChanged();
+    });
+    ed.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => {
+      const [list, i] = wbList(path);
+      const parentPath = path.includes(".") ? path.split(".")[0] + "." : "";
+      const act = b.dataset.act;
+      if (act === "up" && i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; wb.open = parentPath + (i - 1); }
+      else if (act === "down" && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; wb.open = parentPath + (i + 1); }
+      else if (act === "dup") { list.splice(i + 1, 0, JSON.parse(JSON.stringify(list[i]))); wb.open = parentPath + (i + 1); }
+      else if (act === "del") { list.splice(i, 1); wb.open = null; }
+      else if (act === "done") { wb.open = null; }
+      wbChanged();
+      if (act === "done") document.querySelector(`[data-toggle="${path}"]`)?.focus();
+    }));
+  }
+
+  document.getElementById("wbReview").addEventListener("click", () => {
+    if (WS.blockingErrors(wb.item).length) return;
+    wb.phase = "review"; wb.result = null; wb.open = null; renderWorkoutBuilder();
+    document.getElementById("wbSend")?.focus();
+  });
+}
+
+// Saves the exact version being approved to workout_drafts (RLS: the coach's own), and returns it.
+async function wbSaveDraft() {
+  let session = getSession();
+  if (sessionExpiresSoon(session)) session = await refreshSession();
+  const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json", Prefer: "return=representation" };
+  const body = JSON.stringify({ athlete_id: wb.runnerId, items: [wb.item] });
+  const res = wb.draftId
+    ? await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?id=eq.${encodeURIComponent(wb.draftId)}&select=id,version`, { method: "PATCH", headers, body })
+    : await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?select=id,version`, { method: "POST", headers, body });
+  if (!res.ok) throw new Error("The draft couldn't be saved");
+  const [row] = await res.json();
+  if (!row) throw new Error("The draft couldn't be saved");
+  wb.draftId = row.id; wb.draftVersion = row.version; wbStore();
+  return session;
+}
+
+async function wbSend(renderId, collision) {
+  wb.phase = "sending"; renderWorkoutBuilder();
+  let out;
+  try {
+    let session = getSession();
+    if (!wb.draftVersion) session = await wbSaveDraft(); // the version reviewed on this screen
+    else if (sessionExpiresSoon(session)) session = await refreshSession();
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/${WORKOUT_PUBLISH_FUNCTION}`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ draftId: wb.draftId, version: wb.draftVersion, itemUids: [wb.item.uid], ...(collision ? { collision } : {}) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 409 && data.code === "conflict") out = { kind: "conflict", existing: data.conflicts?.[0]?.existing || ["a workout"] };
+    else if (res.status === 409 && data.code === "stale_version") { wb.draftVersion = null; out = { kind: "failed", message: "The draft changed since you reviewed it. Review it again." }; }
+    else if (!res.ok) out = { kind: "failed", message: data.error || `Not sent (error ${res.status}).` };
+    else {
+      const r = data.results?.[0] || {};
+      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, planError: r.planError, pushErrors: r.pushErrors, readBackDiffs: r.readBackDiffs, garmin: data.garmin }
+        : r.status === "skipped_conflict" ? { kind: "skipped" }
+        : r.status === "uncertain" || r.status === "pending" ? { kind: "uncertain" }
+        : { kind: "failed", message: r.error || "Intervals.icu didn't accept it." };
+    }
+  } catch (e) {
+    out = { kind: "uncertain" }; // no answer: the server may have sent it; the retry reconciles by uid
+  }
+  if (!wb || !document.getElementById("wbRoot")) return; // the coach left the builder meanwhile: the result stays in workout_publications
+  wb.phase = "review"; wb.result = out;
+  if (out.kind === "accepted") {
+    if (out.planSaved) {
+      const weekStart = PD.planWeekKey(PD.sundayOf(wb.item.date)), wd = PD.weekdayOf(wb.item.date);
+      PLAN_HISTORY[wb.runnerId] ??= {};
+      PLAN_HISTORY[wb.runnerId][weekStart] ??= new Array(7).fill(null);
+      const cur = PLAN_HISTORY[wb.runnerId][weekStart][wd];
+      const add = WS.toPlanText(wb.item);
+      PLAN_HISTORY[wb.runnerId][weekStart][wd] = !cur || isRestText(cur) ? add : cur.includes(add) ? cur : `${cur} + ${add}`;
+      notifyPush({ type: "plan", ownerIds: [wb.runnerId] });
+    }
+    wbForget(wb.runnerId, wb.item.date);
+  }
+  renderWorkoutBuilder();
+  document.querySelector("#wbRoot .wb-status")?.focus?.();
+}
+
+function wbWireReview(renderId) {
+  document.getElementById("wbEdit")?.addEventListener("click", () => { wb.phase = "edit"; wb.result = null; renderWorkoutBuilder(); });
+  document.getElementById("wbSend")?.addEventListener("click", e => { e.currentTarget.disabled = true; wbSend(renderId); });
+  document.querySelectorAll("[data-collision]").forEach(b => b.addEventListener("click", () => wbSend(renderId, b.dataset.collision)));
+  document.getElementById("wbBack")?.addEventListener("click", () => { wb = null; renderPlan(); });
+  document.getElementById("wbNew")?.addEventListener("click", () => openWorkoutBuilder(wb.runnerId, wb.item.date));
 }
 
 // Short step count for chart labels: 12k, 8.4k, 950.
