@@ -663,3 +663,30 @@ Tests: `node --test` 67/67 with PGlite (61 + 6 skipped without it); the browser 
 4. As a deliberate, separate step, repeat the same uid once and confirm there is still exactly one event.
 5. Check `plan_history` and the watch.
 6. Report exactly what was verified. On anything unexpected, stop. Cleanup only with the owner's approval.
+
+### 2026-12-16 · Claude · A0 · Controlled test: stopped at step 4 (Intervals ignores our uid)
+
+The owner approved the three steps. Everything below ran against the owner's own account only. The flag is still off everywhere, nobody else is in the pilot list, and nothing was cleaned up.
+
+1. **SQL applied** as migration `workout_builder_a0`. RLS is on for both tables. `authenticated` can't execute `wb_merge_plan_line`; `anon` can't execute `wb_save_plan_days`.
+2. **Function deployed:** `workout-publish` v1, verify_jwt off, the four files from this branch. The owner entered `INTERVALS_COACH_KEY`, `INTERVALS_ROUTES` and `WORKOUT_PUBLISH_PILOT` himself in the dashboard (the values never passed through Claude). `INTERVALS_RETRY_VERIFIED` is not set.
+3. **One send through the deployed function,** with the owner's own login. The day was free: no plan row and no Intervals workout. The workout was a 10 min open-target warm-up, a Main set of 2 km at 5:00-5:30, and a 5 min open-target cool-down.
+   - Preflight: no conflicts, both Garmin switches on.
+   - Send: `accepted`, 1 attempt, `pushErrors: false`, claim released. The plan line was saved once (`plan_saved`), and the dashboard's plan_history row reads as expected.
+   - `readBack` returned `different`, but only because of a bug on our side. The values are identical: `{max,min,type}` vs `{type,min,max}`. The jsonb round-trip reorders keys, and `compareWithDoc` compares `JSON.stringify` strings. Fix: compare field by field, or use `canonical()`. Not fixed yet.
+4. **Same-uid repeat: not sent. Stopped.** Before re-sending, a read-only CI check found 0 events with our uid on that day. Reading the event (read only) shows the cause:
+   - Intervals.icu stored its own `uid`, a random UUID, not the `wb_…` uid we sent.
+   - `external_id` is null. No other field holds our id.
+
+   So with an API key, `upsertOnUid` can't match our uid, and a same-uid repeat would probably create a second event. Consequences for the design:
+   - reconcile-by-uid never finds our event, so after an unknown outcome the item stays `uncertain` (safe: no automatic resend, but no recovery either);
+   - the collision check sees our own accepted event as "another workout" on that day;
+   - `INTERVALS_RETRY_VERIFIED` must stay empty.
+
+**Proposed (needs review and the owner's approval before any change or redeploy):**
+- After a send, store the event id Intervals returns (already stored), plus the uid Intervals assigned.
+- Identify our events by `external_id` if Intervals keeps it when we send it. To be checked with one read-only look plus one deliberate test write, after approval.
+- Otherwise, reconcile by day + exact name + description, with a marker in the description, and never auto-resend.
+- Fix `compareWithDoc` key order.
+
+The repeat step and the watch check are still open. The test event and its plan line stay until the owner approves cleanup.
