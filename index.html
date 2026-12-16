@@ -243,6 +243,9 @@
   .wb-status { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--page); border: 1px solid var(--border); }
   .wb-status.good { border-color: var(--good); }
   .wb-status.bad { border-color: var(--accent); }
+  .wb input.bad { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .wb-link { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: none; border: none; padding: 4px; min-height: 32px; text-decoration: underline; cursor: pointer; }
+  .wb-check { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
   @media (max-width: 600px) { .wb-who, .wb-editor { grid-template-columns: 1fr; } }
 
   /* Activity feed (Strava/Garmin-style, replaces the old plain table) */
@@ -1294,13 +1297,27 @@ function renderPlan() {
         <span id="planSaveStatus" style="font-size:12px; color:var(--text-muted);"></span>
       </div>`;
     const saveBtn = document.getElementById("planSaveBtn");
+    const loaded = source.map(t => (t || "").trim()); // what this editor started from
     saveBtn.addEventListener("click", async () => {
       const status = document.getElementById("planSaveStatus");
       const texts = [...el.querySelectorAll(".plan-edit-input")].map(inp => inp.value.trim());
       saveBtn.disabled = true; // no double submit while the first one is on its way
       status.textContent = "Saving…";
       try {
-        await savePlanWeek(ownerId, weekStartStr, texts); // updates PLAN_HISTORY whatever the panel shows now
+        if (wbEnabled()) {
+          // The workout builder may add a line to this week at any time: save only the changed
+          // days, and only if they still hold what this editor loaded.
+          const r = await savePlanDaysChecked(ownerId, weekStartStr, loaded, texts);
+          if (!r.ok) {
+            if (!plansViewIs(renderId)) return;
+            renderPlan(); // shows the newer text; the coach's own edits to other days are put back below
+            const again = [...document.querySelectorAll("#planChart .plan-edit-input")];
+            texts.forEach((t, i) => { if (!r.conflicts.includes(i) && again[i]) again[i].value = t; });
+            const st = document.getElementById("planSaveStatus");
+            if (st) st.textContent = `Not saved: ${r.conflicts.map(i => WEEKDAY_EN[i]).join(", ")} changed meanwhile (the newer text is shown). Check it and save again.`;
+            return;
+          }
+        } else await savePlanWeek(ownerId, weekStartStr, texts); // updates PLAN_HISTORY whatever the panel shows now
         if (!plansViewIs(renderId)) return; // the coach moved on: leave whatever is on screen alone
         plansEditing = false;
         renderPlan();
@@ -1339,6 +1356,27 @@ async function savePlanWeek(ownerId, weekStartStr, texts) {
   PLAN_HISTORY[ownerId] ??= {};
   PLAN_HISTORY[ownerId][weekStartStr] = texts;
   notifyPush({ type: "plan", ownerIds: [ownerId] });
+}
+
+// Compare-and-set save (wb_save_plan_days, workout_builder.sql): only the days that changed,
+// only if each still holds `loaded`. -> { ok, conflicts: [weekday], days: [7 texts] }; PLAN_HISTORY
+// gets the server's week either way.
+async function savePlanDaysChecked(ownerId, weekStartStr, loaded, texts) {
+  let session = getSession();
+  if (sessionExpiresSoon(session)) session = await refreshSession();
+  const days = texts.map((text, weekday) => ({ weekday, expected: loaded[weekday] || "", text })).filter(d => d.text !== d.expected);
+  if (!days.length) return { ok: true, conflicts: [] };
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/wb_save_plan_days`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_owner: ownerId, p_week: weekStartStr, p_days: days }),
+  });
+  if (!res.ok) throw new Error(`save failed (${res.status})`);
+  const r = await res.json();
+  PLAN_HISTORY[ownerId] ??= {};
+  PLAN_HISTORY[ownerId][weekStartStr] = r.days.map(t => t || null);
+  if (r.ok) notifyPush({ type: "plan", ownerIds: [ownerId] });
+  return r;
 }
 
 // One workout, applied to several runners' plans at once — e.g. a shared group session
@@ -1421,35 +1459,103 @@ const WORKOUT_PUBLISH_FUNCTION = "workout-publish";
 const WS = window.WorkoutSchema;
 const WB_ROLE_LABEL = { warmup: "Warm-up", work: "Work", recovery: "Recovery", steady: "Steady", cooldown: "Cool-down" };
 
-let wb = null; // { runnerId, item, draftId, draftVersion, open: path|null, phase, result, renderId }
+// One builder at a time: wb is the open one. Every async step (save, preflight, send) works on
+// a captured `op` (runner, workout uid, versions), never on wb after an await: its outcome is
+// stored for THAT workout, and shown only if that same workout is still the one on screen.
+let wb = null; // { runnerId, item, draftId, serverVersion, reviewedVersion, attempt, open, invalid, phase, result, preflight, otherTab }
 
+// Local copy, per coach, runner and day: { item, draftId, serverVersion, attempt }.
+// attempt = what the last send of THIS item (uid) did: { status, at, result }. While it is
+// "sending" / "uncertain" / "in_progress" the workout is locked: it may already be in Intervals.icu.
 const wbKey = (runnerId, date) => `wb.draft.${(getSession()?.user?.email || "").toLowerCase()}.${runnerId}.${date}`;
-function wbStore() {
-  try { localStorage.setItem(wbKey(wb.runnerId, wb.item.date), JSON.stringify({ item: wb.item, draftId: wb.draftId, draftVersion: wb.draftVersion })); } catch { }
+function wbStore(st = wb) {
+  try { localStorage.setItem(wbKey(st.runnerId, st.item.date), JSON.stringify({ item: st.item, draftId: st.draftId, serverVersion: st.serverVersion, attempt: st.attempt })); } catch { }
 }
 function wbLoad(runnerId, date) {
   try { return JSON.parse(localStorage.getItem(wbKey(runnerId, date))); } catch { return null; }
 }
 function wbForget(runnerId, date) { try { localStorage.removeItem(wbKey(runnerId, date)); } catch { } }
+// Writes an outcome into the stored copy of op's workout only (never over another workout).
+function wbPersist(op, patch) {
+  const rec = wbLoad(op.runnerId, op.date);
+  if (!rec || !rec.item || rec.item.uid !== op.uid) return;
+  try { localStorage.setItem(wbKey(op.runnerId, op.date), JSON.stringify({ ...rec, ...patch })); } catch { }
+}
+const wbSame = op => !!wb && wb.runnerId === op.runnerId && wb.item.uid === op.uid; // op's workout is on screen
+const wbVisible = () => !!document.getElementById("wbRoot");
+const wbLocked = st => !!st.attempt && ["sending", "uncertain", "in_progress"].includes(st.attempt.status);
+const wbCanon = v => Array.isArray(v) ? `[${v.map(wbCanon).join(",")}]`
+  : v && typeof v === "object" ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${wbCanon(v[k])}`).join(",")}}` : JSON.stringify(v ?? null);
 
+function wbFresh(runnerId, date) {
+  return { runnerId, item: WS.newItem(date, ""), draftId: null, serverVersion: null, reviewedVersion: null, attempt: null, open: null, invalid: {}, phase: "edit", result: null, preflight: null, otherTab: null };
+}
 function openWorkoutBuilder(runnerId, date) {
   const saved = wbLoad(runnerId, date);
   wb = saved && saved.item && saved.item.date === date
-    ? { runnerId, item: saved.item, draftId: saved.draftId || null, draftVersion: saved.draftVersion || null, open: null, phase: "edit", result: null }
-    : { runnerId, item: WS.newItem(date, ""), draftId: null, draftVersion: null, open: null, phase: "edit", result: null };
+    ? { ...wbFresh(runnerId, date), item: saved.item, draftId: saved.draftId || null, serverVersion: saved.serverVersion || null, attempt: saved.attempt || null }
+    : wbFresh(runnerId, date);
+  if (wb.attempt && (wbLocked(wb) || wb.attempt.status === "accepted")) {
+    // An earlier send of this workout: show where it stands and look it up on the server.
+    wb.phase = "review";
+    wb.result = wb.attempt.result || { kind: "uncertain" };
+    if (wb.attempt.status === "sending") wb.result = { kind: "uncertain" }; // the page closed mid-send
+    renderWorkoutBuilder();
+    wbRefreshFromServer(wbOp());
+    return;
+  }
   renderWorkoutBuilder();
   document.getElementById("wbTitle")?.focus();
+}
+const wbOp = (extra = {}) => ({ runnerId: wb.runnerId, uid: wb.item.uid, date: wb.item.date, item: JSON.parse(JSON.stringify(wb.item)), draftId: wb.draftId, serverVersion: wb.serverVersion, ...extra });
+
+// After a reload: what does the server know about this workout? (workout_publications is
+// readable by the coach who owns the draft; only the Edge Function writes it.)
+async function wbRefreshFromServer(op) {
+  let row = null;
+  try {
+    let session = getSession();
+    if (sessionExpiresSoon(session)) session = await refreshSession();
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/workout_publications?item_uid=eq.${encodeURIComponent(op.uid)}&select=status,plan_saved,error`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` },
+    });
+    if (!res.ok) return;
+    row = (await res.json())[0] || null;
+  } catch { return; }
+  const rec = wbLoad(op.runnerId, op.date);
+  const attempt = rec?.item?.uid === op.uid ? rec.attempt : null;
+  let next;
+  if (!row) {
+    // Nothing recorded: the function never started this send (it records before it sends).
+    // Only trust that once a request could no longer be on its way.
+    if (attempt && Date.now() - (attempt.at || 0) > 3 * 60e3) next = null; else return;
+  } else if (row.status === "accepted") {
+    next = { status: "accepted", at: Date.now(), result: { ...(attempt?.result?.kind === "accepted" ? attempt.result : {}), kind: "accepted", planSaved: row.plan_saved } };
+  } else if (row.status === "failed" || row.status === "skipped_conflict") {
+    next = { status: row.status === "failed" ? "failed" : "skipped", at: Date.now(), result: row.status === "failed" ? { kind: "failed", message: row.error || "Intervals.icu didn't accept it." } : { kind: "skipped" } };
+  } else return; // pending / uncertain: still unknown, "Check again" asks the function to look
+  wbPersist(op, { attempt: next });
+  if (!wbSame(op) || !wbVisible() || wb.phase === "sending") return;
+  wb.attempt = next;
+  if (next) { wb.result = next.result; wb.phase = "review"; } else { wb.result = null; wb.phase = "edit"; }
+  renderWorkoutBuilder();
 }
 
 // "15" = 15 min, "1:30" = 1 min 30 s, "1:02:00" = 1 h 2 min -> seconds; null if not a time
 function wbParseTime(text) {
   const t = String(text || "").trim();
-  if (/^\d+(\.\d+)?$/.test(t)) return Math.round(parseFloat(t) * 60);
-  let m = t.match(/^(\d+):([0-5]\d)$/); if (m) return +m[1] * 60 + +m[2];
-  m = t.match(/^(\d+):([0-5]\d):([0-5]\d)$/); if (m) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+  if (/^\d+(\.\d+)?$/.test(t)) { const s = Math.round(parseFloat(t) * 60); return s > 0 ? s : null; }
+  let m = t.match(/^(\d+):([0-5]\d)$/); if (m) return (+m[1] * 60 + +m[2]) || null;
+  m = t.match(/^(\d+):([0-5]\d):([0-5]\d)$/); if (m) return (+m[1] * 3600 + +m[2] * 60 + +m[3]) || null;
   return null;
 }
-const wbParseKm = text => { const v = parseFloat(String(text || "").replace(",", ".")); return Number.isFinite(v) ? Math.round(v * 1000) : null; };
+// "12", "0.4", "0,4" -> meters; anything else (e.g. "12k", "1.2.3", "") -> null
+const wbParseKm = text => {
+  const t = String(text || "").trim();
+  if (!/^\d+(?:[.,]\d+)?$/.test(t)) return null;
+  const m = Math.round(parseFloat(t.replace(",", ".")) * 1000);
+  return m > 0 ? m : null;
+};
 const wbKm = m => `${+(m / 1000).toFixed(2)} km`;
 
 // path "3" = item.steps[3]; "3.1" = step 1 inside repeat 3
@@ -1494,6 +1600,19 @@ function wbErrorsByPath(item) {
   return map;
 }
 
+// A typed value that couldn't be read stays in its box (marked) and blocks Review until it is
+// fixed or reverted: the model keeps the last good value, but nothing is sent with it silently.
+const wbBad = key => wb.invalid[key];
+const wbHasInvalid = () => Object.keys(wb.invalid).length > 0;
+function wbInput(key, f, value, attrs = "") {
+  const bad = wbBad(key);
+  return `<input data-f="${f}" data-key="${key}" inputmode="decimal" dir="ltr" ${attrs} class="${bad ? "bad" : ""}" aria-invalid="${!!bad}" value="${esc(bad ? bad.value : value)}">`;
+}
+function wbInvalidMsgs(prefix) {
+  return Object.entries(wb.invalid).filter(([k]) => k.startsWith(prefix)).map(([k, v]) =>
+    `<div class="wb-msg full">${esc(v.msg)} <button class="wb-link" type="button" data-revert="${k}">Revert</button></div>`).join("");
+}
+
 function wbStepHtml(s, path, errs) {
   const { len, tgt } = wbStepText(s);
   const open = wb.open === path;
@@ -1502,10 +1621,11 @@ function wbStepHtml(s, path, errs) {
   const editor = !open ? "" : `<div class="wb-editor" data-path="${path}">
       <label class="wb-field">Step type<select data-f="role">${WS.ROLES.map(r => `<option value="${r}"${r === s.role ? " selected" : ""}>${WB_ROLE_LABEL[r]}</option>`).join("")}</select></label>
       <label class="wb-field">Measured by<select data-f="ltype"><option value="time"${L.type === "time" ? " selected" : ""}>Time</option><option value="distance"${L.type === "distance" ? " selected" : ""}>Distance</option></select></label>
-      <label class="wb-field">${L.type === "distance" ? "Distance (km)" : "Time (min or m:ss)"}<input data-f="lval" inputmode="decimal" dir="ltr" value="${L.type === "distance" ? +(L.meters / 1000).toFixed(3) : L.type === "time" ? WS.fmtClock(L.seconds) : ""}"></label>
+      <label class="wb-field">${L.type === "distance" ? "Distance (km)" : "Time (min or m:ss)"}${wbInput(`${path}:lval`, "lval", L.type === "distance" ? +(L.meters / 1000).toFixed(3) : L.type === "time" ? WS.fmtClock(L.seconds) : "")}</label>
       <label class="wb-field">Target<select data-f="ttype"><option value="open"${T.type === "open" ? " selected" : ""}>No pace (easy / by feel)</option><option value="pace"${T.type === "pace" ? " selected" : ""}>Pace range</option></select></label>
-      ${T.type === "pace" ? `<label class="wb-field">Fastest (min/km)<input data-f="pmin" inputmode="decimal" dir="ltr" placeholder="4:10" value="${WS.fmtPace(T.min)}"></label>
-      <label class="wb-field">Slowest (min/km)<input data-f="pmax" inputmode="decimal" dir="ltr" placeholder="4:20" value="${WS.fmtPace(T.max)}"></label>` : ""}
+      ${T.type === "pace" ? `<label class="wb-field">Fastest (min/km)${wbInput(`${path}:pmin`, "pmin", WS.fmtPace(T.min), 'placeholder="4:10"')}</label>
+      <label class="wb-field">Slowest (min/km)${wbInput(`${path}:pmax`, "pmax", WS.fmtPace(T.max), 'placeholder="4:20"')}</label>` : ""}
+      ${wbInvalidMsgs(`${path}:`)}
       <div class="wb-tools full">
         <button class="wb-btn" type="button" data-act="up">Move up</button>
         <button class="wb-btn" type="button" data-act="down">Move down</button>
@@ -1515,7 +1635,7 @@ function wbStepHtml(s, path, errs) {
       </div>
       <div class="wb-msg full" data-f="msg" role="status"></div>
     </div>`;
-  return `<div class="wb-step${myErrs.some(e => !e.soft) ? " err" : ""}">
+  return `<div class="wb-step${myErrs.some(e => !e.soft) || Object.keys(wb.invalid).some(k => k.startsWith(path + ":")) ? " err" : ""}">
       <button class="wb-step-head" type="button" data-toggle="${path}" aria-expanded="${open}">
         <span class="wb-chip ${s.role === "work" ? "work" : ""}">${WB_ROLE_LABEL[s.role] || "?"}</span>
         <span class="wb-step-main"><span dir="ltr">${esc(len)}</span><div class="wb-step-sub" dir="ltr">${esc(tgt)}</div></span>
@@ -1523,6 +1643,49 @@ function wbStepHtml(s, path, errs) {
       ${myErrs.map(e => `<div class="${e.soft ? "wb-warn" : "wb-msg"}" style="padding:0 12px 8px">${esc(e.message)}</div>`).join("")}
       ${editor}
     </div>`;
+}
+
+function wbEditHint(blocking) {
+  if (wbHasInvalid()) return "Fix or revert the marked value to continue";
+  if (blocking.length) return wb.item.title.trim() ? "Fix the marked steps to continue" : "Name the workout to continue";
+  return "Draft kept on this device";
+}
+
+// What the coach must know before approving: other workouts that day and both Garmin switches.
+function wbPreflightHtml(pf) {
+  if (!pf) return "";
+  if (pf.state === "loading") return `<div class="wb-check" role="status">Checking the runner's calendar and Garmin settings…</div>`;
+  if (pf.state === "error") return `<div class="wb-check" role="status"><div class="wb-msg">${esc(pf.message)}</div></div>`;
+  const lines = [];
+  const g = pf.garmin;
+  if (!g) lines.push(`<div class="wb-warn">Couldn't read this runner's Garmin settings in Intervals.icu.</div>`);
+  else {
+    if (!g.uploadWorkouts) lines.push(`<div class="wb-msg">“Upload planned workouts” to Garmin is off in this runner's Intervals.icu: it won't reach the watch until they turn it on.</div>`);
+    if (!g.training) lines.push(`<div class="wb-msg">Garmin “training” sync is off in this runner's Intervals.icu: the workout may not reach the watch.</div>`);
+    if (g.uploadWorkouts && g.training) lines.push(`<div class="wb-warn">Garmin upload is on for this runner. Intervals.icu sends it to the watch on its own schedule: delivery isn't confirmed here.</div>`);
+  }
+  if (pf.conflicts && pf.conflicts.length) lines.push(`<div class="wb-msg">This day already has: ${esc(pf.conflicts.flatMap(c => c.existing).join(", "))}. You'll be asked to add it as well or skip.</div>`);
+  return `<div class="wb-check">${lines.join("")}</div>`;
+}
+
+function wbResultHtml(r) {
+  if (!r) return "";
+  if (r.kind === "accepted") {
+    const plan = r.planSaved === false
+      ? `<br><b>The dashboard plan was not updated.</b> Use “Repair plan”: it adds the line without sending the workout again.`
+      : r.planSaved ? "<br>Added to the plan." : "";
+    const readBack = r.readBack === "missing" ? `<br>Intervals.icu didn't return the parsed steps, so the structure isn't confirmed: check the workout in Intervals.icu.`
+      : r.readBack === "different" ? `<br>Intervals.icu read part of it differently: ${esc((r.readBackDiffs || []).join("; "))}` : "";
+    return `<div class="wb-status good" role="status" tabindex="-1"><b>Accepted by Intervals.icu.</b>${plan}
+      ${r.note ? `<br>${esc(r.note)}` : ""}${readBack}
+      ${r.pushErrors ? `<br>Intervals.icu reported a device sync error for this workout.` : `<br>Watch delivery not confirmed.`}</div>`;
+  }
+  if (r.kind === "conflict") return `<div class="wb-status bad" role="status" tabindex="-1">This day already has: ${esc(r.existing.join(", "))}. Nothing was sent. Add this workout as well, or skip it?</div>`;
+  if (r.kind === "skipped") return `<div class="wb-status" role="status" tabindex="-1">Skipped: the day already has a workout. Nothing was sent.</div>`;
+  if (r.kind === "uncertain") return `<div class="wb-status bad" role="status" tabindex="-1"><b>Not confirmed yet.</b> Intervals.icu may or may not have saved it.
+      “Check again” looks for it there first and sends it again only if it isn't there. It can't be edited until this is settled.${r.message ? `<br>${esc(r.message)}` : ""}</div>`;
+  if (r.kind === "draftConflict") return `<div class="wb-status bad" role="status" tabindex="-1">This workout was changed on another tab or device. Nothing was sent. Load the latest version, or keep yours (it replaces the other one).</div>`;
+  return `<div class="wb-status bad" role="status" tabindex="-1">${esc(r.message || "Not sent.")} Nothing was sent. Your draft is kept.</div>`;
 }
 
 function renderWorkoutBuilder() {
@@ -1535,7 +1698,9 @@ function renderWorkoutBuilder() {
 
   let body;
   if (wb.phase === "edit") {
+    const stuck = blocking.length > 0 || wbHasInvalid();
     body = `
+      ${wb.otherTab ? `<div class="wb-status bad" role="status">This workout was changed on another tab. <button class="wb-link" type="button" id="wbLoadOther">Load that version</button></div>` : ""}
       <div class="wb-who">
         <label class="wb-field">Runner<input value="${esc(runner?.name || "")}" disabled></label>
         <label class="wb-field">Date<input type="date" id="wbDate" value="${esc(item.date)}"></label>
@@ -1548,11 +1713,12 @@ function renderWorkoutBuilder() {
         ${item.steps.map((s, i) => s.kind === "repeat" ? `<div class="wb-repeat">
             <div class="wb-repeat-head">
               <button class="wb-btn" type="button" data-reps="${i}" data-d="-1" aria-label="Fewer repeats">−</button>
-              <input class="wb-reps" data-repsinput="${i}" inputmode="numeric" value="${s.reps}" aria-label="Repeats"><span>×</span>
+              <input class="wb-reps${wbBad(`reps:${i}`) ? " bad" : ""}" data-repsinput="${i}" inputmode="numeric" value="${esc(wbBad(`reps:${i}`)?.value ?? s.reps)}" aria-label="Repeats" aria-invalid="${!!wbBad(`reps:${i}`)}"><span>×</span>
               <button class="wb-btn" type="button" data-reps="${i}" data-d="1" aria-label="More repeats">+</button>
               <span style="flex:1"></span>
               <button class="wb-btn danger" type="button" data-delrep="${i}">Remove</button>
             </div>
+            ${wbInvalidMsgs(`reps:${i}`)}
             ${(errs[String(i)] || []).filter(e => /reps|steps$/.test(e.path)).map(e => `<div class="wb-msg">${esc(e.message)}</div>`).join("")}
             ${s.steps.map((c, j) => wbStepHtml(c, `${i}.${j}`, errs)).join("")}
             <button class="wb-btn" type="button" data-addin="${i}">+ Step in this repeat</button>
@@ -1563,22 +1729,25 @@ function renderWorkoutBuilder() {
         <button class="wb-btn" type="button" id="wbAddRepeat">+ Repeat</button>
       </div>
       <div class="wb-actions">
-        <span class="grow" id="wbSaved">${blocking.length ? esc(item.title.trim() ? "Fix the marked steps to continue" : "Name the workout to continue") : "Draft kept on this device"}</span>
-        <button class="wb-btn primary" type="button" id="wbReview"${blocking.length ? " disabled" : ""}>Review & send</button>
+        <span class="grow" id="wbSaved">${esc(wbEditHint(blocking))}</span>
+        <button class="wb-btn primary" type="button" id="wbReview"${stuck ? " disabled" : ""}>Review & send</button>
       </div>`;
   } else {
     const r = wb.result;
     const warnings = WS.validateItem(item).filter(e => e.soft);
-    const status = !r ? "" : r.kind === "accepted"
-      ? `<div class="wb-status good" role="status"><b>Accepted by Intervals.icu.</b> ${r.planSaved ? "Added to the plan." : esc(r.planError || "The dashboard plan was not updated: send again to repair it.")}
-          ${r.garmin && !r.garmin.uploadWorkouts ? `<br>This runner's Intervals.icu doesn't upload planned workouts to Garmin yet, so it won't reach the watch until they turn it on.` : `<br>Watch sync not confirmed: Intervals.icu sends it to Garmin on its own schedule.`}
-          ${r.pushErrors ? `<br>Intervals.icu reported a device sync error for this workout.` : ""}
-          ${r.readBackDiffs ? `<br>Intervals.icu read part of it differently: ${esc(r.readBackDiffs.join("; "))}` : ""}</div>`
-      : r.kind === "conflict" ? `<div class="wb-status bad" role="status">This day already has: ${esc(r.existing.join(", "))}. Add this workout as well, or skip it?</div>`
-      : r.kind === "skipped" ? `<div class="wb-status" role="status">Skipped: the day already has a workout. Nothing was sent.</div>`
-      : r.kind === "uncertain" ? `<div class="wb-status bad" role="status">No clear answer from Intervals.icu. It may or may not have been saved: “Check and retry” looks first and never creates a second copy.</div>`
-      : `<div class="wb-status bad" role="status">${esc(r.message || "Not sent.")} Your draft is kept.</div>`;
     const sending = wb.phase === "sending";
+    const ready = wb.reviewedVersion && wb.preflight && wb.preflight.state !== "loading" && !(wb.preflight.state === "error" && !wb.preflight.canSend);
+    const canEdit = !wbLocked(wb) && !sending;
+    let actions;
+    if (sending) actions = `<span class="grow">Sending… you can leave: the result is kept for this workout.</span><button class="wb-btn primary" type="button" disabled>Sending…</button>`;
+    else if (r && r.kind === "accepted") actions = r.planSaved === false
+      ? `<span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Repair plan</button>`
+      : `<button class="wb-btn" type="button" id="wbEditNew">Edit as a new workout</button><span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button>`;
+    else if (r && r.kind === "conflict") actions = `<button class="wb-btn" type="button" id="wbEdit">Edit</button><span class="grow"></span><button class="wb-btn" type="button" data-collision="skip">Skip this day</button><button class="wb-btn primary" type="button" data-collision="add">Add as well</button>`;
+    else if (r && r.kind === "uncertain") actions = `<span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Check again</button>`;
+    else if (r && r.kind === "draftConflict") actions = `<button class="wb-btn" type="button" id="wbKeepMine">Keep mine</button><span class="grow"></span><button class="wb-btn primary" type="button" id="wbLoadLatest">Load the latest</button>`;
+    else actions = `<button class="wb-btn" type="button" id="wbEdit"${canEdit ? "" : " disabled"}>Edit</button><span class="grow">Nothing is sent until you approve</span>
+           <button class="wb-btn primary" type="button" id="wbSend"${ready ? "" : " disabled"}>${r ? "Try again" : "Approve & send to Intervals.icu"}</button>`;
     body = `
       <div class="wb-review">
         <div><b>${esc(item.title)}</b></div>
@@ -1588,13 +1757,9 @@ function renderWorkoutBuilder() {
         <div class="ltr" dir="ltr" style="font-size:13px; color:var(--text-secondary)">${esc(WS.toPlanText(item))}</div>
         ${warnings.map(e => `<div class="wb-warn">${esc(e.message)}</div>`).join("")}
       </div>
-      ${status}
-      <div class="wb-actions">
-        ${r && r.kind === "accepted" ? `<span class="grow"></span><button class="wb-btn" type="button" id="wbNew">New workout</button><button class="wb-btn primary" type="button" id="wbBack">Back to plans</button>`
-        : r && r.kind === "conflict" ? `<button class="wb-btn" type="button" id="wbEdit">Edit</button><span class="grow"></span><button class="wb-btn" type="button" data-collision="skip"${sending ? " disabled" : ""}>Skip this day</button><button class="wb-btn primary" type="button" data-collision="add"${sending ? " disabled" : ""}>Add as well</button>`
-        : `<button class="wb-btn" type="button" id="wbEdit"${sending ? " disabled" : ""}>Edit</button><span class="grow">${sending ? "Sending…" : "Nothing is sent until you approve"}</span>
-           <button class="wb-btn primary" type="button" id="wbSend"${sending ? " disabled" : ""}>${r && r.kind === "uncertain" ? "Check and retry" : r ? "Try again" : "Approve & send to Intervals.icu"}</button>`}
-      </div>`;
+      ${r ? "" : wbPreflightHtml(wb.preflight)}
+      ${wbResultHtml(r)}
+      <div class="wb-actions">${actions}</div>`;
   }
 
   sheet.innerHTML = `<div class="sheet-head"><div><h3>${wb.phase === "edit" ? "New workout" : "Review workout"}</h3></div>
@@ -1606,51 +1771,98 @@ function renderWorkoutBuilder() {
 }
 
 function wbChanged(rerender = true) {
-  wb.draftVersion = null; // any change invalidates what was reviewed
+  wb.reviewedVersion = null; // any change invalidates what was reviewed
+  if (wb.attempt) {
+    // An earlier send that definitely didn't reach Intervals.icu (failed / skipped): the changed
+    // workout is a new one with its own uid. (Locked and accepted workouts never get here.)
+    wb.item.uid = WS.newUid();
+    wb.attempt = null;
+  }
   wbStore();
   if (rerender) renderWorkoutBuilder();
 }
 
+// While a value is invalid, structural edits wait: they would move or hide the marked box.
+function wbBlockedByInvalid() {
+  if (!wbHasInvalid()) return false;
+  const first = document.querySelector("#wbRoot input.bad");
+  first?.focus();
+  return true;
+}
+
 function wbWireEditor() {
   const root = document.getElementById("wbRoot");
-  document.getElementById("wbTitle").addEventListener("input", e => {
-    wb.item.title = e.target.value; wbChanged(false);
-    const blocked = WS.blockingErrors(wb.item).length > 0;
-    document.getElementById("wbReview").disabled = blocked;
-    document.getElementById("wbSaved").textContent = blocked ? (wb.item.title.trim() ? "Fix the marked steps to continue" : "Name the workout to continue") : "Draft kept on this device";
+  const refreshHint = () => {
+    const blocking = WS.blockingErrors(wb.item);
+    document.getElementById("wbReview").disabled = blocking.length > 0 || wbHasInvalid();
+    document.getElementById("wbSaved").textContent = wbEditHint(blocking);
+  };
+  document.getElementById("wbLoadOther")?.addEventListener("click", () => {
+    const rec = wb.otherTab; wb.otherTab = null;
+    Object.assign(wb, { item: rec.item, draftId: rec.draftId || null, serverVersion: rec.serverVersion || null, attempt: rec.attempt || null, reviewedVersion: null, invalid: {}, open: null });
+    if (wbLocked(wb) || wb.attempt?.status === "accepted") { wb.phase = "review"; wb.result = wb.attempt.result || { kind: "uncertain" }; }
+    renderWorkoutBuilder();
   });
+  document.getElementById("wbTitle").addEventListener("input", e => { wb.item.title = e.target.value; wbChanged(false); refreshHint(); });
   document.getElementById("wbDate").addEventListener("change", e => {
-    if (!e.target.value) return;
-    wbForget(wb.runnerId, wb.item.date);
-    wb.item.date = e.target.value; wbChanged();
+    const to = e.target.value, from = wb.item.date;
+    if (!to || to === from) return;
+    const there = wbLoad(wb.runnerId, to);
+    if (there && there.item) {
+      // Another workout is already being built for that day: never overwrite it silently.
+      if (confirm(`There's already a workout draft for this runner on ${to}. Open it instead? (Cancel keeps this one on ${from}.)`)) {
+        openWorkoutBuilder(wb.runnerId, to);
+      } else e.target.value = from;
+      return;
+    }
+    wbForget(wb.runnerId, from);
+    wb.item.date = to; wbChanged();
   });
   root.querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", () => {
+    if (wbBlockedByInvalid()) return;
     wb.open = wb.open === b.dataset.toggle ? null : b.dataset.toggle;
     renderWorkoutBuilder();
     document.querySelector(`[data-toggle="${wb.open || b.dataset.toggle}"]`)?.focus();
   }));
+  root.querySelectorAll("[data-revert]").forEach(b => b.addEventListener("click", () => {
+    delete wb.invalid[b.dataset.revert]; renderWorkoutBuilder();
+  }));
   root.querySelectorAll("[data-reps]").forEach(b => b.addEventListener("click", () => {
+    if (wbBlockedByInvalid()) return;
     const r = wb.item.steps[+b.dataset.reps];
     r.reps = Math.max(1, Math.min(WS.LIMITS.reps[1], r.reps + +b.dataset.d)); wbChanged();
     document.querySelector(`[data-reps="${b.dataset.reps}"][data-d="${b.dataset.d}"]`)?.focus();
   }));
   root.querySelectorAll("[data-repsinput]").forEach(inp => inp.addEventListener("change", () => {
-    const v = parseInt(inp.value, 10); wb.item.steps[+inp.dataset.repsinput].reps = Number.isFinite(v) ? v : 0; wbChanged();
+    const key = `reps:${inp.dataset.repsinput}`, t = inp.value.trim();
+    const v = /^\d{1,3}$/.test(t) ? +t : null;
+    if (v === null || v < WS.LIMITS.reps[0] || v > WS.LIMITS.reps[1]) {
+      wb.invalid[key] = { value: inp.value, msg: `Repeats must be a whole number from ${WS.LIMITS.reps[0]} to ${WS.LIMITS.reps[1]}` };
+      renderWorkoutBuilder(); document.querySelector(`[data-repsinput="${inp.dataset.repsinput}"]`)?.focus(); return;
+    }
+    delete wb.invalid[key];
+    wb.item.steps[+inp.dataset.repsinput].reps = v; wbChanged();
   }));
   root.querySelectorAll("[data-delrep]").forEach(b => b.addEventListener("click", () => {
     if (!confirm("Remove this repeat and its steps?")) return;
-    wb.item.steps.splice(+b.dataset.delrep, 1); wb.open = null; wbChanged();
+    const i = b.dataset.delrep;
+    if (Object.keys(wb.invalid).some(k => !k.startsWith(`reps:${i}`) && !k.startsWith(`${i}.`))) { wbBlockedByInvalid(); return; }
+    for (const k of Object.keys(wb.invalid)) delete wb.invalid[k];
+    wb.item.steps.splice(+i, 1); wb.open = null; wbChanged();
   }));
   root.querySelectorAll("[data-addin]").forEach(b => b.addEventListener("click", () => {
+    if (wbBlockedByInvalid()) return;
     const r = wb.item.steps[+b.dataset.addin];
     r.steps.push(WS.newStep("recovery")); wb.open = `${b.dataset.addin}.${r.steps.length - 1}`; wbChanged();
   }));
   document.getElementById("wbAddStep").addEventListener("click", () => {
+    if (wbBlockedByInvalid()) return;
     const cdAt = wb.item.steps.findIndex(s => s.kind === "step" && s.role === "cooldown");
     const at = cdAt === -1 ? wb.item.steps.length : cdAt; // new steps go before the cool-down
     wb.item.steps.splice(at, 0, WS.newStep("work")); wb.open = String(at); wbChanged();
   });
   document.getElementById("wbAddRepeat").addEventListener("click", () => {
+    if (wbBlockedByInvalid()) return;
     const cdAt = wb.item.steps.findIndex(s => s.kind === "step" && s.role === "cooldown");
     const at = cdAt === -1 ? wb.item.steps.length : cdAt;
     wb.item.steps.splice(at, 0, { kind: "repeat", reps: 4, steps: [WS.newStep("work"), WS.newStep("recovery")] });
@@ -1662,29 +1874,47 @@ function wbWireEditor() {
   const ed = root.querySelector(".wb-editor");
   if (ed) {
     const path = ed.dataset.path, s = wbGet(path);
-    const msg = ed.querySelector('[data-f="msg"]');
     const f = name => ed.querySelector(`[data-f="${name}"]`);
+    const invalid = (key, value, msg) => {
+      wb.invalid[key] = { value, msg }; renderWorkoutBuilder();
+      document.querySelector(`[data-key="${key}"]`)?.focus();
+    };
+    const clearPath = () => { for (const k of Object.keys(wb.invalid)) if (k.startsWith(path + ":")) delete wb.invalid[k]; };
     f("role").addEventListener("change", e => { s.role = e.target.value; wbChanged(); });
     f("ltype").addEventListener("change", e => {
+      delete wb.invalid[`${path}:lval`];
       s.length = e.target.value === "distance" ? { type: "distance", meters: 1000 } : { type: "time", seconds: 300 }; wbChanged();
     });
     f("lval").addEventListener("change", e => {
-      if (s.length.type === "distance") { const m = wbParseKm(e.target.value); if (m === null) { msg.textContent = "Type the distance in km, e.g. 0.4 or 12"; return; } s.length.meters = m; }
-      else { const sec = wbParseTime(e.target.value); if (sec === null) { msg.textContent = "Type minutes (15) or m:ss (1:30)"; return; } s.length.seconds = sec; }
-      wbChanged();
+      const key = `${path}:lval`;
+      if (s.length.type === "distance") {
+        const m = wbParseKm(e.target.value);
+        if (m === null) return invalid(key, e.target.value, "Type the distance in km, e.g. 0.4 or 12");
+        s.length.meters = m;
+      } else {
+        const sec = wbParseTime(e.target.value);
+        if (sec === null) return invalid(key, e.target.value, "Type minutes (15) or m:ss (1:30)");
+        s.length.seconds = sec;
+      }
+      delete wb.invalid[key]; wbChanged();
     });
     f("ttype").addEventListener("change", e => {
+      delete wb.invalid[`${path}:pmin`]; delete wb.invalid[`${path}:pmax`];
       s.target = e.target.value === "pace" ? { type: "pace", min: 270, max: 285 } : { type: "open" }; wbChanged();
     });
     for (const k of ["pmin", "pmax"]) f(k)?.addEventListener("change", e => {
+      const key = `${path}:${k}`;
       const v = WS.parsePace(e.target.value);
-      if (v === null) { msg.textContent = "Type a pace as m:ss, e.g. 4:15"; return; }
+      if (v === null) return invalid(key, e.target.value, "Type a pace as m:ss, e.g. 4:15");
+      delete wb.invalid[key];
       s.target[k === "pmin" ? "min" : "max"] = v; wbChanged();
     });
     ed.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => {
+      const act = b.dataset.act;
+      if (act === "del") clearPath();
+      else if (wbBlockedByInvalid()) return;
       const [list, i] = wbList(path);
       const parentPath = path.includes(".") ? path.split(".")[0] + "." : "";
-      const act = b.dataset.act;
       if (act === "up" && i > 0) { [list[i - 1], list[i]] = [list[i], list[i - 1]]; wb.open = parentPath + (i - 1); }
       else if (act === "down" && i < list.length - 1) { [list[i + 1], list[i]] = [list[i], list[i + 1]]; wb.open = parentPath + (i + 1); }
       else if (act === "dup") { list.splice(i + 1, 0, JSON.parse(JSON.stringify(list[i]))); wb.open = parentPath + (i + 1); }
@@ -1696,79 +1926,175 @@ function wbWireEditor() {
   }
 
   document.getElementById("wbReview").addEventListener("click", () => {
-    if (WS.blockingErrors(wb.item).length) return;
-    wb.phase = "review"; wb.result = null; wb.open = null; renderWorkoutBuilder();
-    document.getElementById("wbSend")?.focus();
+    if (WS.blockingErrors(wb.item).length || wbBlockedByInvalid()) return;
+    wb.phase = "review"; wb.result = null; wb.open = null; wb.preflight = { state: "loading" };
+    renderWorkoutBuilder();
+    wbPrepare(wbOp());
   });
 }
 
-// Saves the exact version being approved to workout_drafts (RLS: the coach's own), and returns it.
-async function wbSaveDraft() {
+const wbFn = async (session, body) => fetch(`${SUPABASE_URL}/functions/v1/${WORKOUT_PUBLISH_FUNCTION}`, {
+  method: "POST",
+  headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+async function wbSession() {
   let session = getSession();
   if (sessionExpiresSoon(session)) session = await refreshSession();
-  const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json", Prefer: "return=representation" };
-  const body = JSON.stringify({ athlete_id: wb.runnerId, items: [wb.item] });
-  const res = wb.draftId
-    ? await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?id=eq.${encodeURIComponent(wb.draftId)}&select=id,version`, { method: "PATCH", headers, body })
-    : await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?select=id,version`, { method: "POST", headers, body });
-  if (!res.ok) throw new Error("The draft couldn't be saved");
-  const [row] = await res.json();
-  if (!row) throw new Error("The draft couldn't be saved");
-  wb.draftId = row.id; wb.draftVersion = row.version; wbStore();
   return session;
 }
 
-async function wbSend(renderId, collision) {
-  wb.phase = "sending"; renderWorkoutBuilder();
-  let out;
+// Saves op's workout to workout_drafts as a compare-and-set on the version it was loaded at:
+// if another tab or device saved it meanwhile, nothing is overwritten (code "draft_conflict").
+// Returns { draftId, version }.
+async function wbSaveDraft(op, session, { force = false } = {}) {
+  const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json", Prefer: "return=representation" };
+  const body = JSON.stringify({ athlete_id: op.runnerId, items: [op.item] });
+  let res;
+  if (op.draftId) {
+    const cas = force ? "" : `&version=eq.${encodeURIComponent(op.serverVersion)}`;
+    res = await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?id=eq.${encodeURIComponent(op.draftId)}${cas}&select=id,version`, { method: "PATCH", headers, body });
+  } else {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?select=id,version`, { method: "POST", headers, body });
+  }
+  if (!res.ok) throw Object.assign(new Error("The draft couldn't be saved. Check the connection and try again."), { code: "save_failed" });
+  const [row] = await res.json();
+  if (!row) throw Object.assign(new Error("This workout was changed on another tab or device."), { code: "draft_conflict" });
+  wbPersist({ ...op }, { draftId: row.id, serverVersion: row.version });
+  return { draftId: row.id, version: row.version };
+}
+
+// Review: freeze the exact version (saved server-side), then a read-only preflight.
+async function wbPrepare(op, opts) {
+  let saved, pf;
   try {
-    let session = getSession();
-    if (!wb.draftVersion) session = await wbSaveDraft(); // the version reviewed on this screen
-    else if (sessionExpiresSoon(session)) session = await refreshSession();
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/${WORKOUT_PUBLISH_FUNCTION}`, {
-      method: "POST",
-      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ draftId: wb.draftId, version: wb.draftVersion, itemUids: [wb.item.uid], ...(collision ? { collision } : {}) }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 409 && data.code === "conflict") out = { kind: "conflict", existing: data.conflicts?.[0]?.existing || ["a workout"] };
-    else if (res.status === 409 && data.code === "stale_version") { wb.draftVersion = null; out = { kind: "failed", message: "The draft changed since you reviewed it. Review it again." }; }
-    else if (!res.ok) out = { kind: "failed", message: data.error || `Not sent (error ${res.status}).` };
-    else {
-      const r = data.results?.[0] || {};
-      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, planError: r.planError, pushErrors: r.pushErrors, readBackDiffs: r.readBackDiffs, garmin: data.garmin }
-        : r.status === "skipped_conflict" ? { kind: "skipped" }
-        : r.status === "uncertain" || r.status === "pending" ? { kind: "uncertain" }
-        : { kind: "failed", message: r.error || "Intervals.icu didn't accept it." };
+    const session = await wbSession();
+    saved = await wbSaveDraft(op, session, opts);
+    try {
+      const res = await wbFn(session, { draftId: saved.draftId, version: saved.version, itemUids: [op.uid], preflight: true });
+      const data = await res.json().catch(() => null);
+      pf = res.ok && data?.preflight ? { state: "ok", garmin: data.garmin, conflicts: data.conflicts || [] }
+        : { state: "error", canSend: res.status >= 500 || !data, message: data?.error ? `Can't send: ${data.error}.` : "Couldn't check the runner's calendar and Garmin settings first." };
+    } catch {
+      pf = { state: "error", canSend: true, message: "Couldn't check the runner's calendar and Garmin settings first." };
     }
   } catch (e) {
-    out = { kind: "uncertain" }; // no answer: the server may have sent it; the retry reconciles by uid
+    if (!wbSame(op) || !wbVisible() || wb.phase !== "review") return;
+    if (e.code === "draft_conflict") { wb.result = { kind: "draftConflict" }; wb.preflight = null; }
+    else wb.preflight = { state: "error", canSend: false, message: e.message };
+    renderWorkoutBuilder();
+    return;
   }
-  if (!wb || !document.getElementById("wbRoot")) return; // the coach left the builder meanwhile: the result stays in workout_publications
-  wb.phase = "review"; wb.result = out;
-  if (out.kind === "accepted") {
-    if (out.planSaved) {
-      const weekStart = PD.planWeekKey(PD.sundayOf(wb.item.date)), wd = PD.weekdayOf(wb.item.date);
-      PLAN_HISTORY[wb.runnerId] ??= {};
-      PLAN_HISTORY[wb.runnerId][weekStart] ??= new Array(7).fill(null);
-      const cur = PLAN_HISTORY[wb.runnerId][weekStart][wd];
-      const add = WS.toPlanText(wb.item);
-      PLAN_HISTORY[wb.runnerId][weekStart][wd] = !cur || isRestText(cur) ? add : cur.includes(add) ? cur : `${cur} + ${add}`;
-      notifyPush({ type: "plan", ownerIds: [wb.runnerId] });
+  if (!wbSame(op) || !wbVisible() || wb.phase !== "review" || wbCanon(wb.item) !== wbCanon(op.item)) return;
+  Object.assign(wb, { draftId: saved.draftId, serverVersion: saved.version, reviewedVersion: saved.version, preflight: pf });
+  renderWorkoutBuilder();
+  document.getElementById("wbSend")?.focus();
+}
+
+// Sends op's exact reviewed version. Whatever happens on screen meanwhile (closing, another
+// runner or day), the outcome is stored for op's workout and shown only if it is still open.
+async function wbSend(op, collision) {
+  const prev = op.attempt;
+  wbPersist(op, { attempt: { status: "sending", at: Date.now() } });
+  let out, attempt;
+  try {
+    const session = await wbSession();
+    const res = await wbFn(session, { draftId: op.draftId, version: op.version, itemUids: [op.uid], ...(collision ? { collision } : {}) });
+    let data = null;
+    try { data = await res.json(); } catch { /* no body */ }
+    if (res.status >= 500 || !data) {
+      out = { kind: "uncertain" }; // the server may have sent it before failing
+    } else if (res.status === 409 && data.code === "conflict") {
+      out = { kind: "conflict", existing: data.conflicts?.[0]?.existing || ["a workout"] };
+    } else if (res.status === 409 && data.code === "stale_version") {
+      out = { kind: "draftConflict" };
+    } else if (!res.ok) {
+      out = { kind: "failed", message: data.error || `Not sent (error ${res.status}).` }; // refused before anything was sent
+    } else {
+      const r = data.results?.[0] || {};
+      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, pushErrors: r.pushErrors, readBack: r.readBack, readBackDiffs: r.readBackDiffs, note: r.note, plan: r.plan }
+        : r.status === "skipped_conflict" ? { kind: "skipped" }
+        : r.status === "failed" ? { kind: "failed", message: r.error || "Intervals.icu didn't accept it." }
+        : { kind: "uncertain", message: r.status === "in_progress" ? "Another send of this workout is in progress: check again in a minute." : r.error };
+      attempt = { status: r.status === "skipped_conflict" ? "skipped" : r.status === "in_progress" ? "in_progress" : r.status, at: Date.now() };
     }
-    wbForget(wb.runnerId, wb.item.date);
+  } catch {
+    out = { kind: "uncertain" }; // no answer: the server may have sent it
   }
+  if (out.kind === "uncertain") attempt ??= { status: "uncertain", at: Date.now() };
+  if (!attempt) attempt = prev || null; // refused before sending: the earlier state stands
+  if (attempt) attempt.result = out;
+  if (out.kind === "accepted" && out.planSaved) wbForget(op.runnerId, op.date); // done: nothing left to repair
+  else wbPersist(op, { attempt });
+
+  if (out.kind === "accepted" && out.plan) {
+    // The server's text for that day (it merged under a lock), not a reconstruction.
+    PLAN_HISTORY[op.runnerId] ??= {};
+    PLAN_HISTORY[op.runnerId][out.plan.weekStart] ??= new Array(7).fill(null);
+    PLAN_HISTORY[op.runnerId][out.plan.weekStart][out.plan.weekday] = out.plan.text;
+    notifyPush({ type: "plan", ownerIds: [op.runnerId] });
+  }
+  if (!wbSame(op)) return; // another workout is open now: this one's outcome is stored for it
+  wb.attempt = attempt; wb.phase = "review"; wb.result = out;
+  if (!wbVisible()) return;
   renderWorkoutBuilder();
   document.querySelector("#wbRoot .wb-status")?.focus?.();
 }
 
 function wbWireReview(renderId) {
-  document.getElementById("wbEdit")?.addEventListener("click", () => { wb.phase = "edit"; wb.result = null; renderWorkoutBuilder(); });
-  document.getElementById("wbSend")?.addEventListener("click", e => { e.currentTarget.disabled = true; wbSend(renderId); });
-  document.querySelectorAll("[data-collision]").forEach(b => b.addEventListener("click", () => wbSend(renderId, b.dataset.collision)));
+  const startSend = collision => {
+    if (wb.phase === "sending" || !wb.draftId) return;
+    const op = wbOp({ version: wb.reviewedVersion || wb.serverVersion, attempt: wb.attempt });
+    if (!op.version) return;
+    wb.phase = "sending"; wb.attempt = { status: "sending", at: Date.now() };
+    renderWorkoutBuilder();
+    wbSend(op, collision);
+  };
+  document.getElementById("wbEdit")?.addEventListener("click", () => { wb.phase = "edit"; wb.result = null; wb.preflight = null; renderWorkoutBuilder(); });
+  document.getElementById("wbSend")?.addEventListener("click", () => startSend());
+  document.querySelectorAll("[data-collision]").forEach(b => b.addEventListener("click", () => startSend(b.dataset.collision)));
   document.getElementById("wbBack")?.addEventListener("click", () => { wb = null; renderPlan(); });
-  document.getElementById("wbNew")?.addEventListener("click", () => openWorkoutBuilder(wb.runnerId, wb.item.date));
+  document.getElementById("wbEditNew")?.addEventListener("click", () => {
+    // The sent workout stays as it is in Intervals.icu; changes go out as a separate workout.
+    const copy = JSON.parse(JSON.stringify(wb.item));
+    copy.uid = WS.newUid();
+    const date = wb.item.date, runnerId = wb.runnerId;
+    wb = { ...wbFresh(runnerId, date), item: copy };
+    wbStore();
+    renderWorkoutBuilder();
+  });
+  document.getElementById("wbLoadLatest")?.addEventListener("click", async () => {
+    const op = wbOp();
+    try {
+      const session = await wbSession();
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/workout_drafts?id=eq.${encodeURIComponent(op.draftId)}&select=id,version,items`, {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` },
+      });
+      const row = res.ok ? (await res.json())[0] : null;
+      if (!row || !wbSame(op)) return;
+      const latest = (row.items || []).find(i => i.uid === op.uid) || row.items?.[0];
+      if (!latest) return;
+      Object.assign(wb, { item: latest, serverVersion: row.version, reviewedVersion: null, phase: "edit", result: null, preflight: null, invalid: {} });
+      if (latest.date !== op.date) wbForget(op.runnerId, op.date);
+      wbStore();
+      renderWorkoutBuilder();
+    } catch { /* stays on the conflict notice */ }
+  });
+  document.getElementById("wbKeepMine")?.addEventListener("click", () => {
+    wb.result = null; wb.preflight = { state: "loading" };
+    renderWorkoutBuilder();
+    wbPrepare(wbOp(), { force: true });
+  });
 }
+
+// Another tab saved a different copy of the open workout: offer it instead of overwriting.
+window.addEventListener("storage", e => {
+  if (!wb || wb.phase !== "edit" || !e.key || e.key !== wbKey(wb.runnerId, wb.item.date) || !e.newValue) return;
+  let rec; try { rec = JSON.parse(e.newValue); } catch { return; }
+  if (!rec?.item || wbCanon(rec.item) === wbCanon(wb.item)) return;
+  wb.otherTab = rec;
+  if (wbVisible()) renderWorkoutBuilder();
+});
 
 // Short step count for chart labels: 12k, 8.4k, 950.
 const fmtSteps = v => v >= 10000 ? Math.round(v / 1000) + "k" : v >= 1000 ? (v / 1000).toFixed(1).replace(/.0$/, "") + "k" : String(Math.round(v));
