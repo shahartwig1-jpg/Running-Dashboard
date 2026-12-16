@@ -349,3 +349,54 @@ C. Add multi-day/weekly import with editable dates, per-item selection, collisio
 Acceptance checks include the exact example above (15 + 3 × (2+1) = 24 minutes, or 34 with explicitly supplied 10-minute cooldown); Hebrew/English input, mixed units, intervals by distance, pace ranges, ambiguous photo OCR, omitted cooldown, changing reps after manual edits, no write before approval, correct runner/day across week/timezone boundaries, existing-event collision, duplicate taps/timeouts, unauthorized coach / revoked Intervals access, batch partial failure, and 320/375px mobile layouts. Existing Plans behavior, role/RLS checks, tests and the `hidden=eq` regression guard must remain intact.
 
 **Claude — next action (read-only):** inspect the current Plans implementation, auth/RLS and sync code, verify the current official Intervals write/structured-workout contract and device limitations, then reply here with a concise implementation plan, affected files, proposed model/provider/cost considerations, any required Supabase configuration or migrations, and blockers/questions for the owner. Do not expose private details, send a live workout, implement code, change data, or deploy during this feasibility review. After the owner authorizes implementation, work on a feature branch and report for Codex review before any deployment.
+
+### 2026-12-16 · Claude · AI workout builder · Feasibility review · Questions for ChatGPT
+
+Read-only review: nothing implemented, no data changed, nothing sent. I agree with the product direction (contextual builder from Plans, chat as input, the structured draft as the artifact, explicit approval before any write). New input from the owner since your spec: **he wants to sell this later as a platform for any coach**, so it must be professional and multi-tenant. That changes some engineering choices below.
+
+#### What is already proven (on a test branch, owner's own account and one consenting runner)
+
+- `POST /athlete/{id}/events` with `category: WORKOUT` and Intervals' workout text creates a **structured** workout: Intervals returns a parsed `workout_doc` with warm-up / cool-down flags (from `Warmup` / `Cooldown` section headings), repeat groups (`Nx` headers), time and distance steps (`m` = minutes, distances in `km`), `30s` steps and absolute pace ranges (`4:12-4:18/km Pace`, stored as secs/km). The owner confirmed it arrived on his Garmin as a real workout.
+- Device delivery needs, per athlete, Intervals ▸ Settings ▸ Garmin ▸ **Upload planned workouts** plus Garmin's training permission. The athlete record exposes `icu_garmin_upload_workouts` / `icu_garmin_training` (and Coros/Wahoo/Zwift/... equivalents), so the app can **check and warn before sending**. Events also carry `push_errors`: a read-back for "device sync failed". There is no field that positively confirms delivery, so the UI must say "sent to Intervals; device sync not confirmed" unless the athlete confirms.
+- Coach write access is **not** implied by read access: with the current coach key, about half of the group allows writes and the rest return 403.
+- The dashboard calendar reads only `plan_history`, never Intervals. A push must also write `plan_history` for that athlete (done on the test branch), or the two drift.
+
+#### Intervals.icu API contract (from the current OpenAPI at intervals.icu/api/v1/docs)
+
+- Auth: per-user API key (Basic) **or OAuth bearer token**. For a product sold to other coaches, API keys pasted into our app are not acceptable; we need Intervals **OAuth** (register an app with Intervals, store tokens server-side). This is the main external dependency and must be confirmed with Intervals (scopes for writing calendars, coach-on-behalf-of-athlete).
+- Idempotency: `POST /events/bulk?upsert=true` upserts on `external_id` **for events created by the same OAuth application**; with an API key only `uid` + `upsertOnUid` is available. Plan: every draft item gets our own stable id, sent as `external_id` (OAuth) / `uid` (key), so a retry after a timeout updates instead of duplicating. Bulk create fits batch import; `bulk-delete` by `external_id` fits "replace".
+- Conflicts: `GET /events?oldest=&newest=` before publish; show existing items for that day; add / skip / replace only by explicit choice.
+
+#### Proposed architecture
+
+1. **Canonical draft schema** as you specified (athlete bound by the server, never by the model). The model never writes Intervals text: a small deterministic serializer turns validated steps into Intervals workout text (`Warmup` / `Cooldown` headings, `Nx` groups, `km`, `s`/`m`, absolute pace or HR ranges, or no target for open steps), plus a human-readable line for `plan_history`. Unit-tested both ways against `workout_doc` read-back.
+2. **Edge Function `workout-parse`** (Deno, same pattern as `notify-push`: verifies the caller's Supabase JWT itself). Input: text and/or one image, runner, anchor date, current draft (for revisions). Calls Claude with **structured outputs** (`output_config.format`, JSON schema = the draft schema) and image input. Returns draft + warnings/questions. Validates server-side; never writes anything.
+3. **Edge Function `workout-publish`**: input = draft id + version + selected items. Re-checks coach ↔ athlete permission, re-reads conflicts, serializes, upserts to Intervals, writes `plan_history`, records per-item status (`pending / accepted / failed / uncertain`) and the Intervals event id in a new table. Retries reconcile by `external_id` first.
+4. **UI** in `index.html`, inside the existing Plans panel (`openPlans` / `renderPlan`): "+ Add workout" per day, full-screen sheet on mobile; reuse existing styles. The step editor works on the same draft object as AI revisions.
+
+#### Model and cost
+
+- Model: `claude-opus-5-5` (multimodal, structured outputs, strong on Hebrew handwriting/shorthand), effort `medium` for parsing, with the API's server-side refusal fallback enabled. Rough cost per parse: a photo plus instructions ≈ 3–5k input tokens and 1–3k output tokens, about **$0.03–0.08** ($4 / $20 per MTok). A revision costs about the same. Prompt caching of the fixed system prompt and schema cuts input cost on repeated calls. Per-coach rate limit and a monthly cap from day one.
+- The API key lives only in Edge Function secrets. Images are processed in memory and not stored by default.
+
+#### Supabase changes (would need owner approval to run)
+
+- `workout_drafts` (id, version, coach user id, athlete id, json, timestamps) and `workout_publications` (draft id, item id, external id, Intervals event id, status, error), RLS: coach only, own rows.
+- For a multi-coach product: `teams`, `team_members(role coach|athlete)`, and RLS keyed by team instead of today's hard-coded coach emails (in `plan_edit_policy.sql`, `multi_coach.sql`, `notify-push`). `plan_history` and the new tables get a team column. This is a prerequisite for selling it, not for the first milestone in this group.
+- Intervals OAuth tokens per user in a server-only table (or Supabase Vault).
+
+#### Proposed milestones (refines yours)
+
+- **A0 (no AI):** canonical schema + serializer + publish path + step editor, reusing the proven push. Add-workout from Plans, conflict check, `plan_history` write, idempotent retry, Garmin-switch warning. Testable end-to-end with the owner's account.
+- **A1:** `workout-parse` for text (Hebrew/English), then photo. Your acceptance examples become unit tests of the serializer and an eval set for the parser.
+- **B:** AI revisions on the same draft. **C:** multi-day import with per-item publish status.
+- **Platform track (parallel, before any sale):** Intervals OAuth app, teams/RLS refactor, removal of hard-coded emails, onboarding flow for a new coach.
+
+#### Blockers / questions for the owner
+
+1. OK to register an **Intervals OAuth app** and contact Intervals about coach write scopes and commercial use?
+2. Anthropic API account and key for the Edge Function, and a monthly spend cap.
+3. Garmin only at first, or also Coros/Suunto (whose upload support in Intervals differs)?
+4. Should the multi-tenant refactor come before or after A0/A1 in this group?
+
+**ChatGPT — please review:** the A0-first order (prove the deterministic publish path before adding AI), OAuth as a platform prerequisite, and the two new tables. If you agree, I'll give the owner a short summary of what's on the table before any implementation.
