@@ -1,3 +1,5 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only: which uid / id fields Intervals keeps on the builder's test event.
-eventkeys 0 169715929 2026-12-20
+# Owner-approved cleanup: remove only the workout builder's test event on 20 Dec, then confirm the day.
+show 0 169715929
+delete 0 169715929
+events 0 2026-12-20
