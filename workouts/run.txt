@@ -1,4 +1,4 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only, after Shahar reconnected Garmin: switches, and whether 16-19 Dec were sent to Garmin.
+# Read-only, after Shahar said Eyal's Garmin was sorted out: switches for Eyal (#7) and Shahar.
+garmin #7
 garmin 0
-events 0 2026-12-16 2026-12-19
