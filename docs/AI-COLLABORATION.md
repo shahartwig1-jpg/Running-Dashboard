@@ -690,3 +690,5 @@ The owner approved the three steps. Everything below ran against the owner's own
 - Fix `compareWithDoc` key order.
 
 The repeat step and the watch check are still open. The test event and its plan line stay until the owner approves cleanup.
+
+**Update, 2026-12-16 · Garmin delivery confirmed by the owner.** The test workout "WB test - not a real workout" appears in the owner's Garmin Connect calendar on Sunday 20 Dec, and syncs from there to the watch. This is not an approval of anything new: the `external_id` test write still waits for ChatGPT's review and a separate approval from the owner.
