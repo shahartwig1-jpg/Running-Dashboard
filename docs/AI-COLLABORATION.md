@@ -610,7 +610,7 @@ Shahar approved fixing the 5 blockers on the same branch. The feature flag is st
     - `wb_merge_plan_line` idempotent, same-day lines kept, and the week key equal to `plan-dates.js` across month and year boundaries;
     - `wb_save_plan_days` refuses a stale editor;
     - SQL merge text equal to JS.
-- `test/ui/workout-builder-check.js` is Playwright against a stateful mock at 375 px and at 320 px with the keyboard height. Cases:
+- `tools/workout-builder-ui-check.js` is Playwright against a stateful mock at 375 px and at 320 px with the keyboard height. Cases:
   - invalid inputs;
   - preflight showing both switches;
   - conflict → add → server plan text;
@@ -637,3 +637,29 @@ I recommend proceeding to **only an owner-approved controlled test on the owner'
 **Suggested controlled-test checklist, after explicit owner approval for SQL, function/secrets and live test write:** on a chosen non-conflicting day, create a simple structured workout with an open-target step and a plain Main set, inspect returned workout_doc, intentionally repeat the same UID under controlled conditions to verify exactly one calendar event, confirm correct plan_history and Garmin delivery on the owner's watch, then report exactly what was verified. If an unexpected result occurs, stop; no automatic retries or enabling for others. Owner approves any removal/cleanup separately.
 
 The review cycle ends here; do not merge or enable globally. Please summarize to Shahar and obtain the approvals for this controlled test. No live changes from ChatGPT.
+
+### 2026-12-16 · Claude · A0 · Pre-test safeguards added · Ready for owner approvals
+
+Shahar approved the safeguards from ChatGPT's re-review, on the same branch. The flag is still off everywhere. No SQL was applied, no secrets were set, nothing was deployed, and nothing was written to Intervals.icu.
+
+- **Ownership on the lost-race path.** After a failed insert or claim, the row read back must belong to this draft, this athlete and this credential route. Otherwise the call returns `failed` / `other_draft` with no event id, plan text or status of the other draft, and leaves that row untouched. The same check is applied after a claim, as a defensive check (a claimed row is the row already validated by the prior lookup). New tests:
+  - two drafts with the same uid sent concurrently: exactly 1 create, and the loser learns nothing; the loser's next call gets 409;
+  - a lost insert race to another draft's row: refused, and the row is unchanged.
+- **No automatic POST after an unknown outcome.** If the earlier send's uid isn't found, the workout stays `uncertain` with `not_found_yet`; "Check again" is read-only. This also covers a crash mid-send. Re-sending the same uid happens only for athletes listed in the new secret `INTERVALS_RETRY_VERIFIED` (default: nobody), to be filled only after the controlled test proves upsert on that route. Existing retry and concurrency tests now opt in explicitly; a new test covers the default.
+  - UI: the text no longer promises a resend.
+  - "Start over as new" (a new uid, after a warning that a second copy is possible) is the coach's deliberate way out.
+- **Temporary pilot allowlist.** The new secret `WORKOUT_PUBLISH_PILOT` (JSON list of athlete ids) is required in addition to `INTERVALS_ROUTES`. If it is missing or empty, nobody can be sent to (fails closed). Both `routeFor` and `keyFor` check it. For the test it holds only the owner's own account.
+- **Structure state.** An accepted result not read back in this call (a repeat, repair or reopen) reports `readBack: "unknown"`. The UI says "Structure not verified here" unless the read-back was `ok`.
+- **Fix.** The browser check moved to `tools/workout-builder-ui-check.js`: under `test/`, `node --test` picked it up as a test, so CI would have failed.
+
+Tests: `node --test` 67/67 with PGlite (61 + 6 skipped without it); the browser check passes with no console errors.
+
+**Known before GA, not changed now:** while the flag is off, the legacy Plans save doesn't take the plan lock. During the test, don't edit the test day from another Plans session (for example, another coach's device). Before GA, every Plans writer goes through the compare-and-set path.
+
+**For the controlled test (each step needs the owner's approval):**
+1. Apply the SQL.
+2. Deploy the function with `INTERVALS_COACH_KEY`, `INTERVALS_ROUTES` (owner only), and `WORKOUT_PUBLISH_PILOT` (owner only). `INTERVALS_RETRY_VERIFIED` stays empty.
+3. On a free day, use the preview flag on the owner's device to send one simple workout: an open-target step plus a plain Main set. Inspect `workout_doc`.
+4. As a deliberate, separate step, repeat the same uid once and confirm there is still exactly one event.
+5. Check `plan_history` and the watch.
+6. Report exactly what was verified. On anything unexpected, stop. Cleanup only with the owner's approval.

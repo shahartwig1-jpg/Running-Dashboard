@@ -20,7 +20,9 @@
 //      is added atomically, once per publication (wb_merge_plan_line), and repaired by a later
 //      call without sending the workout again.
 // The uid is also sent as the Intervals.icu event uid with upsertOnUid; that this prevents a
-// second event with the coach's API key is NOT yet verified live, so nothing here relies on it.
+// second event with the coach's API key is NOT yet verified live, so nothing here relies on it:
+// after an unknown outcome, a workout that isn't found is NOT sent again automatically unless
+// deps.retryVerified(athleteId) says re-sending the same uid was verified for that route.
 
 export const MAX_ITEMS_PER_CALL = 14;
 export const MAX_ATTEMPTS_PER_HOUR = 60;
@@ -49,7 +51,7 @@ export const snapshotOf = item => ({ date: item.date, title: item.title, steps: 
 const sameWorkout = (payload, item) => canonical(payload) === canonical(snapshotOf(item));
 
 export async function publish({ user, request, deps }) {
-  const { db, intervals, isCoach, routeFor, WS, PD, newToken, now = () => new Date() } = deps;
+  const { db, intervals, isCoach, routeFor, WS, PD, newToken, now = () => new Date(), retryVerified = () => false } = deps;
   const later = s => new Date(now().getTime() + s * 1000).toISOString();
 
   // 1. who
@@ -128,6 +130,12 @@ export async function publish({ user, request, deps }) {
     const snap = snapshotOf(item);
     const result = { uid, date: item.date };
     const busy = p => ({ ...result, status: "in_progress", lastStatus: p ? p.status : null, error: "this workout is being sent by another tap or tab: check again in a minute" });
+    // A row read after losing a race (insert or claim) may have been created by ANOTHER draft
+    // with the same uid: never report on it or touch it unless it is bound to this draft,
+    // this athlete and this credential route.
+    const ours = row => !!row && row.draft_id === draft.id && row.athlete_id === draft.athlete_id && row.credential_route === route;
+    const notOurs = () => ({ ...result, status: "failed", code: "other_draft", error: "this workout id is used by another draft: start it as a new workout" });
+    const afterLostRace = other => !other ? busy(null) : !ours(other) ? notOurs() : other.status === "accepted" ? accepted(other, result, null) : busy(other);
     let p = prior.get(uid);
 
     if (p && p.status === "accepted") return accepted(p, result, null);
@@ -137,10 +145,11 @@ export async function publish({ user, request, deps }) {
       const token = newToken();
       if (!p) {
         const ins = await db.insertPublication(pubRow(item, snap, "skipped_conflict", null, null));
-        return ins ? { ...result, status: "skipped_conflict" } : busy(await db.getPublication(uid));
+        return ins ? { ...result, status: "skipped_conflict" } : afterLostRace(await db.getPublication(uid));
       }
       const c = await db.claimPublication(uid, token, later(CLAIM_SECONDS), now().toISOString());
-      if (!c) return busy(await db.getPublication(uid));
+      if (!c) return afterLostRace(await db.getPublication(uid));
+      if (!ours(c)) { await db.updateClaimed(uid, token, release()); return notOurs(); }
       if (!notSent(c)) { await db.updateClaimed(uid, token, release()); return busy(c); } // changed under us: look again next time
       await db.updateClaimed(uid, token, { status: "skipped_conflict", payload: snap, day: item.date, draft_version: draft.version, ...release() });
       return { ...result, status: "skipped_conflict" };
@@ -150,16 +159,11 @@ export async function publish({ user, request, deps }) {
     const token = newToken();
     if (!p) {
       p = await db.insertPublication(pubRow(item, snap, "pending", token, later(CLAIM_SECONDS)));
-      if (!p) {
-        const other = await db.getPublication(uid);
-        return other && other.status === "accepted" ? accepted(other, result, null) : busy(other);
-      }
+      if (!p) return afterLostRace(await db.getPublication(uid));
     } else {
       const c = await db.claimPublication(uid, token, later(CLAIM_SECONDS), now().toISOString());
-      if (!c) {
-        const other = await db.getPublication(uid);
-        return other && other.status === "accepted" ? accepted(other, result, null) : busy(other);
-      }
+      if (!c) return afterLostRace(await db.getPublication(uid));
+      if (!ours(c)) { await db.updateClaimed(uid, token, release()); return notOurs(); }
       p = c;
     }
 
@@ -187,7 +191,16 @@ export async function publish({ user, request, deps }) {
           error: "the earlier send of this workout is still unknown, so your changes were not sent: check again, or send the changes as a new workout",
         };
       }
-      // Not there, same workout: send it again (same uid).
+      if (!retryVerified(draft.athlete_id)) {
+        // Not found (yet): an upstream write can land late, and same-uid upsert isn't verified
+        // for this route. Keep it uncertain; looking again is read-only.
+        await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
+        return {
+          ...result, status: "uncertain", code: "not_found_yet",
+          error: "not found in Intervals.icu yet. It is not sent again automatically: check again later, or look in Intervals.icu",
+        };
+      }
+      // Not there, same workout, re-sending verified for this route: send it again (same uid).
     }
 
     // The attempt: frozen from here (the row's payload and day are what is sent).
@@ -224,7 +237,8 @@ export async function publish({ user, request, deps }) {
       out.code = "changed_after_send";
       out.note = "this workout was already sent as it was before your edits: send the changes as a new workout";
     }
-    if (event) {
+    if (!event) out.readBack = "unknown"; // not read in this call: the structure is not verified here
+    else {
       out.pushErrors = !!(event.push_errors && event.push_errors.length);
       if (!event.workout_doc) out.readBack = "missing";
       else {

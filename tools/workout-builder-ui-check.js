@@ -1,5 +1,5 @@
 // Browser check of the workout builder with Supabase and the Edge Function mocked (no network).
-// Run: node serve.js 8371 & then node test/ui/workout-builder-check.js <screenshot dir>  (needs Playwright).
+// Run: node serve.js 8371 & then node tools/workout-builder-ui-check.js <screenshot dir>  (needs Playwright).
 const { chromium } = require("playwright");
 const OUT = process.argv[2];
 const assert = require("assert");
@@ -122,7 +122,7 @@ const assert = require("assert");
     p.S.fn[0].json.results[0].plan.weekStart = wk;
     await p.click('[data-collision="add"]'); await p.waitForSelector(".wb-status.good");
     const st = await p.textContent(".wb-status.good");
-    log("A accepted:", /Accepted/.test(st), "| readBack warning:", /structure isn't confirmed/.test(st), "| no 'second copy' claim:", !/second copy/.test(await p.content()));
+    log("A accepted:", /Accepted/.test(st), "| readBack warning:", /Structure not verified/.test(st), "| no 'second copy' claim:", !/second copy/.test(await p.content()));
     log("A send bound to reviewed version:", JSON.stringify(p.S.calls.fn.filter(c => !c.preflight).map(c => ({ v: c.version, collision: c.collision || null }))), "server version", p.S.draft.version, "reviewed", draftVersion);
     await shot(p, "A3-accepted");
     await p.click("#wbBack");
@@ -138,7 +138,7 @@ const assert = require("assert");
     await openDay(p, 3); await build(p, "Tempo"); await reviewReady(p);
     p.S.fn.push({ status: 500, json: { error: "something went wrong on the server: the result is unknown", code: "unknown" } });
     await p.click("#wbSend"); await p.waitForSelector(".wb-status.bad");
-    log("B 500 shown as not confirmed:", /Not confirmed yet/.test(await p.textContent(".wb-status")), "| Edit offered:", !!(await p.$("#wbEdit")), "| button:", (await p.textContent("#wbSend")).trim());
+    log("B 500 shown as not confirmed:", /Not confirmed yet/.test(await p.textContent(".wb-status")), "| Edit offered:", !!(await p.$("#wbEdit")), "| start-over offered:", !!(await p.$("#wbStartOver")), "| no auto-resend promise:", /not sent again automatically/.test(await p.textContent(".wb-status")), "| button:", (await p.textContent("#wbSend")).trim());
     await shot(p, "B1-uncertain");
     await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
     await openDay(p, 3);

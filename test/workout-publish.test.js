@@ -28,13 +28,14 @@ const yieldNow = () => new Promise(r => setImmediate(r));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // A small in-memory world: one draft, publications (unique item_uid), plan_history, an Intervals calendar.
-function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, coaches = [COACH.email] } = {}) {
+function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, coaches = [COACH.email], retry = false } = {}) {
   const draft = { id: "11111111-1111-1111-1111-111111111111", owner_user_id: COACH.id, athlete_id: ATH, version: 3, items };
+  const drafts = [draft];
   const pubs = new Map();
   let nextId = 1, nextEvent = 500, nextToken = 1;
   const log = { creates: [], lists: 0, merges: 0 };
   const w = {
-    draft, pubs, plan, calendar, log, t: T0,
+    draft, drafts, pubs, plan, calendar, log, t: T0,
     createBehaviour: () => "ok", // "ok" | "timeout" | "http400" | "timeout-but-created"
     createGate: null,           // a promise the next createEvent waits for (to hold a send in flight)
     docFor: null,               // ev -> workout_doc returned with the event
@@ -51,7 +52,7 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
     if (old.intervals_event_id && patch.intervals_event_id && patch.intervals_event_id !== old.intervals_event_id) throw new Error("event id set once");
   };
   const db = {
-    getDraft: async id => { await yieldNow(); return id === draft.id ? clone(draft) : null; },
+    getDraft: async id => { await yieldNow(); const d = drafts.find(x => x.id === id); return d ? clone(d) : null; },
     getPublication: async uid => { await yieldNow(); return pubs.has(uid) ? clone(pubs.get(uid)) : null; },
     insertPublication: async row => {
       await yieldNow();
@@ -117,7 +118,7 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
     getAthlete: async () => ({ icu_garmin_upload_workouts: true, icu_garmin_training: false }),
   };
   w.ready = core().then(m => { mergePlanText = m.mergePlanText; });
-  w.deps = { db, intervals, isCoach: async e => coaches.includes(e), routeFor: a => routes[a] || null, WS, PD, now, newToken: () => "tok-" + nextToken++ };
+  w.deps = { db, intervals, isCoach: async e => coaches.includes(e), routeFor: a => routes[a] || null, retryVerified: () => retry, WS, PD, now, newToken: () => "tok-" + nextToken++ };
   w.later = s => { w.t += s * 1000; };
   return w;
 }
@@ -175,6 +176,7 @@ test("a second tap or retry does not send again", async () => {
   const again = await send(w, ["wb_aaaaaaaa01"]);
   assert.strictEqual(again.body.results[0].status, "accepted");
   assert.strictEqual(again.body.results[0].plan.text, "Easy: 10 km @5:00-5:45", "the authoritative text comes back again");
+  assert.strictEqual(again.body.results[0].readBack, "unknown", "not read in this call: structure not verified");
   assert.strictEqual(w.log.creates.length, 1);
   assert.strictEqual(w.log.merges, 1);
 });
@@ -196,8 +198,31 @@ test("an unknown outcome is uncertain, held for a minute, then reconciled by its
   assert.strictEqual(second.body.results[0].planSaved, true);
 });
 
-test("an unknown outcome that really failed is sent again with the same uid and the same workout", async () => {
+test("default: an unknown outcome that isn't found is NOT sent again (same-uid upsert not verified)", async () => {
   const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w.createBehaviour = () => "timeout";
+  await send(w, ["wb_aaaaaaaa01"]);
+  w.createBehaviour = () => "ok";
+  for (let i = 0; i < 3; i++) {
+    w.later(61);
+    const r = (await send(w, ["wb_aaaaaaaa01"])).body.results[0];
+    assert.strictEqual(r.status, "uncertain");
+    assert.strictEqual(r.code, "not_found_yet");
+  }
+  assert.strictEqual(w.log.creates.length, 1, "only the first attempt");
+  assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").status, "uncertain");
+  // a crash mid-send (claim expired, nothing on the calendar) is not re-sent either
+  const w2 = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w2.createGate = new Promise(() => {});
+  send(w2, ["wb_aaaaaaaa01"]);
+  for (let i = 0; i < 20; i++) await yieldNow();
+  w2.later(121);
+  assert.strictEqual((await send(w2, ["wb_aaaaaaaa01"])).body.results[0].code, "not_found_yet");
+  assert.strictEqual(w2.log.creates.length, 1);
+});
+
+test("route verified for re-sending: an unknown outcome that really failed is sent again with the same uid and workout", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")], retry: true });
   w.createBehaviour = () => "timeout";
   await send(w, ["wb_aaaaaaaa01"]);
   w.createBehaviour = () => "ok";
@@ -323,7 +348,7 @@ test("two simultaneous sends of a new workout: exactly one create", async () => 
 });
 
 test("two simultaneous retries of an uncertain workout: one reconciles, the other waits", async () => {
-  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")], retry: true });
   w.createBehaviour = () => "timeout";
   await send(w, ["wb_aaaaaaaa01"]);
   w.createBehaviour = () => "ok";
@@ -334,7 +359,7 @@ test("two simultaneous retries of an uncertain workout: one reconciles, the othe
 });
 
 test("a late writer whose claim expired can't overwrite the newer result (accepted stays accepted)", async () => {
-  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")], retry: true });
   let releaseA;
   w.createGate = new Promise(r => { releaseA = r; });
   w.createBehaviour = () => "ok";
@@ -349,6 +374,47 @@ test("a late writer whose claim expired can't overwrite the newer result (accept
   assert.strictEqual(ra.status, "uncertain", "A reports what it knows and writes nothing");
   assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").status, "accepted");
   assert.strictEqual(w.log.merges, 1);
+});
+
+test("the same uid in two drafts sent at the same time: the loser learns nothing about the other draft's row", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17", "Mine")] });
+  const other = { id: "22222222-2222-2222-2222-222222222222", owner_user_id: COACH.id, athlete_id: ATH, version: 1, items: [item("wb_aaaaaaaa01", "2026-12-18", "Other")] };
+  w.drafts.push(other);
+  const { publish } = await core(); await w.ready;
+  const run = d => publish({ user: COACH, request: { draftId: d.id, version: d.version, itemUids: ["wb_aaaaaaaa01"] }, deps: w.deps });
+  const [a, b] = await Promise.all([run(w.draft), run(other)]);
+  const rs = [a.body.results[0], b.body.results[0]];
+  const won = rs.filter(r => r.status === "accepted"), lost = rs.filter(r => r.status !== "accepted");
+  assert.strictEqual(won.length, 1);
+  assert.strictEqual(lost.length, 1);
+  assert.strictEqual(lost[0].code === "other_draft" || lost[0].status === "in_progress", true);
+  assert.strictEqual(lost[0].eventId, undefined, "no event id of the other draft");
+  assert.strictEqual(lost[0].plan, undefined, "no plan text of the other draft");
+  assert.strictEqual(w.log.creates.length, 1);
+  // and after the race, the losing draft is refused outright (its prior lookup sees the other draft's row)
+  const loser = won[0] === rs[0] ? other : w.draft;
+  const again = await run(loser);
+  assert.strictEqual(again.status, 409);
+  assert.strictEqual(w.log.creates.length, 1);
+});
+
+test("lost insert race to another draft's row with the same uid: refused, that row untouched", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  const other = { id: "22222222-2222-2222-2222-222222222222", owner_user_id: COACH.id, athlete_id: ATH, version: 1, items: [item("wb_aaaaaaaa01", "2026-12-17")] };
+  w.drafts.push(other);
+  w.createBehaviour = () => "http400";
+  const { publish } = await core(); await w.ready;
+  await publish({ user: COACH, request: { draftId: other.id, version: 1, itemUids: ["wb_aaaaaaaa01"] }, deps: w.deps }); // other draft's row: failed
+  // our call read "no prior row" before that insert happened: simulate by hiding it from getPublication once
+  const realGet = w.deps.db.getPublication; let hidden = true;
+  w.deps.db.getPublication = async uid => { if (hidden) { hidden = false; return null; } return realGet(uid); };
+  const before = clone(w.pubs.get("wb_aaaaaaaa01"));
+  const r = (await publish({ user: COACH, request: { draftId: w.draft.id, version: w.draft.version, itemUids: ["wb_aaaaaaaa01"] }, deps: w.deps })).body.results[0];
+  assert.strictEqual(r.code, "other_draft");
+  const after = w.pubs.get("wb_aaaaaaaa01");
+  assert.deepStrictEqual({ ...after, claim_token: null, claimed_until: null }, { ...before, claim_token: null, claimed_until: null });
+  assert.strictEqual(after.claim_token, null);
+  assert.strictEqual(w.log.creates.length, 1);
 });
 
 test("the same uid twice in one request is refused; the cap counts this request's workouts", async () => {

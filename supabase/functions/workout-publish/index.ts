@@ -14,6 +14,14 @@
 //                         { "<athlete id>": "coach" | "own" }. A runner not listed can't be sent to.
 //   INTERVALS_OWN_KEYS    JSON { "<athlete id>": "<that runner's own key>" }, only for "own" routes,
 //                         only with that runner's permission. Never used for anyone else.
+//   WORKOUT_PUBLISH_PILOT JSON ["<athlete id>", ...]: the TEMPORARY allowlist for the controlled
+//                         test. A runner must be in it AND in INTERVALS_ROUTES. Missing or empty
+//                         = nobody can be sent to (fails closed). For the first test: the owner's
+//                         own account only.
+//   INTERVALS_RETRY_VERIFIED JSON ["<athlete id>", ...]: routes where re-sending the same uid was
+//                         verified live to update, not duplicate. Only for these is a workout whose
+//                         earlier send is unknown (and not found) sent again automatically.
+//                         Missing = none.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 
 import "./workout-schema.js";
@@ -32,6 +40,9 @@ const secret = (name: string) => (Deno.env.get(name) ?? "").trim().replace(/^["'
 const parseJson = (name: string) => { try { return JSON.parse(secret(name) || "{}"); } catch { return {}; } };
 const ROUTES: Record<string, string> = parseJson("INTERVALS_ROUTES");
 const OWN_KEYS: Record<string, string> = parseJson("INTERVALS_OWN_KEYS");
+const idList = (name: string) => { const v = parseJson(name); return new Set<string>(Array.isArray(v) ? v.filter((x: unknown) => typeof x === "string") : []); };
+const PILOT = idList("WORKOUT_PUBLISH_PILOT");
+const RETRY_VERIFIED = idList("INTERVALS_RETRY_VERIFIED");
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -61,7 +72,7 @@ async function getUser(token: string) {
 
 // The only place a key is chosen: from the fixed server-side route of that athlete.
 function keyFor(route: string, athleteId: string): string {
-  if (ROUTES[athleteId] !== route) throw new Error("route mismatch");
+  if (!PILOT.has(athleteId) || ROUTES[athleteId] !== route) throw new Error("route mismatch");
   const key = route === "coach" ? secret("INTERVALS_COACH_KEY") : route === "own" ? OWN_KEYS[athleteId] : "";
   if (!key) throw new Error("no credential for this route");
   return key;
@@ -140,7 +151,9 @@ async function isCoach(email: string) {
   const rows = await sb(`roles?select=email&role=eq.coach`) as { email: string }[];
   return rows.some(r => r.email.toLowerCase() === email.toLowerCase());
 }
-const routeFor = (athleteId: string) => (ROUTES[athleteId] === "coach" || ROUTES[athleteId] === "own") ? ROUTES[athleteId] : null;
+const routeFor = (athleteId: string) =>
+  PILOT.has(athleteId) && (ROUTES[athleteId] === "coach" || ROUTES[athleteId] === "own") ? ROUTES[athleteId] : null;
+const retryVerified = (athleteId: string) => PILOT.has(athleteId) && RETRY_VERIFIED.has(athleteId);
 
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -148,7 +161,7 @@ Deno.serve(async req => {
   try {
     const user = await getUser((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
     const request = await req.json().catch(() => null);
-    const out = await publish({ user, request, deps: { db, intervals, isCoach, routeFor, WS, PD, newToken: () => crypto.randomUUID() } });
+    const out = await publish({ user, request, deps: { db, intervals, isCoach, routeFor, retryVerified, WS, PD, newToken: () => crypto.randomUUID() } });
     return json(out.body, out.status);
   } catch (e) {
     console.error("workout-publish failed:", (e as Error).message); // a message only: no keys, no upstream bodies

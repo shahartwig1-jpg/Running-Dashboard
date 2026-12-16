@@ -1674,8 +1674,9 @@ function wbResultHtml(r) {
     const plan = r.planSaved === false
       ? `<br><b>The dashboard plan was not updated.</b> Use “Repair plan”: it adds the line without sending the workout again.`
       : r.planSaved ? "<br>Added to the plan." : "";
-    const readBack = r.readBack === "missing" ? `<br>Intervals.icu didn't return the parsed steps, so the structure isn't confirmed: check the workout in Intervals.icu.`
-      : r.readBack === "different" ? `<br>Intervals.icu read part of it differently: ${esc((r.readBackDiffs || []).join("; "))}` : "";
+    const readBack = r.readBack === "ok" ? `<br>Intervals.icu read the steps back as sent.`
+      : r.readBack === "different" ? `<br>Intervals.icu read part of it differently: ${esc((r.readBackDiffs || []).join("; "))}`
+      : `<br>Structure not verified here (Intervals.icu's parsed steps weren't read back): check the workout in Intervals.icu.`;
     return `<div class="wb-status good" role="status" tabindex="-1"><b>Accepted by Intervals.icu.</b>${plan}
       ${r.note ? `<br>${esc(r.note)}` : ""}${readBack}
       ${r.pushErrors ? `<br>Intervals.icu reported a device sync error for this workout.` : `<br>Watch delivery not confirmed.`}</div>`;
@@ -1683,7 +1684,7 @@ function wbResultHtml(r) {
   if (r.kind === "conflict") return `<div class="wb-status bad" role="status" tabindex="-1">This day already has: ${esc(r.existing.join(", "))}. Nothing was sent. Add this workout as well, or skip it?</div>`;
   if (r.kind === "skipped") return `<div class="wb-status" role="status" tabindex="-1">Skipped: the day already has a workout. Nothing was sent.</div>`;
   if (r.kind === "uncertain") return `<div class="wb-status bad" role="status" tabindex="-1"><b>Not confirmed yet.</b> Intervals.icu may or may not have saved it.
-      “Check again” looks for it there first and sends it again only if it isn't there. It can't be edited until this is settled.${r.message ? `<br>${esc(r.message)}` : ""}</div>`;
+      “Check again” only looks for it in Intervals.icu: it is not sent again automatically. It can't be edited until this is settled.${r.message ? `<br>${esc(r.message)}` : ""}</div>`;
   if (r.kind === "draftConflict") return `<div class="wb-status bad" role="status" tabindex="-1">This workout was changed on another tab or device. Nothing was sent. Load the latest version, or keep yours (it replaces the other one).</div>`;
   return `<div class="wb-status bad" role="status" tabindex="-1">${esc(r.message || "Not sent.")} Nothing was sent. Your draft is kept.</div>`;
 }
@@ -1744,7 +1745,7 @@ function renderWorkoutBuilder() {
       ? `<span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Repair plan</button>`
       : `<button class="wb-btn" type="button" id="wbEditNew">Edit as a new workout</button><span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button>`;
     else if (r && r.kind === "conflict") actions = `<button class="wb-btn" type="button" id="wbEdit">Edit</button><span class="grow"></span><button class="wb-btn" type="button" data-collision="skip">Skip this day</button><button class="wb-btn primary" type="button" data-collision="add">Add as well</button>`;
-    else if (r && r.kind === "uncertain") actions = `<span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Check again</button>`;
+    else if (r && r.kind === "uncertain") actions = `<button class="wb-btn" type="button" id="wbStartOver">Start over as new</button><span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Check again</button>`;
     else if (r && r.kind === "draftConflict") actions = `<button class="wb-btn" type="button" id="wbKeepMine">Keep mine</button><span class="grow"></span><button class="wb-btn primary" type="button" id="wbLoadLatest">Load the latest</button>`;
     else actions = `<button class="wb-btn" type="button" id="wbEdit"${canEdit ? "" : " disabled"}>Edit</button><span class="grow">Nothing is sent until you approve</span>
            <button class="wb-btn primary" type="button" id="wbSend"${ready ? "" : " disabled"}>${r ? "Try again" : "Approve & send to Intervals.icu"}</button>`;
@@ -2054,6 +2055,15 @@ function wbWireReview(renderId) {
   document.getElementById("wbSend")?.addEventListener("click", () => startSend());
   document.querySelectorAll("[data-collision]").forEach(b => b.addEventListener("click", () => startSend(b.dataset.collision)));
   document.getElementById("wbBack")?.addEventListener("click", () => { wb = null; renderPlan(); });
+  document.getElementById("wbStartOver")?.addEventListener("click", () => {
+    if (!confirm("If the first send did reach Intervals.icu, sending a new copy gives this runner two workouts that day. Check Intervals.icu first. Start over as a new workout?")) return;
+    const copy = JSON.parse(JSON.stringify(wb.item));
+    copy.uid = WS.newUid();
+    const date = wb.item.date, runnerId = wb.runnerId;
+    wb = { ...wbFresh(runnerId, date), item: copy };
+    wbStore();
+    renderWorkoutBuilder();
+  });
   document.getElementById("wbEditNew")?.addEventListener("click", () => {
     // The sent workout stays as it is in Intervals.icu; changes go out as a separate workout.
     const copy = JSON.parse(JSON.stringify(wb.item));
