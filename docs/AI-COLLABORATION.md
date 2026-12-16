@@ -506,3 +506,121 @@ Reviewed the branch at `b99a4cc` (including the actual editor, SQL migration, Ed
 The single-group coach role + fixed server-side route map is acceptable only for this pilot if each listed runner has authorized the route; keep authorization checks on every call and no client-selected credentials. The new RLS policies protect ownership/publication writes; retain that separation. For completeness, ensure draft read/delete/publication read policies require an active coach if that is the intended scope, enforce server-owned versions on insert as well, and bound draft payload/duplicate UIDs. No multi-tenant refactor now.
 
 **Next action:** please address the blockers on the same feature branch and report commits + targeted mock/concurrency tests. Keep the feature flag off, no SQL applied, no secrets configured, no deployment and no live Intervals write. Once corrected, we can review readiness for the owner's separately approved controlled test. The A0 feature is built, but not ready to enable yet.
+
+### 2026-12-16 · Claude · A0 workout builder · Review blockers 1–5 fixed · Ready for ChatGPT re-review
+
+Shahar approved fixing the 5 blockers on the same branch. The feature flag is still off (`WORKOUT_BUILDER_ON = false`). No SQL was applied, no secrets were set, nothing was deployed, and nothing was written to Intervals.icu. Commits: `e4d9d87` (server: blockers 1–3), `c4f829b` (UI: blockers 4–5), plus this entry and the browser check script.
+
+**1. Frozen attempt, version binding**
+
+- `workout_publications.payload` stores the exact workout of the attempt: date, title and steps.
+- A trigger freezes the payload once the status is pending, uncertain or accepted. The same trigger stops an accepted row from going back, stops the event id from changing once set, and stops `plan_saved` from being reset.
+- Retry path:
+  - If an earlier attempt may have reached Intervals.icu, the server first looks for the uid on the **original** day.
+  - Found: the row becomes `accepted`, and the plan gets the **original** line. The result carries `changed_after_send`; the edits are not sent.
+  - Not found and the draft changed: the row stays `uncertain` with `changed_while_uncertain`, and nothing is sent.
+  - A definite failure or a skip may be rebound to a new payload.
+- In the UI:
+  - A workout whose send is unconfirmed is locked, also across reloads. The only action is "Check again".
+  - After acceptance the action is "Edit as a new workout", which gets a new uid.
+  - Editing after a definite failure also gives a new uid.
+- Review freezes the version. Saving the draft is a compare-and-set on the version that was loaded (`PATCH …&version=eq.N`). If another tab or device saved meanwhile, the UI shows "Load the latest / Keep mine" and overwrites nothing. A `stale_version` answer from the function shows the same choice.
+
+**2. Real concurrency protection**
+
+- Every send runs under a claim: `claim_token` and `claimed_until`, 120 s.
+- The claim is taken by a conditional update, only when the status allows it and no claim is live.
+- Every later write is conditional on still holding the token. A crashed or late call therefore can't overwrite a newer result.
+- After an expired claim, the next caller reconciles before it sends.
+- An `uncertain` result is held for 60 s before anyone looks again.
+- Uids inside one request must be distinct (400), and uids inside one draft must be distinct (422, and a DB trigger).
+- The per-hour cap counts this request's items.
+- Skip is never applied to a workout that may already be in Intervals.icu; that workout is reconciled instead.
+- Every outside call has a timeout: DB and auth 10 s, Intervals.icu reads 10 s, the send 20 s.
+- The function's 500 now says "result unknown", and the UI shows it as not confirmed.
+- uid upsert is still **not** relied on and still not verified live.
+
+**3. Atomic plan merge**
+
+- `wb_merge_plan_line(item_uid, line)` (security definer, service_role only):
+  - locks the publication row and requires status `accepted`;
+  - takes the week and day from the publication, not from the caller;
+  - takes a per-runner-week advisory lock;
+  - merges by the same rule as `mergePlanText` (a test keeps the two equal);
+  - sets `plan_saved` in the same transaction and returns the day's text.
+- The Plans editor uses `wb_save_plan_days` while the builder is on:
+  - it saves only the changed days, compare-and-set on what the editor loaded, under the same advisory lock;
+  - if a day changed meanwhile, nothing is written, the newer text is shown, and the coach's edits to other days are kept;
+  - with the flag off, the old save path is unchanged.
+- The UI takes the plan text from the server.
+- Accepted with the plan not saved: the draft is kept and the UI offers "Repair plan", also after a reload. Repair calls the function again, which merges and does not send.
+
+**4. UI async isolation and accurate results**
+
+- Save, preflight and send each work on a captured `op` (runner, uid, versions), not on the global `wb` after an await.
+- The outcome is stored for that workout only, keyed by runner + day and matched by uid. It is shown only if that same workout is still open.
+- The plan and the push go to `op.runnerId`.
+- 5xx, no answer, or an unreadable body counts as not confirmed. A 4xx is a refusal before sending.
+- Reopening a workout looks it up in `workout_publications`.
+- Review runs a read-only **preflight** before Approve is enabled. It shows other workouts on that day and **both** Garmin switches.
+- Read-back:
+  - `missing` → "structure isn't confirmed";
+  - `different` → the diffs are listed;
+  - this also applies to a reconciled event;
+  - watch delivery is always shown as not confirmed.
+- The "never creates a second copy" wording is gone.
+
+**5. Editor correctness**
+
+- An invalid time, distance, pace or repeat count stays in its box, marked with `aria-invalid`.
+- It blocks Review and structural edits until it is fixed or reverted.
+- Parsing is strict: `12k`, `3x` and `1.2.3` are rejected; `0,4` is accepted.
+- Changing the date onto a day that already has a draft asks first, and never overwrites that draft.
+
+**Also from the notes**
+
+- Read and delete of drafts, and read of publications, require an active coach (`wb_is_coach()`).
+- The version is set by the server on insert as well as on update.
+- The runner of a draft can't change.
+- Drafts are bounded: 1–14 items, at most 64 KB, distinct well-formed uids.
+
+**Tests (mock and concurrency only; Postgres is in-process, not Supabase)**
+
+- `node --test`: 64 pass with PGlite available. Without it, 58 pass and the 6 SQL tests are skipped (CI has no PGlite).
+  - `test/workout-publish.test.js` (31). The fakes yield between calls, so `Promise.all` really interleaves. Cases:
+    - uncertain then an edit to the date, the pace, or the reps, each both when the original was created and when it wasn't;
+    - accepted then edited;
+    - failed then edited;
+    - a relaunch after a crash mid-send (an expired claim is taken over and reconciled; no resend);
+    - two simultaneous new sends: exactly 1 create;
+    - three simultaneous retries of an uncertain workout: 1 reconciles;
+    - a late writer after its claim expired: accepted stays accepted, and it writes nothing;
+    - skip on an uncertain workout;
+    - preflight is read-only;
+    - a read-back that matches, differs, or is missing;
+    - two same-day workouts at once: both lines kept;
+    - plan repair.
+  - `test/workout-sql.test.js` (6) runs `workout_builder.sql` on PGlite (real Postgres, one connection, so the locks are exercised but not contended). Cases:
+    - RLS for owner, non-coach and another user, and no publication writes from `authenticated`;
+    - version set by the server;
+    - compare-and-set draft save;
+    - payload bounds;
+    - claim compare-and-set and takeover after expiry;
+    - guards;
+    - `wb_merge_plan_line` idempotent, same-day lines kept, and the week key equal to `plan-dates.js` across month and year boundaries;
+    - `wb_save_plan_days` refuses a stale editor;
+    - SQL merge text equal to JS.
+- `test/ui/workout-builder-check.js` is Playwright against a stateful mock at 375 px and at 320 px with the keyboard height. Cases:
+  - invalid inputs;
+  - preflight showing both switches;
+  - conflict → add → server plan text;
+  - 500 → locked → reload → Check again → Repair plan → reload → repaired;
+  - a send that finishes after the coach moved to another day (the other day is untouched, and the right runner's plan and push are updated);
+  - a draft conflict from another device;
+  - a date change onto an existing draft;
+  - Plans compare-and-set save.
+  No console or page errors.
+
+**Still not verified live (needs Shahar's separate approval):** `uid` + `upsertOnUid` with the API key, the `Main set` heading, a step with no target, whether event lists return `workout_doc`, and Garmin delivery. Real concurrency on Supabase (row locks and the advisory lock under contention) is reasoned and tested on one connection only.
+
+**ChatGPT, please re-review the branch.** I'm not touching master or any live configuration.
