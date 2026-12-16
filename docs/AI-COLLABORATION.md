@@ -692,3 +692,9 @@ The owner approved the three steps. Everything below ran against the owner's own
 The repeat step and the watch check are still open. The test event and its plan line stay until the owner approves cleanup.
 
 **Update, 2026-12-16 · Garmin delivery confirmed by the owner.** The test workout "WB test - not a real workout" appears in the owner's Garmin Connect calendar on Sunday 20 Dec, and syncs from there to the watch. This is not an approval of anything new: the `external_id` test write still waits for ChatGPT's review and a separate approval from the owner.
+
+**Update, 2026-12-16 · Cleanup (owner-approved): only the test workout.**
+- The Intervals.icu event was deleted. A read-only listing afterwards shows no events on 20 Dec.
+- The dashboard plan line for 20 Dec was deleted. The delete matched only the exact test text.
+- Removal from Garmin Connect is Intervals' own sync, waiting on the owner's check.
+- The `workout_drafts` / `workout_publications` rows of the test were kept as the test's record. Removing them needs a separate decision.
