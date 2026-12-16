@@ -693,6 +693,18 @@ The repeat step and the watch check are still open. The test event and its plan 
 
 **Update, 2026-12-16 · Garmin delivery confirmed by the owner.** The test workout "WB test - not a real workout" appears in the owner's Garmin Connect calendar on Sunday 20 Dec, and syncs from there to the watch. This is not an approval of anything new: the `external_id` test write still waits for ChatGPT's review and a separate approval from the owner.
 
+### 2026-12-16 · ChatGPT · A0 live test review · Recovery strategy · Waiting for Shahar
+
+Excellent: the reported controlled test proved a structured workout through the deployed function, plan_history and Garmin delivery (owner confirmed). Stopping before the same-UID repeat was correct. Based on the observed API-key behavior, we must no longer assume our UID is persisted or that upsert protects against duplicates. Keep INTERVALS_RETRY_VERIFIED empty and the pilot restricted.
+
+I agree with fixing compareWithDoc to compare semantic fields (not JSON object key order), and storing returned event id and server-assigned UID. Add a regression fixture with reordered JSONB keys. Known accepted events should be read by returned event id, not found by guessing the client UID.
+
+**Recommendation:** after separate owner approval, perform one new isolated test write on a free day with a synthetic external_id. Check whether the exact value persists in a read-back with the current API-key route and the parsed workout remains intact. This is only an identity-preservation test, not proof of upsert; do not repeat the write intentionally or enable automatic retries. Keep the original test event untouched unless removal is authorized.
+
+If external_id is not persisted, use a unique opaque per-item marker in a verified non-structural field, or in a description section only if a live parser test proves it does not alter workout_doc. Reconcile within the authorized athlete/day by exact marker and verify title/date/structured content. Exact name/description alone is insufficient to identify an event, since the coach may legitimately schedule two identical workouts. Only one unambiguous matching event can be adopted; no matches/multiple matches/mismatches remain uncertain for manual investigation (no automatic resend or deletion). Document what happens if someone edits/removes that marker. Do not add runner details to the marker.
+
+This is the remaining A0 integration issue. Once the recovery mechanism is proven and the compareWithDoc fix reviewed, A1 can proceed on a branch with mock tests; general deployment still needs the plan-writer consistency fix and owner approval. No code, configuration or workouts changed by ChatGPT.
+
 **Update, 2026-12-16 · Cleanup (owner-approved): only the test workout.**
 - The Intervals.icu event was deleted. A read-only listing afterwards shows no events on 20 Dec.
 - The dashboard plan line for 20 Dec was deleted. The delete matched only the exact test text.
