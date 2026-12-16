@@ -4,21 +4,34 @@
 // One call publishes the selected items of ONE draft version for ONE athlete:
 //   1. who: a logged-in coach who owns the draft; the athlete must have a server-side credential route;
 //   2. what: the exact stored draft version; every selected item must validate;
-//   3. collisions: other workouts already on that day -> nothing is sent unless the coach chose
-//      "add" (send anyway) or "skip" (leave those days out). Replace is deliberately not offered;
-//   4. idempotency: a publication row with the item's uid exists BEFORE Intervals.icu is called,
-//      and that uid is sent as the event uid with upsertOnUid, so a retry can't make a second event.
-//      An item whose earlier send ended unknown is reconciled by reading the day back first;
-//   5. the Intervals.icu write and the plan_history write are recorded separately: a failed plan
-//      save is repaired on the next call without sending the workout again.
+//   3. preflight (request.preflight): read-only. Reports other workouts on those days and both
+//      Garmin switches, so the review screen can show them before the coach confirms;
+//   4. collisions: other workouts already on that day -> nothing is sent unless the coach chose
+//      "add" (send anyway) or "skip" (leave those days out). Replace is deliberately not offered.
+//      A workout whose earlier send is still unknown is never skipped: it is checked first;
+//   5. one sender per workout: a publication row (unique item uid) holds the exact workout of
+//      the attempt (payload) and a claim (token + expiry). Every send happens under a claim taken
+//      with a compare-and-set, and every later write is conditional on still holding it, so two
+//      calls can't both send, and a crashed or late call can't overwrite a newer result;
+//   6. a workout that may have reached Intervals.icu is frozen: a retry must be the same workout.
+//      If the draft changed meanwhile, the original is reconciled first, and the changes are not
+//      sent under that uid (the page sends them as a new workout);
+//   7. the Intervals.icu write and the plan_history write are recorded separately: the plan line
+//      is added atomically, once per publication (wb_merge_plan_line), and repaired by a later
+//      call without sending the workout again.
+// The uid is also sent as the Intervals.icu event uid with upsertOnUid; that this prevents a
+// second event with the coach's API key is NOT yet verified live, so nothing here relies on it.
 
 export const MAX_ITEMS_PER_CALL = 14;
 export const MAX_ATTEMPTS_PER_HOUR = 60;
+export const CLAIM_SECONDS = 120;        // longer than every upstream timeout of one item
+export const UNCERTAIN_HOLD_SECONDS = 60; // after an unknown outcome, wait before looking/sending again
 
 const ok = body => ({ status: 200, body });
 const fail = (status, error, extra = {}) => ({ status, body: { error, ...extra } });
 
 // "Easy 12 km" on a day that already says "Rest" or nothing -> the new text; else both, once.
+// (wb_merge_text in workout_builder.sql is the same rule; a test keeps them equal.)
 export function mergePlanText(existing, added) {
   const cur = (existing || "").trim();
   if (!cur || /^(rest|off|מנוחה|-|—)$/i.test(cur)) return added;
@@ -26,15 +39,26 @@ export function mergePlanText(existing, added) {
   return `${cur} + ${added}`;
 }
 
+// Stable JSON (sorted keys), to compare a stored payload with a draft item.
+export function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
+  return JSON.stringify(v ?? null);
+}
+export const snapshotOf = item => ({ date: item.date, title: item.title, steps: item.steps });
+const sameWorkout = (payload, item) => canonical(payload) === canonical(snapshotOf(item));
+
 export async function publish({ user, request, deps }) {
-  const { db, intervals, isCoach, routeFor, WS, PD, now = () => new Date() } = deps;
+  const { db, intervals, isCoach, routeFor, WS, PD, newToken, now = () => new Date() } = deps;
+  const later = s => new Date(now().getTime() + s * 1000).toISOString();
 
   // 1. who
   if (!user || !user.id || !user.email) return fail(401, "not logged in");
   if (!(await isCoach(user.email))) return fail(403, "only a coach can send workouts");
-  const { draftId, version, itemUids, collision } = request || {};
-  if (typeof draftId !== "string" || !Number.isInteger(version) || !Array.isArray(itemUids) || !itemUids.length)
+  const { draftId, version, itemUids, collision, preflight } = request || {};
+  if (typeof draftId !== "string" || !Number.isInteger(version) || !Array.isArray(itemUids) || !itemUids.length || itemUids.some(u => typeof u !== "string"))
     return fail(400, "draftId, version and itemUids are required");
+  if (new Set(itemUids).size !== itemUids.length) return fail(400, "each workout can be selected once");
   if (itemUids.length > MAX_ITEMS_PER_CALL) return fail(400, `at most ${MAX_ITEMS_PER_CALL} workouts per send`);
   if (collision !== undefined && collision !== "add" && collision !== "skip") return fail(400, "collision must be add or skip");
 
@@ -43,7 +67,9 @@ export async function publish({ user, request, deps }) {
   if (draft.version !== version) return fail(409, "the draft changed since you reviewed it: review it again", { code: "stale_version", version: draft.version });
   const route = routeFor(draft.athlete_id);
   if (!route) return fail(403, "this runner is not set up for sending workouts");
-  if ((await db.countRecentAttempts(user.id, new Date(now().getTime() - 3600e3))) >= MAX_ATTEMPTS_PER_HOUR)
+  const allUids = (draft.items || []).map(i => i && i.uid);
+  if (new Set(allUids).size !== allUids.length) return fail(422, "the draft has two workouts with the same id");
+  if (!preflight && (await db.countRecentAttempts(user.id, new Date(now().getTime() - 3600e3))) + itemUids.length > MAX_ATTEMPTS_PER_HOUR)
     return fail(429, "too many sends in the last hour: try again later");
 
   // 2. what
@@ -56,115 +82,175 @@ export async function publish({ user, request, deps }) {
     items.push(item);
   }
 
-  // Earlier publications of these items (a retry, or a second tap).
+  // Earlier publications of these items (a retry, a second tap, or another tab).
   const prior = new Map();
   for (const item of items) {
     const p = await db.getPublication(item.uid);
-    if (p) {
-      if (p.athlete_id !== draft.athlete_id || p.draft_id !== draft.id) return fail(409, "this workout was already sent from another draft", { uid: item.uid });
-      if (p.credential_route !== route) return fail(409, "the runner's access changed since the last attempt: resolve it before sending again", { uid: item.uid });
-      prior.set(item.uid, p);
-    }
+    if (!p) continue;
+    if (p.athlete_id !== draft.athlete_id || p.draft_id !== draft.id) return fail(409, "this workout was already sent from another draft", { uid: item.uid });
+    if (p.credential_route !== route) return fail(409, "the runner's access changed since the last attempt: resolve it before sending again", { uid: item.uid });
+    prior.set(item.uid, p);
   }
+  // Nothing has reached Intervals.icu for these: only they take part in the collision check.
+  const notSent = p => !p || p.status === "failed" || p.status === "skipped_conflict";
 
-  // 3. collisions (read-only): other workouts on the same day, before anything is written.
-  const conflicts = [];
-  const dayEvents = new Map();
-  for (const item of items) {
-    const p = prior.get(item.uid);
-    if (p && p.status === "accepted") continue;
-    const events = await intervals.listEvents(route, draft.athlete_id, item.date);
-    dayEvents.set(item.uid, events);
-    const others = events.filter(e => e.category === "WORKOUT" && e.uid !== item.uid);
-    if (others.length) conflicts.push({ uid: item.uid, date: item.date, existing: others.map(e => e.name || "Workout") });
-  }
-  if (conflicts.length && !collision) return fail(409, "some days already have a workout", { code: "conflict", conflicts });
-
-  const results = [];
-  const conflictUids = new Set(conflicts.map(c => c.uid));
-  for (const item of items) {
-    let p = prior.get(item.uid);
-    const result = { uid: item.uid, date: item.date };
-
-    if (!(p && p.status === "accepted") && conflictUids.has(item.uid) && collision === "skip") {
-      if (!p) p = await db.insertPublication(pubRow(draft, item, route, "skipped_conflict"));
-      if (!p) return fail(409, "this workout is being sent right now", { uid: item.uid });
-      else await db.updatePublication(p.id, { status: "skipped_conflict", draft_version: draft.version });
-      results.push({ ...result, status: "skipped_conflict" });
-      continue;
-    }
-
-    // 4. the row exists before the upstream call
-    if (!p) p = await db.insertPublication(pubRow(draft, item, route, "pending")); // null = another call inserted it first
-    if (!p) { results.push({ ...result, status: "pending", error: "this workout is being sent right now" }); continue; }
-
-    if (p.status !== "accepted") {
-      // An earlier attempt that ended unknown (or never got an answer): look before sending.
-      if (p.status === "uncertain" || p.status === "pending") {
-        const events = dayEvents.get(item.uid) || await intervals.listEvents(route, draft.athlete_id, item.date);
-        const found = events.find(e => e.uid === item.uid);
-        if (found) {
-          p = await db.updatePublication(p.id, { status: "accepted", intervals_event_id: String(found.id), error: null });
-        }
-      }
-      if (p.status !== "accepted") {
-        p = await db.updatePublication(p.id, { status: "pending", attempts: (p.attempts || 0) + 1, draft_version: draft.version });
-        const event = {
-          category: "WORKOUT", type: "Run", uid: item.uid,
-          start_date_local: `${item.date}T00:00:00`,
-          name: item.title.trim(),
-          description: WS.toIntervalsText(item),
-        };
-        const sent = await intervals.createEvent(route, draft.athlete_id, event);
-        if (sent.ok) {
-          p = await db.updatePublication(p.id, { status: "accepted", intervals_event_id: String(sent.event.id), error: null });
-          result.pushErrors = !!(sent.event.push_errors && sent.event.push_errors.length);
-          if (sent.event.workout_doc) {
-            const diffs = WS.compareWithDoc(item, sent.event.workout_doc);
-            if (diffs.length) result.readBackDiffs = diffs;
-          }
-        } else if (sent.definite) {
-          p = await db.updatePublication(p.id, { status: "failed", error: sent.error });
-        } else {
-          p = await db.updatePublication(p.id, { status: "uncertain", error: sent.error });
-        }
-      }
-    }
-
-    result.status = p.status;
-    if (p.intervals_event_id) result.eventId = p.intervals_event_id;
-    if (p.error && p.status !== "accepted") result.error = p.error;
-
-    // 5. the dashboard's plan, only after Intervals.icu accepted it, and repaired if it failed before
-    if (p.status === "accepted" && !p.plan_saved) {
-      try {
-        const weekStart = PD.planWeekKey(PD.sundayOf(item.date));
-        const weekday = PD.weekdayOf(item.date);
-        const current = await db.getPlanText(draft.athlete_id, weekStart, weekday);
-        const text = mergePlanText(current, WS.toPlanText(item));
-        await db.upsertPlanRow({ ownerId: draft.athlete_id, weekStart, weekday, text, fetchedAt: now().toISOString() });
-        p = await db.updatePublication(p.id, { plan_saved: true });
-      } catch {
-        result.planError = "saved in Intervals.icu, but the dashboard plan was not updated: send again to repair it";
-      }
-    }
-    result.planSaved = !!p.plan_saved;
-    results.push(result);
-  }
-
-  // Garmin switches: a warning only, never proof that the watch got it.
+  // Garmin switches, before anything is sent: a warning only, never proof the watch gets it.
   let garmin = null;
   try {
     const a = await intervals.getAthlete(route, draft.athlete_id);
     garmin = { uploadWorkouts: a.icu_garmin_upload_workouts === true, training: a.icu_garmin_training === true };
   } catch { /* unknown */ }
 
-  return ok({ results, garmin });
-}
+  // 3./4. collisions (read-only)
+  const conflicts = [];
+  for (const item of items) {
+    if (!notSent(prior.get(item.uid))) continue;
+    const events = await intervals.listEvents(route, draft.athlete_id, item.date);
+    const others = events.filter(e => e.category === "WORKOUT" && e.uid !== item.uid);
+    if (others.length) conflicts.push({ uid: item.uid, date: item.date, existing: others.map(e => e.name || "Workout") });
+  }
+  if (preflight) {
+    return ok({
+      preflight: true, garmin, conflicts,
+      items: items.map(i => { const p = prior.get(i.uid); return { uid: i.uid, status: p ? p.status : null, changed: !!p && !sameWorkout(p.payload, i) }; }),
+    });
+  }
+  if (conflicts.length && !collision) return fail(409, "some days already have a workout", { code: "conflict", conflicts, garmin });
+  const conflictUids = new Set(conflicts.map(c => c.uid));
 
-function pubRow(draft, item, route, status) {
-  return {
-    draft_id: draft.id, draft_version: draft.version, item_uid: item.uid, athlete_id: draft.athlete_id,
-    day: item.date, credential_route: route, status, attempts: 0, plan_saved: false,
-  };
+  const results = [];
+  for (const item of items) results.push(await publishOne(item));
+  return ok({ results, garmin });
+
+  // ---- one item --------------------------------------------------------------------------
+  async function publishOne(item) {
+    const uid = item.uid;
+    const snap = snapshotOf(item);
+    const result = { uid, date: item.date };
+    const busy = p => ({ ...result, status: "in_progress", lastStatus: p ? p.status : null, error: "this workout is being sent by another tap or tab: check again in a minute" });
+    let p = prior.get(uid);
+
+    if (p && p.status === "accepted") return accepted(p, result, null);
+
+    // Skip: only for a workout that never reached Intervals.icu.
+    if (conflictUids.has(uid) && collision === "skip") {
+      const token = newToken();
+      if (!p) {
+        const ins = await db.insertPublication(pubRow(item, snap, "skipped_conflict", null, null));
+        return ins ? { ...result, status: "skipped_conflict" } : busy(await db.getPublication(uid));
+      }
+      const c = await db.claimPublication(uid, token, later(CLAIM_SECONDS), now().toISOString());
+      if (!c) return busy(await db.getPublication(uid));
+      if (!notSent(c)) { await db.updateClaimed(uid, token, release()); return busy(c); } // changed under us: look again next time
+      await db.updateClaimed(uid, token, { status: "skipped_conflict", payload: snap, day: item.date, draft_version: draft.version, ...release() });
+      return { ...result, status: "skipped_conflict" };
+    }
+
+    // Take the claim (5).
+    const token = newToken();
+    if (!p) {
+      p = await db.insertPublication(pubRow(item, snap, "pending", token, later(CLAIM_SECONDS)));
+      if (!p) {
+        const other = await db.getPublication(uid);
+        return other && other.status === "accepted" ? accepted(other, result, null) : busy(other);
+      }
+    } else {
+      const c = await db.claimPublication(uid, token, later(CLAIM_SECONDS), now().toISOString());
+      if (!c) {
+        const other = await db.getPublication(uid);
+        return other && other.status === "accepted" ? accepted(other, result, null) : busy(other);
+      }
+      p = c;
+    }
+
+    const mayHaveReached = (p.status === "pending" || p.status === "uncertain") && (p.attempts || 0) > 0;
+    const changed = !sameWorkout(p.payload, item);
+
+    // 6. an earlier attempt may have reached Intervals.icu: look for its uid before anything else.
+    if (mayHaveReached) {
+      let events = null;
+      try { events = await intervals.listEvents(route, draft.athlete_id, p.payload.date); } catch { /* unknown */ }
+      if (!events) {
+        await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
+        return { ...result, status: "uncertain", error: "could not check Intervals.icu: try again in a minute" };
+      }
+      const found = events.find(e => e.uid === uid);
+      if (found) {
+        const after = await db.updateClaimed(uid, token, { status: "accepted", intervals_event_id: String(found.id), error: null, ...release() });
+        if (!after) return busy(await db.getPublication(uid));
+        return accepted(after, result, found, changed);
+      }
+      if (changed) {
+        await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
+        return {
+          ...result, status: "uncertain", code: "changed_while_uncertain",
+          error: "the earlier send of this workout is still unknown, so your changes were not sent: check again, or send the changes as a new workout",
+        };
+      }
+      // Not there, same workout: send it again (same uid).
+    }
+
+    // The attempt: frozen from here (the row's payload and day are what is sent).
+    const started = await db.updateClaimed(uid, token, {
+      status: "pending", attempts: (p.attempts || 0) + 1, draft_version: draft.version, payload: snap, day: item.date, error: null,
+    });
+    if (!started) return busy(await db.getPublication(uid));
+    const event = {
+      category: "WORKOUT", type: "Run", uid,
+      start_date_local: `${item.date}T00:00:00`,
+      name: item.title.trim(),
+      description: WS.toIntervalsText(item),
+    };
+    const sent = await intervals.createEvent(route, draft.athlete_id, event);
+    const patch = sent.ok ? { status: "accepted", intervals_event_id: String(sent.event.id), error: null, ...release() }
+      : sent.definite ? { status: "failed", error: sent.error, ...release() }
+      : { status: "uncertain", error: sent.error, ...hold() };
+    const after = await db.updateClaimed(uid, token, patch);
+    if (!after) {
+      // Our claim expired and another call took over: report what we know, write nothing.
+      return { ...result, status: "uncertain", error: "this send took too long and another attempt took over: check again in a minute" };
+    }
+    if (after.status === "accepted") return accepted(after, result, sent.event);
+    return { ...result, status: after.status, error: after.error || undefined };
+  }
+
+  // Accepted by Intervals.icu: read back (when this call saw the event) and make sure the plan
+  // has this publication's own line (the original workout, never later edits).
+  async function accepted(p, result, event, changed = !sameWorkout(p.payload, items.find(i => i.uid === p.item_uid))) {
+    const original = { uid: p.item_uid, ...p.payload };
+    const out = { ...result, date: original.date, status: "accepted" };
+    if (p.intervals_event_id) out.eventId = p.intervals_event_id;
+    if (changed) {
+      out.code = "changed_after_send";
+      out.note = "this workout was already sent as it was before your edits: send the changes as a new workout";
+    }
+    if (event) {
+      out.pushErrors = !!(event.push_errors && event.push_errors.length);
+      if (!event.workout_doc) out.readBack = "missing";
+      else {
+        const diffs = WS.compareWithDoc(original, event.workout_doc);
+        out.readBack = diffs.length ? "different" : "ok";
+        if (diffs.length) out.readBackDiffs = diffs;
+      }
+    }
+    try {
+      const text = await db.mergePlanLine(p.item_uid, WS.toPlanText(original));
+      out.planSaved = true;
+      out.plan = { weekStart: PD.planWeekKey(PD.sundayOf(original.date)), weekday: PD.weekdayOf(original.date), text: text ?? "" };
+    } catch {
+      out.planSaved = false;
+      out.planError = "accepted by Intervals.icu, but the dashboard plan was not updated: use Repair plan";
+    }
+    return out;
+  }
+
+  function pubRow(item, snap, status, token, until) {
+    return {
+      draft_id: draft.id, draft_version: draft.version, item_uid: item.uid, athlete_id: draft.athlete_id,
+      day: item.date, credential_route: route, payload: snap, status, attempts: 0, plan_saved: false,
+      claim_token: token, claimed_until: until,
+    };
+  }
+  function release() { return { claim_token: null, claimed_until: null }; }
+  function hold() { return { claim_token: null, claimed_until: later(UNCERTAIN_HOLD_SECONDS) }; }
 }

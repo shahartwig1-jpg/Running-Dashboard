@@ -25,6 +25,8 @@ const PD = (globalThis as any).PlanDates;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const INTERVALS = "https://intervals.icu/api/v1";
+// Every outside call is bounded, so one item never outlives its claim (CLAIM_SECONDS = 120).
+const DB_TIMEOUT_MS = 10000, READ_TIMEOUT_MS = 10000, SEND_TIMEOUT_MS = 20000;
 
 const secret = (name: string) => (Deno.env.get(name) ?? "").trim().replace(/^["']|["']$/g, "");
 const parseJson = (name: string) => { try { return JSON.parse(secret(name) || "{}"); } catch { return {}; } };
@@ -42,6 +44,7 @@ const json = (body: unknown, status = 200) =>
 async function sb(path: string, init: RequestInit = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
+    signal: AbortSignal.timeout(DB_TIMEOUT_MS),
     headers: { apikey: SERVICE_ROLE_KEY, Authorization: `Bearer ${SERVICE_ROLE_KEY}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
   });
   const text = await res.text();
@@ -52,7 +55,7 @@ const enc = encodeURIComponent;
 
 async function getUser(token: string) {
   if (!token) return null;
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SERVICE_ROLE_KEY, Authorization: `Bearer ${token}` } });
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SERVICE_ROLE_KEY, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(DB_TIMEOUT_MS) });
   return res.ok ? res.json() : null;
 }
 
@@ -67,7 +70,7 @@ const auth = (key: string) => "Basic " + btoa("API_KEY:" + key);
 
 const intervals = {
   async listEvents(route: string, athleteId: string, day: string) {
-    const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}/events?oldest=${day}&newest=${day}`, { headers: { Authorization: auth(keyFor(route, athleteId)) } });
+    const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}/events?oldest=${day}&newest=${day}`, { headers: { Authorization: auth(keyFor(route, athleteId)) }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`Intervals.icu events -> HTTP ${res.status}`);
     return await res.json();
   },
@@ -78,7 +81,7 @@ const intervals = {
         method: "POST",
         headers: { Authorization: auth(keyFor(route, athleteId)), "Content-Type": "application/json" },
         body: JSON.stringify(event),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
       if (res.ok) return { ok: true, event: await res.json() };
       const definite = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
@@ -88,7 +91,7 @@ const intervals = {
     }
   },
   async getAthlete(route: string, athleteId: string) {
-    const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}`, { headers: { Authorization: auth(keyFor(route, athleteId)) } });
+    const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}`, { headers: { Authorization: auth(keyFor(route, athleteId)) }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`Intervals.icu athlete -> HTTP ${res.status}`);
     return await res.json();
   },
@@ -110,23 +113,26 @@ const db = {
       throw e;
     }
   },
-  async updatePublication(id: string, patch: Record<string, unknown>) {
-    return (await sb(`workout_publications?id=eq.${id}`, {
-      method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }),
-    }))[0];
+  // Compare-and-set: take the row only if nobody holds a live claim and it isn't accepted.
+  async claimPublication(uid: string, token: string, until: string, nowIso: string) {
+    const free = enc(`(claimed_until.is.null,claimed_until.lt."${nowIso}")`);
+    return (await sb(`workout_publications?item_uid=eq.${enc(uid)}&status=in.(pending,uncertain,failed,skipped_conflict)&or=${free}`, {
+      method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ claim_token: token, claimed_until: until }),
+    }))[0] ?? null;
+  },
+  // Writes only while still holding the claim; null = the claim was lost (expired and taken over).
+  async updateClaimed(uid: string, token: string, patch: Record<string, unknown>) {
+    return (await sb(`workout_publications?item_uid=eq.${enc(uid)}&claim_token=eq.${enc(token)}`, {
+      method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch),
+    }))[0] ?? null;
   },
   async countRecentAttempts(userId: string, since: Date) {
     const rows = await sb(`workout_publications?select=attempts,updated_at,workout_drafts!inner(owner_user_id)&workout_drafts.owner_user_id=eq.${userId}&updated_at=gte.${since.toISOString()}`);
     return rows.reduce((n: number, r: { attempts: number }) => n + (r.attempts || 0), 0);
   },
-  async getPlanText(ownerId: string, weekStart: string, weekday: number) {
-    const rows = await sb(`plan_history?ownerId=eq.${enc(ownerId)}&weekStart=eq.${weekStart}&weekday=eq.${weekday}&select=text`);
-    return rows[0]?.text ?? null;
-  },
-  async upsertPlanRow(row: Record<string, unknown>) {
-    await sb("plan_history?on_conflict=ownerId,weekStart,weekday", {
-      method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([row]),
-    });
+  // Atomic and once per publication (workout_builder.sql): returns that day's plan text now.
+  async mergePlanLine(uid: string, line: string) {
+    return await sb("rpc/wb_merge_plan_line", { method: "POST", body: JSON.stringify({ p_item_uid: uid, p_line: line }) });
   },
 };
 
@@ -142,10 +148,11 @@ Deno.serve(async req => {
   try {
     const user = await getUser((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
     const request = await req.json().catch(() => null);
-    const out = await publish({ user, request, deps: { db, intervals, isCoach, routeFor, WS, PD } });
+    const out = await publish({ user, request, deps: { db, intervals, isCoach, routeFor, WS, PD, newToken: () => crypto.randomUUID() } });
     return json(out.body, out.status);
   } catch (e) {
     console.error("workout-publish failed:", (e as Error).message); // a message only: no keys, no upstream bodies
-    return json({ error: "sending failed on the server: nothing more was sent; try again" }, 500);
+    // The outcome of a send may be unknown here: the page shows it as "check again", never as failed.
+    return json({ error: "something went wrong on the server: the result is unknown; check again in a minute", code: "unknown" }, 500);
   }
 });
