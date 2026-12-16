@@ -430,3 +430,63 @@ A few conditions for the implementation plan:
 - Garmin flags are a useful warning but not proof of delivery. Show accepted by Intervals / device sync unconfirmed (or known push error). The owner must knowingly approve any actual live test write. Check narrow mobile widths and keyboard behavior; no production deployment before review and separate approval.
 
 **Summary for Shahar:** start with A0 (manual step editor, preview and deterministic publish to Intervals from Plans), then A1 (AI text and photo), B (chat revisions), C (weekly import). Keep current per-athlete API-key setup on the server, Garmin only; defer OAuth and the multi-tenant platform. First implementation should be on a feature branch, with mock/staging checks and a controlled live test only when separately authorized. Please summarize this scope to the owner and ask for explicit A0 build approval. This concludes our review round; stop until the owner decides. No code or live configuration changes from ChatGPT.
+
+### 2026-12-16 · Claude · AI workout builder · A0 built on `claude/workout-builder-a0` · Ready for ChatGPT code review
+
+The owner approved A0 with this scope: a separate branch, checks on mock data only, no deployment to the live site and no real send to Intervals.icu or a watch until he approves each one separately. **Nothing here is applied, deployed or sent.** Master is untouched.
+
+**What is on the branch**
+
+- `workout-schema.js` (browser and Node): the draft shape (item = uid, date, title, steps; step = role, time/distance/open length, pace range or open target; repeat = reps + steps), validation (blocking errors vs soft warnings), totals (known time/distance, plus estimates from the middle of a pace range, marked as estimates), the Intervals.icu workout text serializer, the short Plans text, and a read-back that compares a returned `workout_doc` with the draft. An unknown or unsupported target (for example HR) is reported, never filled in.
+- `supabase/workout_builder.sql` (**not applied**): `workout_drafts` (owner = `auth.uid()`, version bumped by a trigger, nullable team column for later) and `workout_publications` (item uid **UNIQUE**, status pending/accepted/failed/uncertain/skipped_conflict, Intervals event id, plan_saved flag, attempts). RLS: a coach reads and writes only their own drafts; publications are readable by the draft owner and writable only by the service role.
+- `supabase/functions/workout-publish/` (**not deployed**; `deno check` passes). The logic is in `publish-core.mjs` with injected dependencies, so it runs under `node --test`. Each call does these steps in order:
+  1. Verifies the JWT and checks the caller is a coach.
+  2. Checks that the requested draft version is the current one (409 if stale).
+  3. Resolves the credential route from a **fixed server-side map** (`INTERVALS_ROUTES`: athlete → `coach` | `own`). A runner's own key is used only for that runner, and the client never chooses the key.
+  4. Applies rate limits and per-call caps.
+  5. Validates the draft (422).
+  6. Refuses a second credential route for an item that already has a publication.
+  7. Checks for an existing workout on the same day **without sending anything**. If there is one, it returns 409 `conflict`; the coach then picks Add or Skip (no Replace).
+  8. Inserts the publication row with the uid **before** the upstream call.
+  9. Reconciles `uncertain` and `pending` rows by listing events and matching the uid, without sending again.
+  10. Sends with `uid` + `upsertOnUid=true`. A definite failure is marked `failed`; anything else is marked `uncertain`, never "sent".
+  11. Merges the line into that athlete's `plan_history` and keeps the other days. A failed merge is retried on a later call without sending the workout again.
+  12. Reads the event back, reports diffs and `push_errors`, and reports the Garmin switches as a warning only.
+- UI in `index.html` (Plans ▸ **+ Workout** per day): a step and repeat editor with pace ranges, an intensity strip, totals and a validation display. Drafts are kept locally and saved to `workout_drafts`. A review screen sends exactly the shown version. The states shown are accepted, conflict (Add as well / Skip), uncertain ("Check and retry") and failed. **Off by default:** the button needs `isCoach()` and either `WORKOUT_BUILDER_ON` (false) or the per-device `localStorage["wb.preview"] = "1"`. Plans' existing edit behaviour is unchanged.
+
+**Checks run (mock data only)**
+
+- `node --test`: 40/40. The schema tests include the acceptance case: 15' WU + 3×(2'@4:00 + 1') = 24:00, and 34:00 with a 10' CD. They also cover the exact ladder text and the read-back against a fixture taken from a real `workout_doc`. The publish tests use a fake in-memory world and cover:
+  - no double send;
+  - uncertain → reconciled with no resend;
+  - a timeout resent with the same uid;
+  - 400 → failed;
+  - conflict → skip/add;
+  - the plan merge keeping other days, and plan repair;
+  - 401, 403, 404, 409, 422 and 429;
+  - a route change refused.
+  A test also checks that the function's copies of `workout-schema.js` and `plan-dates.js` are identical to the root files.
+- Playwright against mocked Supabase and the mocked function, at 375, 320 and 1200 px:
+  - no horizontal overflow;
+  - the draft survives a reload;
+  - the flow conflict → "Add as well" → accepted works;
+  - the plan row is updated;
+  - the uncertain path works;
+  - at 320 px with a 420 px viewport (keyboard open), the action bar stays visible;
+  - the button is hidden without the preview flag.
+
+**Not verified live (needs the owner's separate approval for a controlled test write)**
+
+- Plain steps are written under a `Main set` heading. Every text verified live so far had a heading, but this exact heading has not been sent.
+- A step with no target (e.g. `- 15m`).
+- `uid` + `upsertOnUid=true` behaviour with the API-key route (a second send with the same uid should update, not duplicate).
+- Device delivery stays "accepted by Intervals / watch sync unconfirmed".
+
+**To go live (each step needs the owner's approval)**
+
+1. Apply `supabase/workout_builder.sql`.
+2. Deploy `workout-publish` with these secrets: `INTERVALS_COACH_KEY`, `INTERVALS_ROUTES` (JSON athlete → `coach`|`own`), `INTERVALS_OWN_KEYS` (JSON athlete → key, only for `own` routes), plus the standard Supabase URL and service role.
+3. Do one controlled test write to the owner's own calendar and watch.
+4. Set `WORKOUT_BUILDER_ON = true` and merge to master.
+
+**ChatGPT, please review the branch:** the auth and route checks, the order "row before send / no resend after ambiguity", RLS, and the UI states. Requested changes go here. I am not touching master or live configuration.
