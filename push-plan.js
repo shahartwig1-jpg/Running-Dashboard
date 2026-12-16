@@ -13,6 +13,7 @@
  *   node push-plan.js list [athleteId] [YYYY-MM-DD]   show the planned events on that day
  *   node push-plan.js show <athleteId> <eventId>      print the steps Intervals parsed (what the watch gets)
  *   node push-plan.js delete <athleteId> <eventId>    remove an event this script created
+ *   node push-plan.js uidrepeat <athlete> <day> <uid> re-send one event with the same uid (upsert test), count copies
  *
  *   node push-plan.js roster                          per runner: own key or shared key, and whether reading works
  *   node push-plan.js recent                          per runner: activities Intervals.icu has in the last 45 days
@@ -290,6 +291,29 @@ async function main() {
         .map(([k, v]) => `${k}=${typeof v === "boolean" ? v : v == null ? "empty" : "set"}`);
       console.log(`${(e.start_date_local || "").slice(0, 10)}  ${e.id}  ${e.category}  ${e.name}  |  ${marks.join("  ") || "no sync fields"}`);
     }
+    return;
+  }
+
+  // Controlled test of the workout builder (owner-approved): re-send an existing event with the SAME uid
+  // and upsertOnUid=true, then count the events with that uid. 1 = upsert updates in place; 2 = it duplicates.
+  // Refuses unless exactly one event with that uid exists on that day first. Ids are not printed.
+  if (cmd === "uidrepeat") {
+    if (!a1 || !a2 || !a3 || !/^wb_[0-9a-z]{8,40}$/.test(a3)) { console.error("usage: node push-plan.js uidrepeat <athlete> <YYYY-MM-DD> <wb_uid>"); process.exit(1); }
+    const ath = resolveAthlete(a1);
+    const q = `/athlete/${ath.id}/events?oldest=${a2}&newest=${a2}`;
+    const before = (await call(ath.key, "GET", q)).filter(e => e.uid === a3);
+    console.log(`${ath.label} ${a2}: events with this uid before: ${before.length}`);
+    if (before.length !== 1) { console.log("STOP: expected exactly one; nothing sent."); process.exitCode = 1; return; }
+    const ev = before[0];
+    console.log(`before: name="${ev.name}"  push_errors=${JSON.stringify(ev.push_errors ?? null)}`);
+    report(ev);
+    const body = { category: ev.category, type: ev.type, uid: ev.uid, start_date_local: ev.start_date_local, name: ev.name, description: ev.description };
+    const back = await call(ath.key, "POST", `/athlete/${ath.id}/events?upsertOnUid=true`, body);
+    console.log(`repeat POST answered: same event id as before = ${String(back && back.id) === String(ev.id)}`);
+    const after = (await call(ath.key, "GET", q)).filter(e => e.uid === a3);
+    console.log(`events with this uid after: ${after.length}  ${after.length === 1 ? "(upsert updated in place)" : "(DUPLICATE: stop and report)"}`);
+    for (const e of after) { console.log(`after: same id = ${String(e.id) === String(ev.id)}  push_errors=${JSON.stringify(e.push_errors ?? null)}`); report(e); }
+    if (after.length !== 1) process.exitCode = 1;
     return;
   }
 
