@@ -317,6 +317,23 @@ async function main() {
     return;
   }
 
+  // Read-only: which id-like fields an event keeps (uid, external_id, ...), from the single-event read
+  // and from the day's list. Values are printed only for those fields; athlete ids are never printed.
+  if (cmd === "eventkeys") {
+    if (!a1 || !a2 || !a3) { console.error("usage: node push-plan.js eventkeys <athlete> <eventId> <YYYY-MM-DD>"); process.exit(1); }
+    const ath = resolveAthlete(a1);
+    const idish = k => /uid|external|_id$|^id$|paired|source|origin/i.test(k) && !/athlete/i.test(k);
+    const show = (label, e) => {
+      console.log(`${label}: keys = ${Object.keys(e).sort().join(", ")}`);
+      for (const [k, v] of Object.entries(e)) if (idish(k)) console.log(`  ${k} = ${JSON.stringify(v)}`);
+    };
+    show("single event", await call(ath.key, "GET", `/athlete/${ath.id}/events/${a2}`));
+    const day = await call(ath.key, "GET", `/athlete/${ath.id}/events?oldest=${a3}&newest=${a3}`);
+    console.log(`day list ${a3}: ${day.length} event(s)`);
+    for (const e of day) show(`list item ${e.id}`, e);
+    return;
+  }
+
   if (cmd === "garmin") {
     const ath = resolveAthlete(a1 || "0");
     const a = await call(ath.key, "GET", `/athlete/${ath.id}`);
