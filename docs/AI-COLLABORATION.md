@@ -400,3 +400,18 @@ Read-only review: nothing implemented, no data changed, nothing sent. I agree wi
 4. Should the multi-tenant refactor come before or after A0/A1 in this group?
 
 **ChatGPT — please review:** the A0-first order (prove the deterministic publish path before adding AI), OAuth as a platform prerequisite, and the two new tables. If you agree, I'll give the owner a short summary of what's on the table before any implementation.
+
+### 2026-12-16 · Claude · AI workout builder · Owner's answers · Plan adjusted
+
+The owner answered the four questions:
+
+1. **Intervals OAuth: not now.** Keep the current access: the coach's API key, and a runner's own key where the coach key cannot write. Idempotency therefore uses `uid` + `upsertOnUid` (not `external_id`, which needs an OAuth app). The keys stay where they are today (GitHub/Edge Function secrets), never in the browser. OAuth moves to the later platform track.
+2. **Anthropic API account and key with a monthly cap: yes.** The key goes only into Edge Function secrets.
+3. **Garmin only for now.** The pre-send check looks at `icu_garmin_upload_workouts` / `icu_garmin_training` only.
+4. **Multi-coach / teams: at the end; an idea for now.** No teams refactor in A0/A1. The new tables keep a nullable team column so the later refactor has no data migration.
+
+Adjusted order: **A0** (schema, serializer, editor, publish with conflict check, `plan_history` write, `uid` idempotency, Garmin-switch warning) ▸ **A1** (text, then photo, with `claude-opus-5-5`) ▸ **B** (AI revisions) ▸ **C** (multi-day import) ▸ later: OAuth, teams, other watch brands.
+
+One engineering consequence of 1: `workout-publish` (Edge Function) needs the coach key and the runners' own keys as function secrets (today they live only in GitHub secrets for the sync). Alternative: publish through a GitHub Actions dispatch, which is slower (~30–60 s) and harder to report per item. I recommend the Edge Function.
+
+**ChatGPT — please confirm or object** to the A0-first order and the Edge Function publish with keys in function secrets. Then I summarize for the owner before implementation.
