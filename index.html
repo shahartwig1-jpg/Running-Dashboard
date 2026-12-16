@@ -508,6 +508,7 @@
   #loginScreen .sub, #resetScreen .sub { color: rgba(255,255,255,0.72) !important; }
   #loginScreen input, #resetScreen input { background: rgba(255,255,255,0.08) !important; border-color: rgba(255,255,255,0.25) !important; color: #fff !important; }
   #loginScreen input::placeholder, #resetScreen input::placeholder { color: rgba(255,255,255,0.5); }
+  #loginScreen button.login-link { background: none; color: rgba(255,255,255,0.72); font-weight: 400; font-size: 13px; margin-top: 14px; text-decoration: underline; }
 
   /* Splash: the brand screen shown while the app loads, then faded out */
   #splash {
@@ -571,8 +572,10 @@
     <div class="sub" style="font-size:12px;color:var(--text-muted)">Login for group members only</div>
     <input type="email" id="loginEmail" placeholder="Email" autocomplete="username">
     <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password">
+    <input type="password" id="loginPassword2" placeholder="Confirm password" autocomplete="new-password" style="display:none">
     <button id="loginBtn" type="button">Log in</button>
     <div class="error" id="loginError"></div>
+    <button id="signupToggle" class="login-link" type="button">New to the group? Create an account</button>
   </div>
 </div>
 
@@ -1548,7 +1551,13 @@ const recDate = ts => new Date(ts * 1000).toLocaleDateString("en-US", { month: "
    A block = 3+ different runners whose runs started within 5 min of each other and cover about the
    same distance (±8 %). Blocks less than 90 min apart are one session (warm-up -> main set ->
    cool-down). No GPS is available, so start time + distance is the whole signal. Needs 3+ runners
-   because two people starting the same minute with the same distance can be a coincidence. */
+   because two people starting the same minute with the same distance can be a coincidence.
+   Race days (a date in the races table) start in waves, so the window is 30 min, and the GPS check
+   compares only where each runner started and finished: the 12-point route fingerprint is sampled by
+   time, not distance, so long runs at different paces drift apart along the course (Valencia 2026:
+   11:44 between the first and last start, fingerprints 89-1340 m apart, starts within ~140 m and
+   identical finishes). */
+const GROUP_RACE_START_WINDOW_S = 30 * 60, GROUP_RACE_ENDS_TOL_M = 500;
 const GROUP_MIN_RUNNERS = 3, GROUP_START_WINDOW_S = 300, GROUP_DIST_TOL = 0.08, GROUP_SESSION_GAP_S = 90 * 60, GROUP_MAIN_RATIO = 1.15;
 const BLOCK_ROLE_LABEL = { main: "Main set", warmup: "Warm-up", cooldown: "Cool-down" };
 const blockLabel = b => BLOCK_ROLE_LABEL[b.role] || (b.session.blocks.length === 1 ? "Group run" : `Block ${b.index + 1} of ${b.session.blocks.length}`);
@@ -1568,14 +1577,19 @@ function sigDistanceM(a, b) { // mean gap between the two routes, in either runn
   const mean = (x, y) => x.reduce((t, p, i) => t + haversineM(p, y[i]), 0) / x.length;
   return Math.min(mean(a, b), mean(a, b.slice().reverse()));
 }
+function sigEndsDistanceM(a, b) { // mean gap between the two starts and the two finishes (pace does not move these)
+  return (haversineM(a[0], b[0]) + haversineM(a[a.length - 1], b[b.length - 1])) / 2;
+}
 // Keeps the runners whose GPS route matches the rest of the block. Needs 3+ routes to judge (otherwise the
 // time + distance verdict stands), and a runner with no GPS is given the benefit of the doubt.
-function confirmSameRoute(members) {
+// On a race day only the start and finish are compared (see GROUP_RACE_ENDS_TOL_M).
+function confirmSameRoute(members, raceDay = false) {
+  const dist = raceDay ? sigEndsDistanceM : sigDistanceM, tol = raceDay ? GROUP_RACE_ENDS_TOL_M : GROUP_ROUTE_TOL_M;
   const withSig = members.filter(m => ROUTE_SIGS[m.activityId]?.length);
   if (withSig.length < 3) return { members, confirmed: false };
-  const total = m => withSig.reduce((t, o) => t + (o === m ? 0 : sigDistanceM(ROUTE_SIGS[m.activityId], ROUTE_SIGS[o.activityId])), 0);
+  const total = m => withSig.reduce((t, o) => t + (o === m ? 0 : dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[o.activityId])), 0);
   const centre = withSig.reduce((best, m) => (best === null || total(m) < total(best)) ? m : best, null); // the route closest to everyone else's
-  const ok = new Set(withSig.filter(m => m === centre || sigDistanceM(ROUTE_SIGS[m.activityId], ROUTE_SIGS[centre.activityId]) <= GROUP_ROUTE_TOL_M).map(m => m.activityId));
+  const ok = new Set(withSig.filter(m => m === centre || dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[centre.activityId]) <= tol).map(m => m.activityId));
   return { members: members.filter(m => !ROUTE_SIGS[m.activityId]?.length || ok.has(m.activityId)), confirmed: true };
 }
 
@@ -1583,7 +1597,9 @@ let groupCache = { src: null, len: -1, sessions: [] };
 const paceOf = a => movingSec(a) / km(a);
 
 function groupSessions() {
-  if (groupCache.src === ACTIVITIES && groupCache.len === ACTIVITIES.length) return groupCache.sessions;
+  if (groupCache.src === ACTIVITIES && groupCache.len === ACTIVITIES.length && groupCache.races === RACES && groupCache.racesLen === RACES.length) return groupCache.sessions;
+  const raceDays = new Set(RACES.map(r => r.date));
+  const windowFor = t => raceDays.has(PD.activityYMD(t)) ? GROUP_RACE_START_WINDOW_S : GROUP_START_WINDOW_S;
   const acts = ACTIVITIES.filter(a => !a.hidden && a.distanceInMeters > 0 && a.durationInSeconds > 0)
     .sort((x, y) => x.startTimeInSeconds - y.startTimeInSeconds);
   const open = [];
@@ -1591,7 +1607,7 @@ function groupSessions() {
     let home = null;
     for (let i = open.length - 1; i >= 0; i--) {
       const b = open[i];
-      if (a.startTimeInSeconds - b.start > GROUP_START_WINDOW_S) break; // sorted by start: everything earlier is even further away
+      if (a.startTimeInSeconds - b.start > windowFor(a.startTimeInSeconds)) break; // sorted by start: everything earlier is even further away
       if (b.members.some(m => m.ownerId === a.ownerId)) continue;
       const avg = b.distSum / b.members.length;
       if (Math.abs(a.distanceInMeters - avg) / avg <= GROUP_DIST_TOL) { home = b; break; }
@@ -1601,7 +1617,7 @@ function groupSessions() {
   }
 
   const blocks = open.filter(b => b.members.length >= GROUP_MIN_RUNNERS).map(b => {
-    const check = confirmSameRoute(b.members);
+    const check = confirmSameRoute(b.members, windowFor(b.start) === GROUP_RACE_START_WINDOW_S);
     return { ...b, members: check.members, confirmed: check.confirmed, distSum: check.members.reduce((t, m) => t + m.distanceInMeters, 0) };
   }).filter(b => b.members.length >= GROUP_MIN_RUNNERS).map(b => {
     const members = b.members.slice().sort((x, y) => paceOf(x) - paceOf(y));
@@ -1609,7 +1625,7 @@ function groupSessions() {
     // Runners who set off with the group but covered a different distance (e.g. stopped early).
     const others = []; const seen = new Set();
     for (const a of acts) {
-      if (Math.abs(a.startTimeInSeconds - b.start) > GROUP_START_WINDOW_S || inBlock.has(a.ownerId) || seen.has(a.ownerId)) continue;
+      if (Math.abs(a.startTimeInSeconds - b.start) > windowFor(b.start) || inBlock.has(a.ownerId) || seen.has(a.ownerId)) continue;
       seen.add(a.ownerId); others.push(a);
     }
     return {
@@ -1638,7 +1654,7 @@ function groupSessions() {
     }
   });
   sessions.reverse(); // newest first
-  groupCache = { src: ACTIVITIES, len: ACTIVITIES.length, sessions };
+  groupCache = { src: ACTIVITIES, len: ACTIVITIES.length, races: RACES, racesLen: RACES.length, sessions };
   return sessions;
 }
 
@@ -3212,21 +3228,81 @@ async function attemptLoginFlow() {
   showLogin();
 }
 
+// Self sign-up. Only emails the coach has added to runner_emails can sign up: a trigger on
+// auth.users refuses the rest (supabase/signup_allowlist.sql), whatever this page does.
+async function supabaseSignUp(email, password) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = String(body.msg || body.error_description || body.message || "");
+    const err = new Error(msg || "sign-up failed");
+    err.kind = /already registered|already exists/i.test(msg) ? "exists"
+      : /database error|signup_not_allowed/i.test(msg) ? "not_allowed"
+      : /signups not allowed|disabled/i.test(msg) ? "closed"
+      : /password/i.test(msg) ? "password" : "other";
+    throw err;
+  }
+  return body; // a session ({ access_token, ... }) when "Confirm email" is off, else just the new user
+}
+
+let signupMode = false;
+function setSignupMode(on) {
+  signupMode = on;
+  document.getElementById("loginPassword2").style.display = on ? "" : "none";
+  document.getElementById("loginPassword").autocomplete = on ? "new-password" : "current-password";
+  document.getElementById("loginBtn").textContent = on ? "Create account" : "Log in";
+  document.getElementById("signupToggle").textContent = on ? "Already have an account? Log in" : "New to the group? Create an account";
+  const errEl = document.getElementById("loginError");
+  errEl.textContent = ""; errEl.style.color = "";
+}
+document.getElementById("signupToggle").addEventListener("click", () => setSignupMode(!signupMode));
+
 async function doLogin() {
   const email = document.getElementById("loginEmail").value.trim();
   const password = document.getElementById("loginPassword").value;
   const btn = document.getElementById("loginBtn");
-  btn.disabled = true;
   const errEl = document.getElementById("loginError");
   errEl.textContent = "";
   errEl.style.color = ""; // reset in case a "password updated" success message left it green
   let session;
-  try {
-    session = await supabaseSignIn(email, password);
-  } catch (e) {
-    errEl.textContent = "Wrong email or password";
-    btn.disabled = false;
-    return;
+  if (signupMode) {
+    if (!email) { errEl.textContent = "Enter your email"; return; }
+    if (password.length < 6) { errEl.textContent = "Password must be at least 6 characters"; return; }
+    if (password !== document.getElementById("loginPassword2").value) { errEl.textContent = "Passwords don't match"; return; }
+    btn.disabled = true;
+    try {
+      const res = await supabaseSignUp(email, password);
+      if (!res.access_token) { // "Confirm email" is on in Supabase: the account exists once they click the link
+        setSignupMode(false);
+        errEl.textContent = "Account created. Check your email to confirm it, then log in.";
+        errEl.style.color = "var(--good)";
+        btn.disabled = false;
+        return;
+      }
+      session = res;
+    } catch (e) {
+      errEl.textContent = {
+        exists: "This email already has an account. Log in instead.",
+        not_allowed: "This email isn't on the group list yet. Ask the coach to add it.",
+        closed: "Sign-up isn't open yet. Ask the coach.",
+        password: e.message,
+      }[e.kind] || "Couldn't create the account: " + e.message;
+      btn.disabled = false;
+      return;
+    }
+  } else {
+    btn.disabled = true;
+    try {
+      session = await supabaseSignIn(email, password);
+    } catch (e) {
+      errEl.textContent = "Wrong email or password";
+      btn.disabled = false;
+      return;
+    }
   }
   // Credentials were correct at this point — any error from here on is NOT a password
   // problem, so it must not be reported as one (that's what was hiding the real issue).
@@ -3242,7 +3318,8 @@ async function doLogin() {
   }
 }
 document.getElementById("loginBtn").addEventListener("click", doLogin);
-document.getElementById("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+document.getElementById("loginPassword").addEventListener("keydown", e => { if (e.key === "Enter" && !signupMode) doLogin(); });
+document.getElementById("loginPassword2").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
 // Sign-out also removes this phone from the notification list, so the next person to log in
 // on the same device doesn't inherit (or collide with) the previous person's subscription.
 document.getElementById("signOutBtn").addEventListener("click", async () => {
