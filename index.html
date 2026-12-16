@@ -1314,10 +1314,11 @@ function renderPlan() {
     return;
   }
 
-  const addBtn = i => WORKOUT_BUILDER_ON
+  const wbOn = wbEnabled();
+  const addBtn = i => wbOn
     ? `<button class="plan-add-btn" type="button" data-wb-day="${PD.addDays(pw.sunday, i)}" aria-label="Add a structured workout on ${WEEKDAY_EN[i]} ${esc(fmtDateEn(pw.day(i)))}">+ Workout</button>` : "";
-  el.innerHTML = (days ? "" : `<div class="empty-note">No plan saved for this week — tap Edit to add one${WORKOUT_BUILDER_ON ? ", or + Workout on a day" : ""}</div>`) +
-    (days || (WORKOUT_BUILDER_ON ? new Array(7).fill("") : [])).map((text, i) => `<div class="plan-row${i === todayIdx ? " today" : ""}${isRestText(text) ? " plan-rest" : ""}"${i === todayIdx ? ` aria-current="date"` : ""}>
+  el.innerHTML = (days ? "" : `<div class="empty-note">No plan saved for this week — tap Edit to add one${wbOn ? ", or + Workout on a day" : ""}</div>`) +
+    (days || (wbOn ? new Array(7).fill("") : [])).map((text, i) => `<div class="plan-row${i === todayIdx ? " today" : ""}${isRestText(text) ? " plan-rest" : ""}"${i === todayIdx ? ` aria-current="date"` : ""}>
       <div class="plan-day">${WEEKDAY_EN[i]}</div>
       <div class="plan-date">${fmtDateEn(pw.day(i))}</div>
       <div class="plan-text">${esc(text) || "—"}</div>
@@ -1407,8 +1408,15 @@ async function saveSharedWorkout(weekStartStr, weekday, text, ownerIds) {
 // Intervals.icu (then the runner's watch) only after the coach approves the exact version shown.
 // The draft shape, validation, totals and the Intervals.icu text are in workout-schema.js; the
 // send itself is the workout-publish Edge Function, which re-checks everything server-side.
-// Off until the function and supabase/workout_builder.sql are live: set WORKOUT_BUILDER_ON.
-const WORKOUT_BUILDER_ON = true;
+// Off until the function and supabase/workout_builder.sql are live and approved: then set
+// WORKOUT_BUILDER_ON. Before that, a coach can preview it on their own device with
+// localStorage.setItem("wb.preview", "1") — sending still needs the deployed function.
+const WORKOUT_BUILDER_ON = false;
+function wbEnabled() {
+  if (!isCoach()) return false;
+  if (WORKOUT_BUILDER_ON) return true;
+  try { return localStorage.getItem("wb.preview") === "1"; } catch { return false; }
+}
 const WORKOUT_PUBLISH_FUNCTION = "workout-publish";
 const WS = window.WorkoutSchema;
 const WB_ROLE_LABEL = { warmup: "Warm-up", work: "Work", recovery: "Recovery", steady: "Steady", cooldown: "Cool-down" };
