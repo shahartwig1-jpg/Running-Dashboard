@@ -103,8 +103,8 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
       if (w.createGate) { const g = w.createGate; w.createGate = null; await g; }
       await yieldNow();
       const how = w.createBehaviour(ev);
-      const upsert = () => {  // models upsertOnUid (not yet verified live)
-        const existing = calendar.find(e => e.athlete === a && e.uid === ev.uid);
+      const upsert = () => {  // the fake keeps one event per external_id (Intervals.icu itself would add a second copy)
+        const existing = calendar.find(e => e.athlete === a && e.external_id === ev.external_id);
         if (existing) { Object.assign(existing, ev); return existing; }
         const e = { id: nextEvent++, athlete: a, ...ev, ...(w.docFor ? { workout_doc: w.docFor(ev) } : {}) };
         calendar.push(e);
@@ -148,7 +148,8 @@ test("publishes, writes the plan for that runner only, returns the plan text, re
   assert.strictEqual(r.readBack, "missing", "no workout_doc came back: not reported as validated");
   assert.deepStrictEqual(out.body.garmin, { uploadWorkouts: true, training: false });
   const sent = w.log.creates[0].ev;
-  assert.strictEqual(sent.uid, "wb_aaaaaaaa01");
+  assert.strictEqual(sent.external_id, "wb_aaaaaaaa01");
+  assert.strictEqual(sent.uid, undefined, "Intervals.icu replaces uid with its own: identity goes in external_id");
   assert.strictEqual(sent.start_date_local, "2026-12-17T00:00:00");
   assert.strictEqual(sent.description, "Main set\n- 10km 5:00-5:45/km Pace\n");
   assert.deepStrictEqual(Object.keys(w.plan), [PLAN_THU]);
@@ -229,7 +230,7 @@ test("route verified for re-sending: an unknown outcome that really failed is se
   w.later(61);
   const out = await send(w, ["wb_aaaaaaaa01"]);
   assert.strictEqual(out.body.results[0].status, "accepted");
-  assert.deepStrictEqual(w.log.creates.map(c => c.ev.uid), ["wb_aaaaaaaa01", "wb_aaaaaaaa01"]);
+  assert.deepStrictEqual(w.log.creates.map(c => c.ev.external_id), ["wb_aaaaaaaa01", "wb_aaaaaaaa01"]);
   assert.strictEqual(w.log.creates[0].ev.description, w.log.creates[1].ev.description);
   assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").attempts, 2);
 });
@@ -326,7 +327,7 @@ test("relaunch after a crash mid-send: the expired claim is taken over and the d
   w.createBehaviour = () => "ok";
   send(w, ["wb_aaaaaaaa01"]);
   for (let i = 0; i < 20; i++) await yieldNow();
-  w.calendar.push({ id: 900, athlete: ATH, uid: "wb_aaaaaaaa01", category: "WORKOUT", name: "Easy", start_date_local: "2026-12-17T00:00:00" });
+  w.calendar.push({ id: 900, athlete: ATH, external_id: "wb_aaaaaaaa01", category: "WORKOUT", name: "Easy", start_date_local: "2026-12-17T00:00:00" });
   assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").status, "pending");
   const blocked = await send(w, ["wb_aaaaaaaa01"]);
   assert.strictEqual(blocked.body.results[0].status, "in_progress", "a live claim blocks a second sender");
@@ -335,6 +336,35 @@ test("relaunch after a crash mid-send: the expired claim is taken over and the d
   assert.strictEqual(r.status, "accepted");
   assert.strictEqual(r.eventId, "900");
   assert.strictEqual(w.log.creates.length, 1, "not sent a second time");
+});
+
+// After a crash mid-send, the event is adopted only if exactly one event on that day carries our
+// external_id AND its date and name match: none, several or a mismatch stay uncertain, nothing is sent.
+async function crashedThenFound(events) {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w.createGate = new Promise(() => {});
+  w.createBehaviour = () => "ok";
+  send(w, ["wb_aaaaaaaa01"]);
+  for (let i = 0; i < 20; i++) await yieldNow();
+  for (const e of events) w.calendar.push({ athlete: ATH, category: "WORKOUT", start_date_local: "2026-12-17T00:00:00", ...e });
+  w.later(121);
+  return { w, r: (await send(w, ["wb_aaaaaaaa01"])).body.results[0] };
+}
+test("reconcile: two events carry our external_id -> uncertain (ambiguous), not adopted, nothing sent", async () => {
+  const { w, r } = await crashedThenFound([{ id: 901, external_id: "wb_aaaaaaaa01", name: "Easy" }, { id: 902, external_id: "wb_aaaaaaaa01", name: "Easy" }]);
+  assert.deepStrictEqual([r.status, r.code, r.eventId], ["uncertain", "ambiguous", undefined]);
+  assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").intervals_event_id ?? null, null);
+  assert.strictEqual(w.log.creates.length, 1);
+});
+test("reconcile: our external_id on an event with another name -> uncertain (mismatch), not adopted", async () => {
+  const { w, r } = await crashedThenFound([{ id: 901, external_id: "wb_aaaaaaaa01", name: "Renamed in Intervals" }]);
+  assert.deepStrictEqual([r.status, r.code], ["uncertain", "mismatch"]);
+  assert.strictEqual(w.log.creates.length, 1);
+});
+test("reconcile: Intervals.icu's own uid is never taken as ours (only external_id counts)", async () => {
+  const { w, r } = await crashedThenFound([{ id: 901, uid: "wb_aaaaaaaa01", name: "Easy" }]);
+  assert.deepStrictEqual([r.status, r.code], ["uncertain", "not_found_yet"]);
+  assert.strictEqual(w.log.creates.length, 1, "not sent again (re-sending isn't verified for this route)");
 });
 
 // ---------------------------------------------------------------- 2. concurrency

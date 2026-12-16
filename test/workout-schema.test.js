@@ -111,3 +111,14 @@ test("pace parsing and new items", () => {
   assert.deepStrictEqual(WS.blockingErrors(n), []);
   assert.notStrictEqual(WS.newItem("2026-12-20").uid, n.uid);
 });
+
+test("compareWithDoc ignores key order (a draft read back from jsonb has its keys reordered)", () => {
+  const it = { uid: "wb_0123456789", date: "2026-12-20", title: "T", steps: [
+    { kind: "step", role: "warmup", length: { seconds: 600, type: "time" }, target: { type: "open" } },
+    { kind: "step", role: "work", length: { meters: 2000, type: "distance" }, target: { max: 330, min: 300, type: "pace" } },
+  ] };
+  const doc = { steps: [{ warmup: true, duration: 600 }, { distance: 2000, pace: { start: 300, end: 330, units: "secs/km" } }] };
+  assert.deepStrictEqual(WS.compareWithDoc(it, doc), []);
+  const off = { steps: [{ warmup: true, duration: 600 }, { distance: 2000, pace: { start: 300, end: 340, units: "secs/km" } }] };
+  assert.deepStrictEqual(WS.compareWithDoc(it, off), ["steps.1: target pace 300-330 came back as pace 300-340"]);
+});

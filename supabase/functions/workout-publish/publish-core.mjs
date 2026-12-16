@@ -19,10 +19,13 @@
 //   7. the Intervals.icu write and the plan_history write are recorded separately: the plan line
 //      is added atomically, once per publication (wb_merge_plan_line), and repaired by a later
 //      call without sending the workout again.
-// The uid is also sent as the Intervals.icu event uid with upsertOnUid; that this prevents a
-// second event with the coach's API key is NOT yet verified live, so nothing here relies on it:
-// after an unknown outcome, a workout that isn't found is NOT sent again automatically unless
-// deps.retryVerified(athleteId) says re-sending the same uid was verified for that route.
+// Identity in Intervals.icu: the item uid is sent as the event's external_id. Verified live with the
+// coach's API key (2026-12-16): external_id is kept exactly and returned by the day list, while the
+// event's own "uid" is replaced by Intervals.icu's UUID (so upsertOnUid can't match ours and isn't used).
+// An event is adopted as ours only when exactly one event on that day carries our external_id and its
+// date and name match what was sent; none, several or a mismatch stay uncertain for a person to check.
+// After an unknown outcome, a workout that isn't found is NOT sent again automatically unless
+// deps.retryVerified(athleteId) says so for that route (none by default).
 
 export const MAX_ITEMS_PER_CALL = 14;
 export const MAX_ATTEMPTS_PER_HOUR = 60;
@@ -108,7 +111,7 @@ export async function publish({ user, request, deps }) {
   for (const item of items) {
     if (!notSent(prior.get(item.uid))) continue;
     const events = await intervals.listEvents(route, draft.athlete_id, item.date);
-    const others = events.filter(e => e.category === "WORKOUT" && e.uid !== item.uid);
+    const others = events.filter(e => e.category === "WORKOUT" && e.external_id !== item.uid);
     if (others.length) conflicts.push({ uid: item.uid, date: item.date, existing: others.map(e => e.name || "Workout") });
   }
   if (preflight) {
@@ -178,7 +181,16 @@ export async function publish({ user, request, deps }) {
         await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
         return { ...result, status: "uncertain", error: "could not check Intervals.icu: try again in a minute" };
       }
-      const found = events.find(e => e.uid === uid);
+      const mine = events.filter(e => e.external_id === uid);
+      if (mine.length > 1 || (mine.length === 1 && !matchesPayload(mine[0], p.payload))) {
+        await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
+        return {
+          ...result, status: "uncertain", code: mine.length > 1 ? "ambiguous" : "mismatch",
+          error: mine.length > 1 ? "more than one workout in Intervals.icu carries this id: check them in Intervals.icu; nothing was sent"
+            : "a workout with this id in Intervals.icu differs from what was sent: check it in Intervals.icu; nothing was sent",
+        };
+      }
+      const found = mine[0];
       if (found) {
         const after = await db.updateClaimed(uid, token, { status: "accepted", intervals_event_id: String(found.id), error: null, ...release() });
         if (!after) return busy(await db.getPublication(uid));
@@ -209,7 +221,7 @@ export async function publish({ user, request, deps }) {
     });
     if (!started) return busy(await db.getPublication(uid));
     const event = {
-      category: "WORKOUT", type: "Run", uid,
+      category: "WORKOUT", type: "Run", external_id: uid,
       start_date_local: `${item.date}T00:00:00`,
       name: item.title.trim(),
       description: WS.toIntervalsText(item),
@@ -264,6 +276,10 @@ export async function publish({ user, request, deps }) {
       day: item.date, credential_route: route, payload: snap, status, attempts: 0, plan_saved: false,
       claim_token: token, claimed_until: until,
     };
+  }
+  // Our event, as far as Intervals.icu shows it: same day and same name as the frozen payload.
+  function matchesPayload(e, payload) {
+    return (e.start_date_local || "").slice(0, 10) === payload.date && (e.name || "").trim() === payload.title.trim();
   }
   function release() { return { claim_token: null, claimed_until: null }; }
   function hold() { return { claim_token: null, claimed_until: later(UNCERTAIN_HOLD_SECONDS) }; }

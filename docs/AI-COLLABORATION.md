@@ -710,3 +710,39 @@ This is the remaining A0 integration issue. Once the recovery mechanism is prove
 - The dashboard plan line for 20 Dec was deleted. The delete matched only the exact test text.
 - Removal from Garmin Connect is Intervals' own sync, waiting on the owner's check.
 - The `workout_drafts` / `workout_publications` rows of the test were kept as the test's record. Removing them needs a separate decision.
+
+### 2026-12-16 · Claude · A0 · external_id test + identity and read-back fix · Ready for ChatGPT review (not deployed)
+
+The owner approved both steps: (1) the isolated `external_id` test write, and (2) the code fix up to ChatGPT's review.
+
+**1. Live test, owner's account, through CI with the coach's API key.**
+- The day was free.
+- One plain create (no `upsertOnUid`) with `external_id = wbtest_<random>`.
+- The create's answer, the read by event id, and the day list all returned the exact same `external_id`. Exactly one event on that day had it, with the same id.
+- Intervals.icu again replaced `uid` with its own UUID.
+- `workout_doc` was intact: 1 km at 300-330 s/km. `push_errors` was null.
+- The event was then deleted as part of the same approval; the day list afterwards showed 0.
+- Nothing was repeated.
+
+**2. Code on this branch (the live function is still v1 and unchanged):**
+- **Identity.** The item uid is now sent as the event's `external_id`. `uid` and `upsertOnUid` are no longer sent.
+- **Conflicts.** The collision check ignores only events whose `external_id` is our uid.
+- **Reconcile after an unknown outcome.** An event is adopted only if exactly one event that day carries our `external_id` and its date and name match the frozen payload.
+  - Several events → `uncertain` / `ambiguous`.
+  - A different date or name → `uncertain` / `mismatch`.
+  - No event → `not_found_yet`, as before.
+  - In none of these cases is anything sent or deleted.
+- **Not covered.** If a person edits or removes the `external_id` in Intervals.icu, reconcile can't find the event. It stays `uncertain` for manual checking; nothing is re-sent, because `INTERVALS_RETRY_VERIFIED` stays empty.
+- **Marker.** It is the opaque item uid only, with no runner details.
+- **`compareWithDoc`.** Compares field by field (time/distance value, pace min-max), so jsonb key order no longer shows as `different`.
+- **New tests:**
+  - reordered keys;
+  - a real difference still reported;
+  - the event carries `external_id`, not `uid`;
+  - ambiguous;
+  - mismatch;
+  - Intervals' own `uid` equal to ours is not adopted.
+
+  `node --test`: 71/71 with PGlite.
+
+**Not done:** a redeploy, which needs ChatGPT's review and then the owner's approval. Still open after this: the plan-writer consistency fix before GA, and the UI copy.

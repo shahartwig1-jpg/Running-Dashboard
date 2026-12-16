@@ -227,11 +227,15 @@
   function compareWithDoc(item, doc) {
     const back = fromWorkoutDoc(doc);
     const diffs = back.unknown.map(u => `unsupported in read-back: ${u}`);
+    // Field by field, never by JSON text: a draft read back from the database (jsonb) has its keys in
+    // another order than the read-back, and that must not count as a difference.
+    const lenKey = L => !L ? "none" : L.type === "time" ? `time ${L.seconds}` : L.type === "distance" ? `distance ${L.meters}` : L.type === "open" ? "open" : `unknown ${L.type}`;
+    const tgtKey = T => !T ? "none" : T.type === "pace" ? `pace ${T.min}-${T.max}` : T.type === "open" ? "open" : `unknown ${T.type}`;
     const same = (a, b, path) => {
       const ar = a.role === "warmup" || a.role === "cooldown" ? a.role : null;
       if (ar !== b.role) diffs.push(`${path}: step type ${ar || "plain"} came back as ${b.role || "plain"}`);
-      if (JSON.stringify(a.length) !== JSON.stringify(b.length)) diffs.push(`${path}: length ${JSON.stringify(a.length)} came back as ${JSON.stringify(b.length)}`);
-      if (JSON.stringify(a.target) !== JSON.stringify(b.target)) diffs.push(`${path}: target ${JSON.stringify(a.target)} came back as ${JSON.stringify(b.target)}`);
+      if (lenKey(a.length) !== lenKey(b.length)) diffs.push(`${path}: length ${lenKey(a.length)} came back as ${lenKey(b.length)}`);
+      if (tgtKey(a.target) !== tgtKey(b.target)) diffs.push(`${path}: target ${tgtKey(a.target)} came back as ${tgtKey(b.target)}`);
     };
     if (back.steps.length !== item.steps.length) diffs.push(`step count ${item.steps.length} came back as ${back.steps.length}`);
     item.steps.forEach((s, i) => {

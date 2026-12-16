@@ -1,5 +1,5 @@
 // Supabase Edge Function: sends workouts from the dashboard's workout builder to Intervals.icu
-// (and from there to the runner's watch, if their Garmin upload is on). NOT DEPLOYED YET.
+// (and from there to the runner's watch, if their Garmin upload is on). Deployed for the owner-only pilot.
 //
 // The logic is in publish-core.mjs (tested in Node with mocks); this file only wires it to
 // Supabase and Intervals.icu. workout-schema.js and plan-dates.js are copies of the files at
@@ -88,7 +88,7 @@ const intervals = {
   // -> { ok, event } | { ok: false, definite: true (4xx: not created) | false (unknown), error }
   async createEvent(route: string, athleteId: string, event: unknown) {
     try {
-      const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}/events?upsertOnUid=true`, {
+      const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}/events`, {
         method: "POST",
         headers: { Authorization: auth(keyFor(route, athleteId)), "Content-Type": "application/json" },
         body: JSON.stringify(event),
