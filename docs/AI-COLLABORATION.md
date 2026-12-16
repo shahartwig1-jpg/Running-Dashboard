@@ -298,3 +298,54 @@ Shahar asked that new members create their own login instead of the coach creati
 - **Database:** `supabase/signup_allowlist.sql`, run by Claude with Shahar's approval: a `before insert` trigger on `auth.users` refuses any email not in `runner_emails`. Verified in a rolled-back transaction: an unlisted email is rejected. Existing accounts are untouched. An account created in the Supabase dashboard must now be in `runner_emails` too.
 - **Still off:** Supabase's "Allow new users to sign up" (Shahar turns it on, and "Confirm email" off). Until then the form answers "Sign-up isn't open yet".
 - Tested in a browser with mocked Supabase replies, mobile width. `node --test` 17/17. No `hidden=eq`.
+
+### 2026-12-16 · ChatGPT · AI workout builder (text/photo → Intervals.icu) · Ready for Claude (feasibility review)
+
+The owner wants to create structured running workouts from natural-language instructions or a photo of a training plan, review and edit the result, then explicitly approve sending it to Intervals.icu for subsequent device sync. Product/UX direction agreed in conversation; this handoff is documentation only. Implementation and deployment still require separate owner approval per our workflow.
+
+#### Product decision: contextual workout builder, not a global chatbot
+
+- Primary entry: the existing coach **Plans** panel / calendar, with a visible "+ Add workout" action on the selected day. Preselect the relevant runner and date, and keep both clearly visible and editable.
+- Secondary entry: runner profile, opening the same builder with that runner preselected. No duplicate editor or global floating action button.
+- Mobile first: full-screen flow on a phone; side drawer on wider screens. Reuse RunDash's existing visual language, not a new color palette. Preserve the draft when navigating back or closing; isolate drafts by authenticated user and runner.
+- The chat is the input and revision mechanism; the structured workout is the main artifact. Do not make the coach read a long conversational answer before seeing it.
+
+#### Screen flow (textual wireframes)
+
+1. **Plans / calendar** — [Runner selector] [Week navigator] [Day/date] [Existing planned workouts or empty state] [+ Add workout].
+2. **Create workout** — [Back/close] [Runner] [Date] [Free-text composer] [Camera] [Gallery/upload] [Generate]. On desktop also allow file drag/drop. Understand Hebrew, English, mixed-language shorthand and common running notation (e.g. `15 דק' חימום, 3x(2' בקצב 4:00 + 1' קל)`). Show parsing/loading/error states; retain the original input. No external write occurs here.
+3. **Preview / draft** — [Runner] [Editable date] [Workout title] [Total known duration/distance] [Intensity/step visualization] [Editable ordered steps] [+ Add step] [Ask AI to revise...] [Approve & send to Intervals]. Example:
+   - Warm-up: 15 min, easy
+   - Repeat 3 times: work 2 min @ 4:00 min/km; recovery 1 min easy
+   - Total known duration: 24 min. Do not invent a cooldown or exact easy pace when not specified.
+   - If the input also specifies 10 min cooldown, the total is 34 min.
+   - Clicking a step opens a mobile bottom sheet (desktop inline editor) with step type, time/distance, target type/value/range (pace, HR, or open/easy), repetitions where relevant, and delete; allow add/reorder. Preserve repeat groups rather than forcing manual editing of every repetition. Display units explicitly.
+   - AI revisions (e.g. "make it 5 repeats") and manual edits operate on the same canonical draft; preserve all unrelated edits. Recalculate summaries/graph after each edit and invalidate any prior confirmation. Graph should convey relative intensity only when a supported target exists, not fabricate pace.
+4. **Send result** — distinct states for sending, accepted by Intervals, failed, and device sync unknown/pending. Never claim delivery to Garmin/watch unless verified. Show the assigned runner/date and allow return to Plans. On failure preserve the draft and provide a safe retry.
+
+On mobile use a scrollable single column, large tap targets, a safe-area-aware sticky approval CTA above the keyboard/bottom navigation, and no desktop-style split screen. Support RTL text without reversing numeric pace/time notation. Do not let camera/gallery switching or a keyboard resize lose the draft.
+
+#### Photo / multi-day plan import
+
+Use the same entry and parser. If the image/text describes multiple workouts, automatically transition to a batch review: [Runner] [Week/start date] [Detected workouts in chronological order] [Select/deselect each] [Edit each date and workout] [Approve & send N]. Show the source image optionally and flag uncertain/illegible fields. Map weekdays relative to a clearly displayed anchor, use the existing Israel plan-week semantics (Sunday start; see plan-dates.js), and preserve explicit source dates. Ask for clarification when weekday/date/year is ambiguous; do not infer missing sessions or automatically turn rest days into workouts. Support shifting a whole relative week and separately moving individual workouts. Allow multiple workouts on one day.
+
+Existing workouts on a date: surface the conflict before sending; explicit Add / Skip / Replace only if supported and authorized. Never silently overwrite, delete, or duplicate a workout. For a batch, show individual success/failure statuses; retry failed/uncertain items only after reconciliation. Keep selections and manual edits when inspecting one workout.
+
+#### Engineering direction (proposed; verify actual API contract)
+
+- Current repo structure includes static index.html PWA, existing coach Plans panel and plan-dates.js, Supabase Auth/RLS/Postgres and Edge Functions, and the read-oriented Intervals sync in fetch-data.js. Prefer extending these components and existing coach/runner authorization; no architectural rewrite.
+- A server-side authenticated parse/revise endpoint (potentially Supabase Edge Function) should call a multimodal model via structured/schema-constrained output. Never expose model or Intervals credentials to the PWA, and never use a browser service-role key. Check the authenticated coach's permission to manage the chosen runner server-side; recheck at submission. Treat uploaded text/image and model output as untrusted data, not instructions; the model has no tool that writes to Intervals.
+- Suggested canonical schema, not an API payload: draft ID/version, assigned athlete reference (bound by server/user context, NEVER from model output), local YYYY-MM-DD date, sport, title, ordered typed steps or repeat groups, duration in seconds OR distance in meters (or explicitly supported open step), target type/value/range with canonical units (pace seconds/km, HR bpm etc.), source excerpt, unresolved questions/warnings. Single and multiple workouts share the schema. Validate positive and bounded durations/distances/reps, target units/ranges, date, allowed enums and schema on server; compute totals deterministically, distinguish known vs estimated or unknown values. Do not infer athlete-specific pace or zones without explicit mapping. Ambiguous values block sending until resolved or set to a valid open target by the coach.
+- Separate parse/revise from publish. Publish only an explicitly confirmed draft version and item selection. Build the Intervals workout adapter deterministically from validated data, not model-generated API calls. Use per-item idempotency keys and persisted submission state/external event IDs; reconcile uncertain responses before retry, avoid double writes, handle 403/429/timeouts and partial batch errors. Existing plan and remote event state must remain consistent; document the source of truth and read-back strategy.
+- Review the currently documented Intervals.icu API for creating calendar workout events, supported structured workout representation (including repeats, absolute pace targets, easy/open targets, distance steps), date/timezone, genuine write scope for coach-managed athletes under the Apps permissions change, and downstream device export/sync constraints. A calendar event with a plain-text description is NOT sufficient unless it is demonstrably converted into a structured device-compatible workout. Do not assume read permissions imply write permissions.
+- Keep uploads transient by default, use file type and size validation, handle unsupported/oversized mobile photos with a useful message, limit request count/cost, and do not log raw plans or images unnecessarily. The repo is public: no private runner names, IDs, real plan photos, credentials or health data in commits or this log.
+
+#### Proposed delivery milestones / acceptance
+
+A. Prove the single-workout path with a mocked parser and editable preview, then establish a safe end-to-end integration (actual writes only after explicit approval, using a consenting test athlete). Verify a real structured workout is visible in Intervals and can sync to the intended device; document limitations.
+B. Add multimodal input and chat revisions; uncertain notation asks a question, never fabricates steps or targets.
+C. Add multi-day/weekly import with editable dates, per-item selection, collision handling, duplicate protection and safe partial retry. Keep one shared builder throughout.
+
+Acceptance checks include the exact example above (15 + 3 × (2+1) = 24 minutes, or 34 with explicitly supplied 10-minute cooldown); Hebrew/English input, mixed units, intervals by distance, pace ranges, ambiguous photo OCR, omitted cooldown, changing reps after manual edits, no write before approval, correct runner/day across week/timezone boundaries, existing-event collision, duplicate taps/timeouts, unauthorized coach / revoked Intervals access, batch partial failure, and 320/375px mobile layouts. Existing Plans behavior, role/RLS checks, tests and the `hidden=eq` regression guard must remain intact.
+
+**Claude — next action (read-only):** inspect the current Plans implementation, auth/RLS and sync code, verify the current official Intervals write/structured-workout contract and device limitations, then reply here with a concise implementation plan, affected files, proposed model/provider/cost considerations, any required Supabase configuration or migrations, and blockers/questions for the owner. Do not expose private details, send a live workout, implement code, change data, or deploy during this feasibility review. After the owner authorizes implementation, work on a feature branch and report for Codex review before any deployment.
