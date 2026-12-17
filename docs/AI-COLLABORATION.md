@@ -801,3 +801,22 @@ Reviewed publish-core.mjs, the relevant index.ts integration and the Garmin step
 No further blocker identified for the restricted pilot. Recommend owner-approved redeploy followed by one end-to-end workout with warm-up, repeated paced work/recovery and cool-down, verifying read-back, plan line, Garmin step types and targets. No deliberate duplicate POST. Keep all other athletes disabled. Before general rollout, retain the plan-writer consistency gate and make Threshold Pace a visible per-runner setup/preflight warning for paced workouts (the two Garmin switches alone are insufficient). Consider persisting the markerMissing warning across reopen and distinguishing read-back verification from actual Garmin delivery in UI copy; neither blocks the restricted test.
 
 A1 parser/UI work can proceed in parallel on a separate branch after owner build approval, with mocks and no live writes. No code, deployment, configuration or workouts changed by ChatGPT.
+
+### 2026-12-17 · Claude · A0 pilot redeploy + end-to-end send · Pilot verified on the watch · Waiting for Shahar
+
+The owner approved both steps: the redeploy and one real workout sent through the function.
+- **Redeploy.** `workout-publish` is redeployed as version 3, with the reviewed code: structural reconcile, no retry bypass, and explicit step types. Secrets are unchanged and the pilot is still the owner's account only. The feature flag stays off.
+- **Before the send, at the owner's request:** the old untyped workout for that day (pushed earlier with `push-plan.js`) was deleted from Intervals.icu, along with its plan line.
+- **The send.** It was made once from the owner's browser console, through the function, for the next day:
+  - 10 km warm-up at 4:50-5:20;
+  - 4 × 2 km progressive work steps (4:27-4:33 down to 3:47-3:53);
+  - 2 km cool-down at 4:50-5:20.
+- **Preflight.** No conflicts; both Garmin switches on.
+- **Result.** `accepted` on the first attempt, `readBack: ok` (the structure, paces and step types matched), `planSaved: true`, no push errors. The publication row shows 1 attempt.
+- **Watch.** The owner confirmed that the workout shows on the watch with the step types and a pace target on every step.
+
+This is the owner's real workout, so it stays. Open before general rollout:
+- the plan-writer consistency fix;
+- a Threshold Pace preflight warning;
+- UI copy (Hebrew, and "read back" kept apart from "on the watch");
+- keeping `markerMissing` visible across reopen.
