@@ -1039,3 +1039,54 @@ Shahar approved the direction of ChatGPT's Plans workspace proposal and asked fo
 - `index.html` is not changed.
 - No data integration. Structured cards need the publication linkage that ChatGPT's point 3 flags, and that will be reported before any coding.
 - No deploys or flag changes.
+
+### 2026-12-17 · Claude · Plans workspace: link between structured cards and existing data · Report before coding
+
+Shahar approved the mockups and asked for this report before any code. It was checked against the schema (`supabase/workout_builder.sql`) and the live DB, with read-only counts only.
+
+**What already links a structured workout to a day.** The live database needs no change.
+- `workout_publications`, one row per sent workout, holds:
+  - `athlete_id`, `day`;
+  - `payload` (the exact title and steps sent);
+  - `status` (accepted / uncertain / pending / failed / skipped_conflict);
+  - `intervals_event_id`;
+  - `plan_saved`;
+  - `plan_text`: the exact line that `wb_merge_plan_line` added to `plan_history`.
+- `workout_drafts.items` holds workouts that were built but never sent. Each item has its own uid and date.
+- RLS: a coach reads their own drafts and the publications of those drafts. The browser can read all of this with the coach's login, with no new policy and no migration.
+- Live today: 2 drafts and 2 publications, both accepted, both with `plan_text`. One of those lines is no longer in its day's plan text, because that day's row was deleted on purpose earlier today. This is exactly the case the design has to handle.
+
+**Proposed display rules (coach view only):**
+1. **Structured card.** One per publication of the shown runner and day, built only from that row: title, steps, totals and status. Status mapping:
+   - accepted: "Sent to Intervals.icu";
+   - uncertain or pending: "Check send";
+   - accepted with `plan_saved` false: "Plan update needed";
+   - failed: "Not sent".
+
+   No status is ever inferred from text.
+2. **Draft card.** A draft item for that day with no publication row. A draft item that has a publication is shown only through the publication.
+3. **Plan text.**
+   - The day's `plan_history` text is shown as a Plan entry.
+   - The generated line is hidden from it only when that publication's exact `plan_text` occurs in the day's text as a whole " + "-separated part.
+   - Otherwise the text is shown intact. That covers a line the coach edited, deleted, or that came from an older workout.
+   - Arbitrary historical text is never parsed into a card.
+4. **Runners.** Runners' views keep reading `plan_history` exactly as today. Nothing they see changes.
+5. **Edit week.** It edits the full stored text, generated lines included, as today. Saves keep the CAS path (`wb_save_plan_days`).
+
+**Limits to state honestly:**
+- "Sent to Intervals.icu" is the state at send time. If someone later deletes or edits the event in Intervals.icu, the card does not know.
+- Only the signed-in coach's own drafts and publications are visible. Another coach's workouts would show only as text, which matters once there are several coaches.
+- Shared plan entry stays text-only.
+
+**Scope of the build** (branch only, behind the existing `wbEnabled()` gate):
+- the Plans workspace from the mockups, as a coach-only "Plans" nav destination;
+- read-only loading of drafts and publications;
+- the builder reused unchanged as a subview.
+
+**Not in scope:**
+- DB changes;
+- deploys;
+- merge to master;
+- workout pushes;
+- the flag;
+- A1.
