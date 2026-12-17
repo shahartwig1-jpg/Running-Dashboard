@@ -28,7 +28,7 @@ const yieldNow = () => new Promise(r => setImmediate(r));
 const clone = x => JSON.parse(JSON.stringify(x));
 
 // A small in-memory world: one draft, publications (unique item_uid), plan_history, an Intervals calendar.
-function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, coaches = [COACH.email], retry = false } = {}) {
+function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, coaches = [COACH.email] } = {}) {
   const draft = { id: "11111111-1111-1111-1111-111111111111", owner_user_id: COACH.id, athlete_id: ATH, version: 3, items };
   const drafts = [draft];
   const pubs = new Map();
@@ -38,7 +38,10 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
     draft, drafts, pubs, plan, calendar, log, t: T0,
     createBehaviour: () => "ok", // "ok" | "timeout" | "http400" | "timeout-but-created"
     createGate: null,           // a promise the next createEvent waits for (to hold a send in flight)
-    docFor: null,               // ev -> workout_doc returned with the event
+    docFor: null,               // ev -> workout_doc returned with the event (default: the doc of what was sent)
+    listOmitsDoc: false,        // the day list leaves workout_doc out (then it is read by event id)
+    getEventFails: false,
+    dropMarker: false,          // Intervals.icu answers a create without our external_id
     planFails: false,
     listFails: false,
     edit(fn) { fn(draft.items); draft.version++; },  // what saving the draft does
@@ -96,31 +99,56 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
       await yieldNow();
       log.lists++;
       if (w.listFails) throw new Error("Intervals.icu events -> HTTP 503");
-      return clone(calendar.filter(e => e.athlete === a && e.start_date_local.startsWith(day)));
+      const day_ = calendar.filter(e => e.athlete === a && e.start_date_local.startsWith(day));
+      return clone(w.listOmitsDoc ? day_.map(({ workout_doc, ...e }) => e) : day_);
+    },
+    getEvent: async (route, a, id) => {
+      await yieldNow();
+      log.gets = (log.gets || 0) + 1;
+      if (w.getEventFails) throw new Error("Intervals.icu event -> HTTP 503");
+      const e = calendar.find(x => x.athlete === a && String(x.id) === String(id));
+      if (!e) throw new Error("Intervals.icu event -> HTTP 404");
+      return clone(e);
     },
     createEvent: async (route, a, ev) => {
       log.creates.push({ route, a, ev: clone(ev) });
+      const it = draft.items.find(i => i.uid === ev.external_id) || drafts.flatMap(d => d.items).find(i => i.uid === ev.external_id);
+      if (it) sentSteps.set(ev.external_id, clone(it.steps));
       if (w.createGate) { const g = w.createGate; w.createGate = null; await g; }
       await yieldNow();
       const how = w.createBehaviour(ev);
       const upsert = () => {  // the fake keeps one event per external_id (Intervals.icu itself would add a second copy)
         const existing = calendar.find(e => e.athlete === a && e.external_id === ev.external_id);
         if (existing) { Object.assign(existing, ev); return existing; }
-        const e = { id: nextEvent++, athlete: a, ...ev, ...(w.docFor ? { workout_doc: w.docFor(ev) } : {}) };
+        const e = { id: nextEvent++, athlete: a, ...ev, workout_doc: w.docFor ? w.docFor(ev) : docOfSent(ev) };
         calendar.push(e);
         return e;
       };
       if (how === "http400") return { ok: false, definite: true, error: "Intervals.icu answered HTTP 400" };
       if (how === "timeout") return { ok: false, definite: false, error: "no answer from Intervals.icu" };
       if (how === "timeout-but-created") { upsert(); return { ok: false, definite: false, error: "no answer from Intervals.icu" }; }
-      return { ok: true, event: clone(upsert()) };
+      const made = clone(upsert());
+      if (w.dropMarker) delete made.external_id;
+      return { ok: true, event: made };
     },
     getAthlete: async () => ({ icu_garmin_upload_workouts: true, icu_garmin_training: false }),
   };
+  // What Intervals.icu would parse from the text sent: the steps of the draft item as it was sent.
+  const sentSteps = new Map();
+  const docOfSent = ev => docOf(sentSteps.get(ev.external_id) || []);
   w.ready = core().then(m => { mergePlanText = m.mergePlanText; });
-  w.deps = { db, intervals, isCoach: async e => coaches.includes(e), routeFor: a => routes[a] || null, retryVerified: () => retry, WS, PD, now, newToken: () => "tok-" + nextToken++ };
+  w.deps = { db, intervals, isCoach: async e => coaches.includes(e), routeFor: a => routes[a] || null, WS, PD, now, newToken: () => "tok-" + nextToken++ };
   w.later = s => { w.t += s * 1000; };
   return w;
+}
+// A workout_doc as Intervals.icu returns it for these steps (single steps and repeats).
+function docOf(steps) {
+  const st = s => s.kind === "repeat" ? { reps: s.reps, steps: s.steps.map(st) } : {
+    ...(s.length.type === "distance" ? { distance: s.length.meters } : s.length.type === "time" ? { duration: s.length.seconds } : {}),
+    ...(s.target && s.target.type === "pace" ? { pace: { start: s.target.min, end: s.target.max, units: "secs/km" } } : {}),
+    intensity: { warmup: "warmup", cooldown: "cooldown", recovery: "recovery" }[s.role] || "active",
+  };
+  return { steps: steps.map(st) };
 }
 function sortKeys(v) {
   if (Array.isArray(v)) return v.map(sortKeys);
@@ -139,6 +167,7 @@ const PLAN_THU = `${ATH}|2026-12-12|4`; // Thursday 17 Dec, week keyed by Saturd
 // ---------------------------------------------------------------- the basic path
 test("publishes, writes the plan for that runner only, returns the plan text, reports Garmin first", async () => {
   const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17", "Easy 10k")] });
+  w.docFor = () => undefined;   // the create's answer has no workout_doc
   const out = await send(w, ["wb_aaaaaaaa01"]);
   assert.strictEqual(out.status, 200);
   const r = out.body.results[0];
@@ -220,19 +249,6 @@ test("default: an unknown outcome that isn't found is NOT sent again (same-uid u
   w2.later(121);
   assert.strictEqual((await send(w2, ["wb_aaaaaaaa01"])).body.results[0].code, "not_found_yet");
   assert.strictEqual(w2.log.creates.length, 1);
-});
-
-test("route verified for re-sending: an unknown outcome that really failed is sent again with the same uid and workout", async () => {
-  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")], retry: true });
-  w.createBehaviour = () => "timeout";
-  await send(w, ["wb_aaaaaaaa01"]);
-  w.createBehaviour = () => "ok";
-  w.later(61);
-  const out = await send(w, ["wb_aaaaaaaa01"]);
-  assert.strictEqual(out.body.results[0].status, "accepted");
-  assert.deepStrictEqual(w.log.creates.map(c => c.ev.external_id), ["wb_aaaaaaaa01", "wb_aaaaaaaa01"]);
-  assert.strictEqual(w.log.creates[0].ev.description, w.log.creates[1].ev.description);
-  assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").attempts, 2);
 });
 
 test("if Intervals.icu can't be read back, an uncertain workout stays uncertain and nothing is sent", async () => {
@@ -327,7 +343,7 @@ test("relaunch after a crash mid-send: the expired claim is taken over and the d
   w.createBehaviour = () => "ok";
   send(w, ["wb_aaaaaaaa01"]);
   for (let i = 0; i < 20; i++) await yieldNow();
-  w.calendar.push({ id: 900, athlete: ATH, external_id: "wb_aaaaaaaa01", category: "WORKOUT", name: "Easy", start_date_local: "2026-12-17T00:00:00" });
+  w.calendar.push({ id: 900, athlete: ATH, external_id: "wb_aaaaaaaa01", category: "WORKOUT", type: "Run", name: "Easy", start_date_local: "2026-12-17T00:00:00", workout_doc: docOf(item("x", "2026-12-17").steps) });
   assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").status, "pending");
   const blocked = await send(w, ["wb_aaaaaaaa01"]);
   assert.strictEqual(blocked.body.results[0].status, "in_progress", "a live claim blocks a second sender");
@@ -339,14 +355,15 @@ test("relaunch after a crash mid-send: the expired claim is taken over and the d
 });
 
 // After a crash mid-send, the event is adopted only if exactly one event on that day carries our
-// external_id AND its date and name match: none, several or a mismatch stay uncertain, nothing is sent.
+// external_id AND it is a Run WORKOUT with the same date, name and steps: none, several, a difference
+// or steps that can't be read stay uncertain, nothing is sent and the plan is not written.
 async function crashedThenFound(events) {
   const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
   w.createGate = new Promise(() => {});
   w.createBehaviour = () => "ok";
   send(w, ["wb_aaaaaaaa01"]);
   for (let i = 0; i < 20; i++) await yieldNow();
-  for (const e of events) w.calendar.push({ athlete: ATH, category: "WORKOUT", start_date_local: "2026-12-17T00:00:00", ...e });
+  for (const e of events) w.calendar.push({ athlete: ATH, category: "WORKOUT", type: "Run", start_date_local: "2026-12-17T00:00:00", workout_doc: docOf(item("x", "2026-12-17").steps), ...e });
   w.later(121);
   return { w, r: (await send(w, ["wb_aaaaaaaa01"])).body.results[0] };
 }
@@ -364,7 +381,90 @@ test("reconcile: our external_id on an event with another name -> uncertain (mis
 test("reconcile: Intervals.icu's own uid is never taken as ours (only external_id counts)", async () => {
   const { w, r } = await crashedThenFound([{ id: 901, uid: "wb_aaaaaaaa01", name: "Easy" }]);
   assert.deepStrictEqual([r.status, r.code], ["uncertain", "not_found_yet"]);
-  assert.strictEqual(w.log.creates.length, 1, "not sent again (re-sending isn't verified for this route)");
+  assert.strictEqual(w.log.creates.length, 1, "not sent again (nothing is ever re-sent automatically)");
+});
+
+for (const [what, change] of [
+  ["pace", d => { d.steps[0].pace.start = 290; }],
+  ["distance", d => { d.steps[0].distance = 12000; }],
+  ["step type", d => { d.steps[0].intensity = "recovery"; }],
+  ["an extra step", d => { d.steps.push({ duration: 60, intensity: "active" }); }],
+]) {
+  test(`reconcile: same marker, name and day but a different ${what} -> uncertain (mismatch), plan not written`, async () => {
+    const doc = docOf(item("x", "2026-12-17").steps);
+    change(doc);
+    const { w, r } = await crashedThenFound([{ id: 901, external_id: "wb_aaaaaaaa01", name: "Easy", workout_doc: doc }]);
+    assert.deepStrictEqual([r.status, r.code], ["uncertain", "mismatch"]);
+    assert.ok(r.readBackDiffs && r.readBackDiffs.length, "says what differs");
+    assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").intervals_event_id ?? null, null);
+    assert.strictEqual(w.log.merges, 0, "the dashboard plan is not written");
+    assert.deepStrictEqual(w.plan, {});
+    assert.strictEqual(w.log.creates.length, 1);
+  });
+}
+for (const [what, e] of [["a note", { category: "NOTE" }], ["a ride", { type: "Ride" }]]) {
+  test(`reconcile: our marker on ${what} -> uncertain (mismatch), not adopted`, async () => {
+    const { w, r } = await crashedThenFound([{ id: 901, external_id: "wb_aaaaaaaa01", name: "Easy", ...e }]);
+    assert.deepStrictEqual([r.status, r.code], ["uncertain", "mismatch"]);
+    assert.strictEqual(w.log.merges, 0);
+  });
+}
+test("reconcile: the day list leaves out the steps -> read by event id, compared, then adopted", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w.createBehaviour = () => "timeout-but-created";
+  await send(w, ["wb_aaaaaaaa01"]);
+  w.listOmitsDoc = true;
+  w.later(61);
+  const r = (await send(w, ["wb_aaaaaaaa01"])).body.results[0];
+  assert.deepStrictEqual([r.status, r.readBack], ["accepted", "ok"]);
+  assert.strictEqual(w.log.gets, 1);
+  assert.strictEqual(w.log.merges, 1);
+  assert.strictEqual(w.log.creates.length, 1);
+});
+test("reconcile: the steps can't be read by event id -> uncertain (unverified), plan not written", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w.createBehaviour = () => "timeout-but-created";
+  await send(w, ["wb_aaaaaaaa01"]);
+  w.listOmitsDoc = true;
+  w.getEventFails = true;
+  w.later(61);
+  const r = (await send(w, ["wb_aaaaaaaa01"])).body.results[0];
+  assert.deepStrictEqual([r.status, r.code], ["uncertain", "unverified"]);
+  assert.strictEqual(w.log.merges, 0);
+  assert.strictEqual(w.log.creates.length, 1);
+  w.getEventFails = false;                      // a later look can still adopt it
+  w.later(61);
+  assert.strictEqual((await send(w, ["wb_aaaaaaaa01"])).body.results[0].status, "accepted");
+  assert.strictEqual(w.log.creates.length, 1);
+});
+test("reconcile: found by marker but without any steps -> uncertain (unverified)", async () => {
+  const { w, r } = await crashedThenFound([{ id: 901, external_id: "wb_aaaaaaaa01", name: "Easy", workout_doc: null }]);
+  assert.deepStrictEqual([r.status, r.code], ["uncertain", "unverified"]);
+  assert.strictEqual(w.log.merges, 0);
+});
+test("a create whose answer lacks our marker: accepted once with its event id, a warning, never re-sent", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w.dropMarker = true;
+  const r = (await send(w, ["wb_aaaaaaaa01"])).body.results[0];
+  assert.strictEqual(r.status, "accepted");
+  assert.strictEqual(r.markerMissing, true);
+  assert.match(r.warning, /did not keep this workout's id/);
+  assert.strictEqual(r.eventId, "500");
+  assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").intervals_event_id, "500");
+  assert.strictEqual((await send(w, ["wb_aaaaaaaa01"])).body.results[0].status, "accepted");
+  assert.strictEqual(w.log.creates.length, 1);
+});
+test("a normal create keeps its marker: no warning", async () => {
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  const r = (await send(w, ["wb_aaaaaaaa01"])).body.results[0];
+  assert.strictEqual(r.status, "accepted");
+  assert.strictEqual(r.markerMissing, undefined);
+});
+test("the retry bypass is gone: the function has no INTERVALS_RETRY_VERIFIED or retryVerified", async () => {
+  for (const f of ["publish-core.mjs", "index.ts"]) {
+    const src = fs.readFileSync(path.join(__dirname, "../supabase/functions/workout-publish", f), "utf8");
+    assert.doesNotMatch(src, /RETRY_VERIFIED|retryVerified/, f);
+  }
 });
 
 // ---------------------------------------------------------------- 2. concurrency
@@ -378,31 +478,36 @@ test("two simultaneous sends of a new workout: exactly one create", async () => 
 });
 
 test("two simultaneous retries of an uncertain workout: one reconciles, the other waits", async () => {
-  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")], retry: true });
-  w.createBehaviour = () => "timeout";
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+  w.createBehaviour = () => "timeout-but-created";
   await send(w, ["wb_aaaaaaaa01"]);
   w.createBehaviour = () => "ok";
   w.later(61);
   const outs = await Promise.all([1, 2, 3].map(() => send(w, ["wb_aaaaaaaa01"])));
   assert.deepStrictEqual(outs.map(o => o.body.results[0].status).sort(), ["accepted", "in_progress", "in_progress"]);
-  assert.strictEqual(w.log.creates.length, 2, "the first attempt and exactly one retry");
+  assert.strictEqual(w.log.creates.length, 1, "found by its marker: never sent twice");
+  assert.strictEqual(w.log.merges, 1);
 });
 
 test("a late writer whose claim expired can't overwrite the newer result (accepted stays accepted)", async () => {
-  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")], retry: true });
+  const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
   let releaseA;
   w.createGate = new Promise(r => { releaseA = r; });
   w.createBehaviour = () => "ok";
   const a = send(w, ["wb_aaaaaaaa01"]);
   for (let i = 0; i < 20; i++) await yieldNow();
   w.later(121);                                 // A's claim expires while its request is in flight
-  const b = await send(w, ["wb_aaaaaaaa01"]);   // B takes over: not on the calendar yet, so it sends
-  assert.strictEqual(b.body.results[0].status, "accepted");
-  w.createBehaviour = () => "timeout";          // A's answer is lost
-  releaseA();
+  const b = (await send(w, ["wb_aaaaaaaa01"])).body.results[0]; // B takes over: not on the calendar yet
+  assert.deepStrictEqual([b.status, b.code], ["uncertain", "not_found_yet"], "B never re-sends");
+  releaseA();                                   // A's create lands, but A no longer holds the claim
   const ra = (await a).body.results[0];
   assert.strictEqual(ra.status, "uncertain", "A reports what it knows and writes nothing");
-  assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").status, "accepted");
+  assert.strictEqual(w.pubs.get("wb_aaaaaaaa01").status, "uncertain");
+  assert.strictEqual(w.log.merges, 0);
+  w.later(61);
+  const c = (await send(w, ["wb_aaaaaaaa01"])).body.results[0];  // a later look finds A's event
+  assert.strictEqual(c.status, "accepted");
+  assert.strictEqual(w.log.creates.length, 1);
   assert.strictEqual(w.log.merges, 1);
 });
 

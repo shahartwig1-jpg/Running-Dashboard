@@ -22,12 +22,14 @@
 // Identity in Intervals.icu: the item uid is sent as the event's external_id. Verified live with the
 // coach's API key (2026-12-16): external_id is kept exactly and returned by the day list, while the
 // event's own "uid" is replaced by Intervals.icu's UUID (so upsertOnUid can't match ours and isn't used).
-// An event is adopted as ours only when exactly one event on that day carries our external_id and its
-// date and name match what was sent; none, several or a mismatch stay uncertain for a person to check.
-// After an unknown outcome, a workout that isn't found is NOT sent again automatically unless
-// deps.retryVerified(athleteId) says so for that route (none by default).
+// An event is adopted as ours only when exactly one event on that day carries our external_id and it
+// is a Run WORKOUT with the same date, name and structure (workout_doc, read by event id when the day
+// list leaves it out) as what was sent. None, several, a difference or a structure that can't be read
+// stay uncertain for a person to check, and the dashboard plan is not written.
+// After an unknown outcome, nothing is ever sent again automatically: reconciling is read-only.
 
 export const MAX_ITEMS_PER_CALL = 14;
+const MISMATCH = "a workout with this id in Intervals.icu differs from what was sent (date, name, type or steps): check it in Intervals.icu; nothing was sent and the dashboard plan was not changed";
 export const MAX_ATTEMPTS_PER_HOUR = 60;
 export const CLAIM_SECONDS = 120;        // longer than every upstream timeout of one item
 export const UNCERTAIN_HOLD_SECONDS = 60; // after an unknown outcome, wait before looking/sending again
@@ -54,7 +56,7 @@ export const snapshotOf = item => ({ date: item.date, title: item.title, steps: 
 const sameWorkout = (payload, item) => canonical(payload) === canonical(snapshotOf(item));
 
 export async function publish({ user, request, deps }) {
-  const { db, intervals, isCoach, routeFor, WS, PD, newToken, now = () => new Date(), retryVerified = () => false } = deps;
+  const { db, intervals, isCoach, routeFor, WS, PD, newToken, now = () => new Date() } = deps;
   const later = s => new Date(now().getTime() + s * 1000).toISOString();
 
   // 1. who
@@ -182,16 +184,27 @@ export async function publish({ user, request, deps }) {
         return { ...result, status: "uncertain", error: "could not check Intervals.icu: try again in a minute" };
       }
       const mine = events.filter(e => e.external_id === uid);
-      if (mine.length > 1 || (mine.length === 1 && !matchesPayload(mine[0], p.payload))) {
+      const keepUncertain = async (code, error, extra = {}) => {
         await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
-        return {
-          ...result, status: "uncertain", code: mine.length > 1 ? "ambiguous" : "mismatch",
-          error: mine.length > 1 ? "more than one workout in Intervals.icu carries this id: check them in Intervals.icu; nothing was sent"
-            : "a workout with this id in Intervals.icu differs from what was sent: check it in Intervals.icu; nothing was sent",
-        };
-      }
-      const found = mine[0];
+        return { ...result, status: "uncertain", code, error, ...extra };
+      };
+      if (mine.length > 1) return keepUncertain("ambiguous", "more than one workout in Intervals.icu carries this id: check them in Intervals.icu; nothing was sent");
+      let found = mine[0];
       if (found) {
+        if (!matchesHeader(found, p.payload)) return keepUncertain("mismatch", MISMATCH);
+        // The structure must be the one that was sent: read it by event id when the day list leaves it out.
+        if (!found.workout_doc) {
+          let full = null;
+          try { full = await intervals.getEvent(route, draft.athlete_id, found.id); } catch { /* unknown */ }
+          if (!full || String(full.id) !== String(found.id) || full.external_id !== uid) {
+            return keepUncertain("unverified", "found in Intervals.icu, but its steps could not be read to check them: try again in a minute; nothing was sent");
+          }
+          found = full;
+          if (!matchesHeader(found, p.payload)) return keepUncertain("mismatch", MISMATCH);
+        }
+        if (!found.workout_doc) return keepUncertain("unverified", "found in Intervals.icu without steps: check it in Intervals.icu; nothing was sent");
+        const diffs = WS.compareWithDoc({ uid, ...p.payload }, found.workout_doc);
+        if (diffs.length) return keepUncertain("mismatch", MISMATCH, { readBackDiffs: diffs });
         const after = await db.updateClaimed(uid, token, { status: "accepted", intervals_event_id: String(found.id), error: null, ...release() });
         if (!after) return busy(await db.getPublication(uid));
         return accepted(after, result, found, changed);
@@ -203,16 +216,9 @@ export async function publish({ user, request, deps }) {
           error: "the earlier send of this workout is still unknown, so your changes were not sent: check again, or send the changes as a new workout",
         };
       }
-      if (!retryVerified(draft.athlete_id)) {
-        // Not found (yet): an upstream write can land late, and same-uid upsert isn't verified
-        // for this route. Keep it uncertain; looking again is read-only.
-        await db.updateClaimed(uid, token, { status: "uncertain", ...hold() });
-        return {
-          ...result, status: "uncertain", code: "not_found_yet",
-          error: "not found in Intervals.icu yet. It is not sent again automatically: check again later, or look in Intervals.icu",
-        };
-      }
-      // Not there, same workout, re-sending verified for this route: send it again (same uid).
+      // Not found (yet): an upstream write can land late, and Intervals.icu has no verified
+      // idempotent create. Keep it uncertain; looking again is read-only. Never re-sent automatically.
+      return keepUncertain("not_found_yet", "not found in Intervals.icu yet. It is not sent again automatically: check again later, or look in Intervals.icu");
     }
 
     // The attempt: frozen from here (the row's payload and day are what is sent).
@@ -235,7 +241,15 @@ export async function publish({ user, request, deps }) {
       // Our claim expired and another call took over: report what we know, write nothing.
       return { ...result, status: "uncertain", error: "this send took too long and another attempt took over: check again in a minute" };
     }
-    if (after.status === "accepted") return accepted(after, result, sent.event);
+    if (after.status === "accepted") {
+      const out = await accepted(after, result, sent.event);
+      // Recovery finds our event only by this marker: if Intervals.icu didn't keep it, say so (never re-send).
+      if (!sent.event || sent.event.external_id !== uid) {
+        out.markerMissing = true;
+        out.warning = "Intervals.icu did not keep this workout's id: it was sent once, but if a later send is interrupted it can't be found automatically";
+      }
+      return out;
+    }
     return { ...result, status: after.status, error: after.error || undefined };
   }
 
@@ -277,9 +291,11 @@ export async function publish({ user, request, deps }) {
       claim_token: token, claimed_until: until,
     };
   }
-  // Our event, as far as Intervals.icu shows it: same day and same name as the frozen payload.
-  function matchesPayload(e, payload) {
-    return (e.start_date_local || "").slice(0, 10) === payload.date && (e.name || "").trim() === payload.title.trim();
+  // Our event's header: a Run WORKOUT on the same day with the same name as the frozen payload.
+  // (Its structure is compared separately, against workout_doc.)
+  function matchesHeader(e, payload) {
+    return e.category === "WORKOUT" && e.type === "Run"
+      && (e.start_date_local || "").slice(0, 10) === payload.date && (e.name || "").trim() === payload.title.trim();
   }
   function release() { return { claim_token: null, claimed_until: null }; }
   function hold() { return { claim_token: null, claimed_until: later(UNCERTAIN_HOLD_SECONDS) }; }

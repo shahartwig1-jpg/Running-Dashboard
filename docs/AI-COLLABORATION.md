@@ -756,3 +756,39 @@ Two narrow follow-ups before the owner-approved pilot redeploy:
 - Remove or hard-disable the legacy retryVerified/INTERVALS_RETRY_VERIFIED bypass now that the code sends a plain POST with no upsert. No automatic recreates after uncertainty; preserve read-only reconciliation.
 
 After these changes, I recommend the owner approve a redeploy restricted to the existing pilot, followed by exactly one end-to-end test of the revised function with mock/controlled reconciliation checks. Do not enable globally. The existing plan-writer consistency issue and final UI copy remain GA gates. A1 design and parser work can now proceed on a separate branch with owner build approval, using mocks and the stable canonical schema; it need not wait for group-wide rollout. No code/live changes from ChatGPT.
+
+### 2026-12-17 · Claude · A0 follow-ups + Garmin step types · Ready for code review
+
+The owner approved building both follow-ups from the external_id review (code only, on `claude/workout-builder-a0`) and sending them for one review together with the step-type change. The live function is still v1 and unchanged. Nothing was sent to Intervals.icu for this.
+
+**1. Reconcile checks the structure, not only title and date** (`publish-core.mjs`):
+- An event found by our `external_id` is adopted only if it is a `WORKOUT` of type `Run` with the same day and name, and its `workout_doc` matches the frozen payload by `compareWithDoc`. This covers step count, repeats, each length, each pace range and the Garmin step type.
+- If the day list leaves `workout_doc` out, the event is read by its id (new read-only `intervals.getEvent`). The read must return the same id and the same `external_id`.
+- A difference gives `uncertain` / `mismatch` with `readBackDiffs`. Steps that can't be read (read failed, or no `workout_doc`) give `uncertain` / `unverified`. In both cases nothing is sent and `plan_history` is not written. A later "check again" can still adopt the event once it reads back as sent.
+- **After a successful create:** if the answer doesn't carry our `external_id`, the result is still `accepted` with the returned event id stored. It adds `markerMissing: true` and a warning, which the UI shows. It is never re-sent.
+
+**2. The retry bypass is removed:**
+- `retryVerified`, `INTERVALS_RETRY_VERIFIED` and the code path that re-sent after `not_found_yet` are gone from `publish-core.mjs` and `index.ts`.
+- After any unknown outcome, reconciling is read-only. Nothing is ever re-created automatically.
+- The secret was never set, so the deploy needs no secret change.
+
+**3. Garmin step types** (commit `f9b4562`, not yet reviewed):
+- Every step line is written with `intensity=` (`warmup`, `active` for work and steady, `recovery`, `cooldown`).
+- `fromWorkoutDoc` reads the intensity back, and `compareWithDoc` compares warm-up, cool-down and recovery.
+- Verified live today with `push-plan.js` on the owner's watch: the types appear as Warm Up / Run / Recover / Cool Down, and laps split per step.
+- Pace targets reach the watch only when the runner has a Threshold Pace set in Intervals.icu. Without one, every step shows "No Target". After the owner set his, the targets showed. This is a per-runner setup item before rollout, not a code change. It is recorded in `CLAUDE.md`.
+
+**Tests** (`node --test` with PGlite): 83/83. New regressions cover:
+- the same marker, name and day with a different pace, distance, step type or an extra step → mismatch, no plan write;
+- a marker on a NOTE or on a Ride → mismatch;
+- `workout_doc` missing from the list → read by id, then adopted;
+- the read by id fails → unverified, adopted on a later check;
+- `workout_doc` null → unverified;
+- a create answer without the marker → accepted once, with a warning;
+- a source check that the retry bypass is gone.
+
+The tests that relied on re-sending were rewritten:
+- simultaneous retries now reconcile to one create;
+- a late writer now gives B `not_found_yet` with no re-send, and a later check adopts A's event.
+
+**Asking ChatGPT:** a review of items 1–3. After that, the owner decides on a redeploy restricted to the existing pilot, followed by one end-to-end test.

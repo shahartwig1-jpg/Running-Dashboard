@@ -1678,7 +1678,7 @@ function wbResultHtml(r) {
       : r.readBack === "different" ? `<br>Intervals.icu read part of it differently: ${esc((r.readBackDiffs || []).join("; "))}`
       : `<br>Structure not verified here (Intervals.icu's parsed steps weren't read back): check the workout in Intervals.icu.`;
     return `<div class="wb-status good" role="status" tabindex="-1"><b>Accepted by Intervals.icu.</b>${plan}
-      ${r.note ? `<br>${esc(r.note)}` : ""}${readBack}
+      ${r.note ? `<br>${esc(r.note)}` : ""}${r.warning ? `<br><b>${esc(r.warning)}</b>` : ""}${readBack}
       ${r.pushErrors ? `<br>Intervals.icu reported a device sync error for this workout.` : `<br>Watch delivery not confirmed.`}</div>`;
   }
   if (r.kind === "conflict") return `<div class="wb-status bad" role="status" tabindex="-1">This day already has: ${esc(r.existing.join(", "))}. Nothing was sent. Add this workout as well, or skip it?</div>`;
@@ -2013,7 +2013,7 @@ async function wbSend(op, collision) {
       out = { kind: "failed", message: data.error || `Not sent (error ${res.status}).` }; // refused before anything was sent
     } else {
       const r = data.results?.[0] || {};
-      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, pushErrors: r.pushErrors, readBack: r.readBack, readBackDiffs: r.readBackDiffs, note: r.note, plan: r.plan }
+      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, pushErrors: r.pushErrors, readBack: r.readBack, readBackDiffs: r.readBackDiffs, note: r.note, warning: r.warning, plan: r.plan }
         : r.status === "skipped_conflict" ? { kind: "skipped" }
         : r.status === "failed" ? { kind: "failed", message: r.error || "Intervals.icu didn't accept it." }
         : { kind: "uncertain", message: r.status === "in_progress" ? "Another send of this workout is in progress: check again in a minute." : r.error };

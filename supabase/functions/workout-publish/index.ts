@@ -18,10 +18,6 @@
 //                         test. A runner must be in it AND in INTERVALS_ROUTES. Missing or empty
 //                         = nobody can be sent to (fails closed). For the first test: the owner's
 //                         own account only.
-//   INTERVALS_RETRY_VERIFIED JSON ["<athlete id>", ...]: routes where re-sending the same uid was
-//                         verified live to update, not duplicate. Only for these is a workout whose
-//                         earlier send is unknown (and not found) sent again automatically.
-//                         Missing = none.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 
 import "./workout-schema.js";
@@ -42,7 +38,6 @@ const ROUTES: Record<string, string> = parseJson("INTERVALS_ROUTES");
 const OWN_KEYS: Record<string, string> = parseJson("INTERVALS_OWN_KEYS");
 const idList = (name: string) => { const v = parseJson(name); return new Set<string>(Array.isArray(v) ? v.filter((x: unknown) => typeof x === "string") : []); };
 const PILOT = idList("WORKOUT_PUBLISH_PILOT");
-const RETRY_VERIFIED = idList("INTERVALS_RETRY_VERIFIED");
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -101,6 +96,12 @@ const intervals = {
       return { ok: false, definite: false, error: "no answer from Intervals.icu" };
     }
   },
+  // One event by id, with its workout_doc: used only to check a found event's structure (read-only).
+  async getEvent(route: string, athleteId: string, eventId: string | number) {
+    const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}/events/${enc(String(eventId))}`, { headers: { Authorization: auth(keyFor(route, athleteId)) }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`Intervals.icu event -> HTTP ${res.status}`);
+    return await res.json();
+  },
   async getAthlete(route: string, athleteId: string) {
     const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}`, { headers: { Authorization: auth(keyFor(route, athleteId)) }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`Intervals.icu athlete -> HTTP ${res.status}`);
@@ -153,7 +154,6 @@ async function isCoach(email: string) {
 }
 const routeFor = (athleteId: string) =>
   PILOT.has(athleteId) && (ROUTES[athleteId] === "coach" || ROUTES[athleteId] === "own") ? ROUTES[athleteId] : null;
-const retryVerified = (athleteId: string) => PILOT.has(athleteId) && RETRY_VERIFIED.has(athleteId);
 
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -161,7 +161,7 @@ Deno.serve(async req => {
   try {
     const user = await getUser((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
     const request = await req.json().catch(() => null);
-    const out = await publish({ user, request, deps: { db, intervals, isCoach, routeFor, retryVerified, WS, PD, newToken: () => crypto.randomUUID() } });
+    const out = await publish({ user, request, deps: { db, intervals, isCoach, routeFor, WS, PD, newToken: () => crypto.randomUUID() } });
     return json(out.body, out.status);
   } catch (e) {
     console.error("workout-publish failed:", (e as Error).message); // a message only: no keys, no upstream bodies
