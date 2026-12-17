@@ -154,7 +154,10 @@
     if (T.type !== "pace") return "";
     return T.min === T.max ? ` ${fmtPace(T.min)}/km Pace` : ` ${fmtPace(T.min)}-${fmtPace(T.max)}/km Pace`;
   }
-  const intervalsStep = s => `- ${intervalsLength(s.length)}${intervalsTarget(s.target)}`;
+  // Every step carries its Garmin step type explicitly (owner's rule, CLAUDE.md): without it Intervals.icu
+  // sent easy minutes between reps to Garmin as plain work steps. work/steady -> Run, recovery -> Recover.
+  const INTENSITY = { warmup: "warmup", work: "active", steady: "active", recovery: "recovery", cooldown: "cooldown" };
+  const intervalsStep = s => `- ${intervalsLength(s.length)}${intervalsTarget(s.target)} intensity=${INTENSITY[s.role]}`;
 
   // The Intervals.icu workout text. Warm-up / cool-down steps go under "Warmup" / "Cooldown"
   // headings (that is what marks them as warm-up / cool-down steps on the watch), a repeat
@@ -214,7 +217,9 @@
         } else unknown.push(`${path}: pace in ${st.pace.units || "unknown units"}`);
       }
       if (st.hr || st.power) unknown.push(`${path}: ${st.hr ? "heart-rate" : "power"} target`);
-      return { kind: "step", role: st.warmup ? "warmup" : st.cooldown ? "cooldown" : null, length, target };
+      const role = st.warmup || st.intensity === "warmup" ? "warmup" : st.cooldown || st.intensity === "cooldown" ? "cooldown"
+        : st.intensity === "recovery" ? "recovery" : st.intensity === "rest" ? "rest" : null;
+      return { kind: "step", role, length, target };
     };
     const steps = (doc && doc.steps || []).map((st, i) => st.reps && st.steps
       ? { kind: "repeat", reps: st.reps, steps: st.steps.map((c, j) => conv(c, `steps.${i}.${j}`)) }
@@ -222,8 +227,8 @@
     return { steps, unknown };
   }
 
-  // Differences between a draft and Intervals' read-back. Roles other than warm-up / cool-down are
-  // not stored by Intervals.icu, so only those two are compared. [] = the watch gets what was sent.
+  // Differences between a draft and Intervals' read-back, including the Garmin step type: warm-up,
+  // cool-down and recovery are compared; work and steady are both a plain "Run" step. [] = the watch gets what was sent.
   function compareWithDoc(item, doc) {
     const back = fromWorkoutDoc(doc);
     const diffs = back.unknown.map(u => `unsupported in read-back: ${u}`);
@@ -232,7 +237,7 @@
     const lenKey = L => !L ? "none" : L.type === "time" ? `time ${L.seconds}` : L.type === "distance" ? `distance ${L.meters}` : L.type === "open" ? "open" : `unknown ${L.type}`;
     const tgtKey = T => !T ? "none" : T.type === "pace" ? `pace ${T.min}-${T.max}` : T.type === "open" ? "open" : `unknown ${T.type}`;
     const same = (a, b, path) => {
-      const ar = a.role === "warmup" || a.role === "cooldown" ? a.role : null;
+      const ar = a.role === "warmup" || a.role === "cooldown" || a.role === "recovery" ? a.role : null;
       if (ar !== b.role) diffs.push(`${path}: step type ${ar || "plain"} came back as ${b.role || "plain"}`);
       if (lenKey(a.length) !== lenKey(b.length)) diffs.push(`${path}: length ${lenKey(a.length)} came back as ${lenKey(b.length)}`);
       if (tgtKey(a.target) !== tgtKey(b.target)) diffs.push(`${path}: target ${tgtKey(a.target)} came back as ${tgtKey(b.target)}`);

@@ -151,7 +151,7 @@ test("publishes, writes the plan for that runner only, returns the plan text, re
   assert.strictEqual(sent.external_id, "wb_aaaaaaaa01");
   assert.strictEqual(sent.uid, undefined, "Intervals.icu replaces uid with its own: identity goes in external_id");
   assert.strictEqual(sent.start_date_local, "2026-12-17T00:00:00");
-  assert.strictEqual(sent.description, "Main set\n- 10km 5:00-5:45/km Pace\n");
+  assert.strictEqual(sent.description, "Main set\n- 10km 5:00-5:45/km Pace intensity=active\n");
   assert.deepStrictEqual(Object.keys(w.plan), [PLAN_THU]);
   const p = w.pubs.get("wb_aaaaaaaa01");
   assert.deepStrictEqual([p.status, p.claim_token, p.claimed_until, p.attempts], ["accepted", null, null, 1]);

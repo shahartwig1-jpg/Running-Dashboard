@@ -29,23 +29,23 @@ test("acceptance: 15' warm-up + 3 x (2' @4:00 + 1' easy) is 24 min, no invented 
   assert.strictEqual(t.distanceUnknown, true); // easy parts have no pace: distance is not guessed
   assert.strictEqual(w.steps.filter(s => s.role === "cooldown").length, 0);
   const text = WS.toIntervalsText(w);
-  assert.strictEqual(text, "Warmup\n- 15m\n\n3x\n- 2m 4:00/km Pace\n- 1m\n");
+  assert.strictEqual(text, "Warmup\n- 15m intensity=warmup\n\n3x\n- 2m 4:00/km Pace intensity=active\n- 1m intensity=recovery\n");
 });
 
 test("acceptance: with an explicit 10' cool-down it is 34 min", () => {
   const w = item([step("warmup", time(900)), rep(3, step("work", time(120), pace("4:00")), step("recovery", time(60))), step("cooldown", time(600))]);
   assert.strictEqual(WS.totals(w).seconds, 34 * 60);
-  assert.match(WS.toIntervalsText(w), /\n\nCooldown\n- 10m\n$/);
+  assert.match(WS.toIntervalsText(w), /\n\nCooldown\n- 10m intensity=cooldown\n$/);
 });
 
-test("serializer writes the Intervals.icu text that was verified live for the ladder", () => {
+test("serializer writes the ladder text verified live, with every step typed (intensity=, CLAUDE.md)", () => {
   assert.strictEqual(WS.toIntervalsText(ladder), [
-    "Warmup", "- 15m 5:00-5:45/km Pace", "",
-    "Main set", "- 10m 4:27-4:33/km Pace", "",
-    "2x", "- 4m 4:12-4:18/km Pace", "- 1m 5:30-7:00/km Pace", "",
-    "3x", "- 2m 3:57-4:03/km Pace", "- 1m 5:30-7:00/km Pace", "",
-    "4x", "- 30s 3:20-3:45/km Pace", "- 1m 5:30-7:00/km Pace", "",
-    "Cooldown", "- 10m 5:00-5:45/km Pace", "",
+    "Warmup", "- 15m 5:00-5:45/km Pace intensity=warmup", "",
+    "Main set", "- 10m 4:27-4:33/km Pace intensity=active", "",
+    "2x", "- 4m 4:12-4:18/km Pace intensity=active", "- 1m 5:30-7:00/km Pace intensity=recovery", "",
+    "3x", "- 2m 3:57-4:03/km Pace intensity=active", "- 1m 5:30-7:00/km Pace intensity=recovery", "",
+    "4x", "- 30s 3:20-3:45/km Pace intensity=active", "- 1m 5:30-7:00/km Pace intensity=recovery", "",
+    "Cooldown", "- 10m 5:00-5:45/km Pace intensity=cooldown", "",
   ].join("\n"));
 });
 
@@ -68,7 +68,7 @@ test("read-back reports targets it cannot map instead of guessing them", () => {
 
 test("distances are written in km (m means minutes in Intervals.icu), mixed time and distance totals", () => {
   const w = item([step("work", dist(400), pace("3:50", "3:55")), step("recovery", time(90)), step("steady", dist(12000), pace("5:00", "5:45"))]);
-  assert.strictEqual(WS.toIntervalsText(w), "Main set\n- 0.4km 3:50-3:55/km Pace\n- 1m30s\n- 12km 5:00-5:45/km Pace\n");
+  assert.strictEqual(WS.toIntervalsText(w), "Main set\n- 0.4km 3:50-3:55/km Pace intensity=active\n- 1m30s intensity=recovery\n- 12km 5:00-5:45/km Pace intensity=active\n");
   const t = WS.totals(w);
   assert.strictEqual(t.meters, 12400);
   assert.strictEqual(t.seconds, 90);
@@ -121,4 +121,12 @@ test("compareWithDoc ignores key order (a draft read back from jsonb has its key
   assert.deepStrictEqual(WS.compareWithDoc(it, doc), []);
   const off = { steps: [{ warmup: true, duration: 600 }, { distance: 2000, pace: { start: 300, end: 340, units: "secs/km" } }] };
   assert.deepStrictEqual(WS.compareWithDoc(it, off), ["steps.1: target pace 300-330 came back as pace 300-340"]);
+});
+
+test("read-back: a recovery step that came back without the Recover type is reported", () => {
+  const w = item([rep(2, step("work", time(240), pace("4:12", "4:18")), step("recovery", time(60)))]);
+  const typed = { steps: [{ reps: 2, steps: [{ duration: 240, pace: { start: 252, end: 258, units: "secs/km" }, intensity: "active" }, { duration: 60, intensity: "recovery" }] }] };
+  assert.deepStrictEqual(WS.compareWithDoc(w, typed), []);
+  const untyped = { steps: [{ reps: 2, steps: [{ duration: 240, pace: { start: 252, end: 258, units: "secs/km" } }, { duration: 60 }] }] };
+  assert.deepStrictEqual(WS.compareWithDoc(w, untyped), ["steps.0.1: step type recovery came back as plain"]);
 });
