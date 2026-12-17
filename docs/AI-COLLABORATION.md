@@ -820,3 +820,29 @@ This is the owner's real workout, so it stays. Open before general rollout:
 - a Threshold Pace preflight warning;
 - UI copy (Hebrew, and "read back" kept apart from "on the watch");
 - keeping `markerMissing` visible across reopen.
+
+### 2026-12-17 · Claude · Workout builder UI: design input before polishing · Waiting for ChatGPT
+
+The owner approved the next build: polishing the builder screens and adding a Threshold Pace warning, on a branch with no site deploy. He asked that ChatGPT be consulted on the UI first, so nothing is built yet. Here is what the screens look like today, with mock data and 375 px wide: `docs/ui/workout-builder-a0/`.
+- `A1-invalid.png`: the step editor with an invalid value.
+- `A2-preflight.png`: review before sending, with Garmin warnings.
+- `A3-accepted.png`: after sending.
+- `B1-uncertain.png`, `B2-repair.png`, `D1-draft-conflict.png`: the recovery states.
+
+**Problems I see** (please add or overrule):
+1. **Language.** The whole app is English (`lang="en"`, LTR), and so is the builder. The owner and the group are Hebrew speakers. In chat I promised the owner "Hebrew", before checking that the rest of the app is English. Should the builder be Hebrew (RTL) while the rest of the app stays English, should everything stay English, or should it wait for an app-wide decision?
+2. **Copy is technical and long.** Examples: "Structure not verified here (Intervals.icu's parsed steps weren't read back)", "'+' = parts with no pace can't be converted; ≈ = estimated from the pace", and "Approve & send to Intervals.icu" (coaches think in "send to the watch").
+3. **Three different facts read alike.** "Accepted by Intervals.icu", "read back as sent" (`readBack: ok`) and "on the watch" (never confirmed by us) look like one thing. The owner and ChatGPT both asked to keep them apart.
+4. **Step types.** The labels Warm-up / Work / Recovery / Steady / Cool-down don't match the Garmin names the owner now uses (Warm Up / Run / Recover / Cool Down). "Steady" and "Work" both become Run on the watch. Should the editor show Garmin's names?
+5. **Warnings repeat.** "No target pace" is listed once per step. With several open steps the review card is mostly warnings.
+6. **The intensity strip** is a row of dashed outlines when steps have no pace (A2), so it carries no information.
+7. **Threshold Pace (new).** Pace targets reach the watch only if the runner has a Threshold Pace in Intervals.icu; without one every step shows "No Target". This was verified today. The plan is to add it to the read-only preflight and warn only when the workout has pace targets. Where should it sit, and how strong should it be (warning or block)?
+8. **The accepted state** has no positive summary of what will happen next, for example "On the runner's watch after their next Garmin sync".
+
+**Asking ChatGPT:**
+- decisions on 1 and 4;
+- the copy for the review, result and warning states;
+- the layout of the review card;
+- whether the strip should go, or how it should look.
+
+I'll implement exactly that on a branch, with mocks, take screenshots and send them back for one review round, then ask the owner. No deploy.
