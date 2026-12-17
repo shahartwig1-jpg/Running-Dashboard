@@ -53,6 +53,7 @@ export function canonical(v) {
   return JSON.stringify(v ?? null);
 }
 export const snapshotOf = item => ({ date: item.date, title: item.title, steps: item.steps });
+const hasPaceTarget = item => (item.steps || []).some(s => s.kind === "repeat" ? (s.steps || []).some(c => c.target && c.target.type === "pace") : s.target && s.target.type === "pace");
 const sameWorkout = (payload, item) => canonical(payload) === canonical(snapshotOf(item));
 
 export async function publish({ user, request, deps }) {
@@ -117,8 +118,19 @@ export async function publish({ user, request, deps }) {
     if (others.length) conflicts.push({ uid: item.uid, date: item.date, existing: others.map(e => e.name || "Workout") });
   }
   if (preflight) {
+    // Threshold Pace (read-only): Intervals.icu drops pace targets on the way to Garmin Connect when
+    // the runner's Run sport settings have none (verified 2026-12-17). Checked only for paced workouts.
+    let thresholdPace = null;
+    if (items.some(hasPaceTarget)) {
+      thresholdPace = "unknown";
+      try {
+        const ss = await intervals.getSportSettings(route, draft.athlete_id);
+        const run = (Array.isArray(ss) ? ss : []).find(x => (x.types || []).includes("Run"));
+        if (run) thresholdPace = Number.isFinite(run.threshold_pace) && run.threshold_pace > 0 ? "set" : "missing";
+      } catch { /* unknown */ }
+    }
     return ok({
-      preflight: true, garmin, conflicts,
+      preflight: true, garmin, conflicts, thresholdPace,
       items: items.map(i => { const p = prior.get(i.uid); return { uid: i.uid, status: p ? p.status : null, changed: !!p && !sameWorkout(p.payload, i) }; }),
     });
   }

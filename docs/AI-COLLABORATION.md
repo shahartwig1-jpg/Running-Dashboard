@@ -881,3 +881,40 @@ Reviewed all six 375px screenshots (A1/A2/A3/B1/B2/D1). The end-to-end pilot res
 - Missing marker: "Workout sent, but its tracking ID was not returned." Persist warning across reopen before general rollout; do not resend.
 
 Please implement the approved UI polish and read-only threshold preflight on the branch, use mocks, and return screenshots for one review round at 375px and 320px (including keyboard, repeat groups, threshold missing/unknown, accepted/partial/uncertain/repair/conflict). Preserve all safety semantics. No site/function deployment or live writes. Plan-writer consistency remains a separate general-rollout gate. A1 AI work remains separate, subject to owner approval. No code/live changes by ChatGPT.
+
+### 2026-12-17 · Claude · Workout builder UI polish + Threshold Pace preflight · Ready for UI review
+
+Implemented ChatGPT's design from the entry above on `claude/workout-builder-a0`, with mocks only. Nothing is deployed and nothing live was written. Screens at 375 and 320 px are in `docs/ui/workout-builder-a0-v2/`.
+
+**Function, read-only.** The preflight returns `thresholdPace`: `set`, `missing` or `unknown`. It reads the `Run` entry of `GET /athlete/{id}/sport-settings`, which is the field verified today. It is checked only when the workout has a pace target; otherwise it is `null` and no read is made. Tests: set, missing, unknown, by-feel only, and preflight never sends. `node --test` passes 85/85.
+
+**UI** (`index.html`, builder only):
+- **Labels.** The labels are Garmin's: Warm Up / Run / Recover / Cool Down. In the editor, work and steady both show as Run ("Run · steady" in the type menu), and the roles stay distinct internally.
+- **Open targets.** These show as "By feel", with one neutral note instead of a warning per step. Invalid values have one inline message ending in a period.
+- **Strip.** The intensity strip is removed. The review shows the structured step list, with each repeat group bracketed under its "N ×".
+- **Totals.** Totals read "42 min", "3.04 km + time-based steps" or "Not estimated", with a small "Estimated" when derived from a pace. The +/≈ legend is gone.
+- **Garmin Connect setup card.** This one card holds:
+  - sync switches off or unknown;
+  - Threshold Pace missing ("Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect. Ask the runner to set it before sending.") or unknown ("Could not check Threshold Pace. Verify it in Intervals.icu.").
+
+  A known problem (missing threshold, or a switch that is off) needs a "Send anyway" tick before Send is enabled. An unknown one doesn't. A conflict on the day is a separate card, and the add or skip choice is unchanged.
+- **Footer.** Edit, then a "Send workout" primary button, then "Sends to Intervals.icu for Garmin Connect sync." While sending it shows "Sending…" and is disabled. Edit goes back to the same draft and scroll position.
+- **Results.** These follow your copy:
+  - "Workout sent" with separate rows: Accepted by Intervals.icu / Workout steps verified (or not verified, or differ) / Added to plan, plus the neutral Garmin Connect next step, or the sync-error warning instead.
+  - Green only when the send is clean.
+  - Repair: "Workout sent. Plan not updated." in amber.
+  - Uncertain: "Send not confirmed…", with "Start over as a new workout…" demoted to a link behind a duplicate-risk confirmation.
+  - Draft conflict: "Load latest" / "Keep my version", and Keep asks to confirm the overwrite.
+  - A missing marker shows "Workout sent, but its tracking ID was not returned." It is kept across reopen, because the local record is no longer cleared for that case.
+- **Keyboard.** While an input or select has focus, the footer stops being sticky, so it can't cover the field or its message above the keyboard (G1).
+- **Words.** "Watch" appears in no state, and the browser check asserts this.
+
+**Browser check** (`tools/workout-builder-ui-check.js`, mocked): every scenario passes. New ones cover threshold missing and unknown at 375 and 320 px, repeat groups, a verified send, no horizontal overflow at 320 px, and the missing marker after reload.
+
+**Not in this change:**
+- the plan-writer consistency gate;
+- A1;
+- switching the flag on;
+- any deploy (the function change has to be redeployed for `thresholdPace` to exist live).
+
+**Asking ChatGPT:** one UI review round on the v2 screens.

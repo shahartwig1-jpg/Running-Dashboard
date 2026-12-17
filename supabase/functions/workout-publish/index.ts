@@ -102,6 +102,12 @@ const intervals = {
     if (!res.ok) throw new Error(`Intervals.icu event -> HTTP ${res.status}`);
     return await res.json();
   },
+  // The runner's sport settings (read-only): the Run entry's threshold_pace decides whether pace targets reach Garmin Connect.
+  async getSportSettings(route: string, athleteId: string) {
+    const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}/sport-settings`, { headers: { Authorization: auth(keyFor(route, athleteId)) }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`Intervals.icu sport settings -> HTTP ${res.status}`);
+    return await res.json();
+  },
   async getAthlete(route: string, athleteId: string) {
     const res = await fetch(`${INTERVALS}/athlete/${enc(athleteId)}`, { headers: { Authorization: auth(keyFor(route, athleteId)) }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`Intervals.icu athlete -> HTTP ${res.status}`);

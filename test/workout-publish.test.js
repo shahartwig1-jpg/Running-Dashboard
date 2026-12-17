@@ -39,7 +39,9 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
     createBehaviour: () => "ok", // "ok" | "timeout" | "http400" | "timeout-but-created"
     createGate: null,           // a promise the next createEvent waits for (to hold a send in flight)
     docFor: null,               // ev -> workout_doc returned with the event (default: the doc of what was sent)
-    listOmitsDoc: false,        // the day list leaves workout_doc out (then it is read by event id)
+    listOmitsDoc: false,
+    thresholdPace: 4.4444447,   // the Run threshold pace in m/s (null = not set)
+    sportFails: false,        // the day list leaves workout_doc out (then it is read by event id)
     getEventFails: false,
     dropMarker: false,          // Intervals.icu answers a create without our external_id
     planFails: false,
@@ -132,6 +134,11 @@ function world({ items, routes = { [ATH]: "coach" }, calendar = [], plan = {}, c
       return { ok: true, event: made };
     },
     getAthlete: async () => ({ icu_garmin_upload_workouts: true, icu_garmin_training: false }),
+    getSportSettings: async () => {
+      log.sport = (log.sport || 0) + 1;
+      if (w.sportFails) throw new Error("Intervals.icu sport settings -> HTTP 503");
+      return [{ types: ["Ride", "VirtualRide"], threshold_pace: null }, { types: ["Run", "VirtualRun", "TrailRun"], threshold_pace: w.thresholdPace }];
+    },
   };
   // What Intervals.icu would parse from the text sent: the steps of the draft item as it was sent.
   const sentSteps = new Map();
@@ -695,4 +702,25 @@ test("mergePlanText and canonical", async () => {
   assert.strictEqual(mergePlanText("B", "A"), "B + A");
   assert.strictEqual(canonical({ b: 1, a: [{ d: 2, c: 3 }] }), canonical({ a: [{ c: 3, d: 2 }], b: 1 }));
   assert.notStrictEqual(canonical({ a: [1, 2] }), canonical({ a: [2, 1] }));
+});
+
+// ---------------------------------------------------------------- threshold pace preflight
+test("preflight: a paced workout reports the runner's Threshold Pace as set / missing / unknown", async () => {
+  for (const [setup, want] of [[w => {}, "set"], [w => { w.thresholdPace = null; }, "missing"], [w => { w.sportFails = true; }, "unknown"]]) {
+    const w = world({ items: [item("wb_aaaaaaaa01", "2026-12-17")] });
+    setup(w);
+    const out = await send(w, ["wb_aaaaaaaa01"], { preflight: true });
+    assert.strictEqual(out.status, 200);
+    assert.strictEqual(out.body.thresholdPace, want);
+    assert.strictEqual(w.log.creates.length, 0, "preflight never sends");
+  }
+});
+test("preflight: a by-feel workout (no pace targets) doesn't check Threshold Pace", async () => {
+  const it = item("wb_aaaaaaaa01", "2026-12-17");
+  it.steps[0].target = { type: "open" };
+  const w = world({ items: [it] });
+  w.thresholdPace = null;
+  const out = await send(w, ["wb_aaaaaaaa01"], { preflight: true });
+  assert.strictEqual(out.body.thresholdPace, null);
+  assert.strictEqual(w.log.sport || 0, 0);
 });

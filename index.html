@@ -211,10 +211,32 @@
   .wb input:focus-visible, .wb select:focus-visible, .wb button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .wb-summary { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
   .wb-summary b { color: var(--text-primary); font-size: 16px; font-variant-numeric: tabular-nums; }
-  .wb-strip { display: flex; align-items: flex-end; gap: 2px; height: 56px; padding: 4px 0; border-bottom: 1px solid var(--grid); }
-  .wb-strip span { display: block; min-width: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
-  .wb-strip span.easy { background: var(--baseline); }
-  .wb-strip span.open { background: transparent; border: 1px dashed var(--baseline); border-bottom: none; }
+  .wb { --attn: #8a5300; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wb { --attn: #e0a040; } }
+  :root[data-theme="dark"] .wb { --attn: #e0a040; }
+  .wb-total { display: flex; flex-direction: column; }
+  .wb-total small { font-size: 11px; color: var(--text-muted); }
+  .wb-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .wb-row { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px; font-size: 14px; border-top: 1px solid var(--grid); }
+  .wb-row:first-child { border-top: none; }
+  .wb-row .wb-chip { min-width: 74px; text-align: center; }
+  .wb-row .what { font-variant-numeric: tabular-nums; }
+  .wb-row .what small { color: var(--text-muted); font-size: 12px; }
+  .wb-group { border-top: 1px solid var(--grid); padding: 6px 0 6px 10px; border-left: 3px solid var(--baseline); margin: 0; }
+  .wb-group:first-child { border-top: none; }
+  .wb-group-head { font-weight: 700; font-size: 13px; padding: 2px 12px 0 2px; }
+  .wb-group .wb-row { border-top: none; padding-top: 5px; padding-bottom: 5px; }
+  .wb-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .wb-card h4 { margin: 0; font-size: 13px; }
+  .wb-card.attn { border-color: var(--attn); }
+  .wb-card .attn { color: var(--attn); }
+  .wb-ack { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; min-height: 44px; }
+  .wb .wb-ack input { width: 20px; height: 20px; min-height: 0; }
+  .wb-note { font-size: 12px; color: var(--text-muted); }
+  .wb-res { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .wb-res .ok::before { content: "✓ "; color: var(--good); font-weight: 700; }
+  .wb-res .no::before { content: "! "; color: var(--attn); font-weight: 700; }
+  .wb-res .no { color: var(--attn); }
   .wb-steps { display: flex; flex-direction: column; gap: 8px; }
   .wb-step { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
   .wb-step.err { border-color: var(--accent); }
@@ -238,10 +260,16 @@
   .wb-warn { font-size: 12px; color: var(--text-secondary); }
   .wb-actions { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); margin: 0 -20px -20px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--surface-1); border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .wb-actions .grow { flex: 1 1 auto; font-size: 12px; color: var(--text-muted); }
+  .wb-actions .wide { flex: 1 1 100%; }
+  /* While typing, the footer stops floating, so it never covers the field or its message above the keyboard. */
+  .wb:has(input:not([type="checkbox"]):focus, select:focus) .wb-actions { position: static; }
+  .wb-actions .helper { flex: 1 1 100%; font-size: 12px; color: var(--text-muted); text-align: center; }
   .wb-review { border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
   .wb-review .ltr { direction: ltr; unicode-bidi: isolate; }
   .wb-status { border-radius: 10px; padding: 10px 12px; font-size: 14px; background: var(--page); border: 1px solid var(--border); }
   .wb-status.good { border-color: var(--good); }
+  .wb-status.attn { border-color: var(--attn); }
+  .wb-status h4 { margin: 0 0 6px; font-size: 15px; }
   .wb-status.bad { border-color: var(--accent); }
   .wb input.bad { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .wb-link { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: none; border: none; padding: 4px; min-height: 32px; text-decoration: underline; cursor: pointer; }
@@ -1457,7 +1485,10 @@ function wbEnabled() {
 }
 const WORKOUT_PUBLISH_FUNCTION = "workout-publish";
 const WS = window.WorkoutSchema;
-const WB_ROLE_LABEL = { warmup: "Warm-up", work: "Work", recovery: "Recovery", steady: "Steady", cooldown: "Cool-down" };
+// Garmin Connect's step types. work and steady stay distinct roles (A1 semantics) but both are a Run step on Garmin.
+const WB_ROLE_LABEL = { warmup: "Warm Up", work: "Run", recovery: "Recover", steady: "Run", cooldown: "Cool Down" };
+const WB_ROLE_OPTION = { warmup: "Warm Up", work: "Run", recovery: "Recover", steady: "Run · steady", cooldown: "Cool Down" };
+const WB_BY_FEEL_NOTE = "Steps marked By feel have no pace target.";
 
 // One builder at a time: wb is the open one. Every async step (save, preflight, send) works on
 // a captured `op` (runner, workout uid, versions), never on wb after an await: its outcome is
@@ -1488,7 +1519,7 @@ const wbCanon = v => Array.isArray(v) ? `[${v.map(wbCanon).join(",")}]`
   : v && typeof v === "object" ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${wbCanon(v[k])}`).join(",")}}` : JSON.stringify(v ?? null);
 
 function wbFresh(runnerId, date) {
-  return { runnerId, item: WS.newItem(date, ""), draftId: null, serverVersion: null, reviewedVersion: null, attempt: null, open: null, invalid: {}, phase: "edit", result: null, preflight: null, otherTab: null };
+  return { runnerId, item: WS.newItem(date, ""), draftId: null, serverVersion: null, reviewedVersion: null, attempt: null, open: null, invalid: {}, phase: "edit", result: null, preflight: null, otherTab: null, ack: false, editScroll: null };
 }
 function openWorkoutBuilder(runnerId, date) {
   const saved = wbLoad(runnerId, date);
@@ -1557,6 +1588,8 @@ const wbParseKm = text => {
   return m > 0 ? m : null;
 };
 const wbKm = m => `${+(m / 1000).toFixed(2)} km`;
+// 120 -> "2 min", 90 -> "1:30 min", 3900 -> "1:05:00"
+const wbDur = sec => sec >= 3600 ? WS.fmtClock(sec) : sec % 60 ? `${WS.fmtClock(sec)} min` : `${sec / 60} min`;
 
 // path "3" = item.steps[3]; "3.1" = step 1 inside repeat 3
 const wbGet = path => { const [a, b] = path.split(".").map(Number); return b === undefined ? wb.item.steps[a] : wb.item.steps[a].steps[b]; };
@@ -1564,34 +1597,35 @@ const wbList = path => { const [a, b] = path.split(".").map(Number); return b ==
 
 function wbStepText(s) {
   const L = s.length, T = s.target;
-  const len = L.type === "time" ? WS.fmtClock(L.seconds) : L.type === "distance" ? wbKm(L.meters) : "until lap";
-  const tgt = T.type === "pace" ? (T.min === T.max ? `@ ${WS.fmtPace(T.min)}/km` : `@ ${WS.fmtPace(T.min)}–${WS.fmtPace(T.max)}/km`) : "no pace target";
+  const len = L.type === "time" ? wbDur(L.seconds) : L.type === "distance" ? wbKm(L.meters) : "until lap";
+  const tgt = T.type === "pace" ? (T.min === T.max ? `${WS.fmtPace(T.min)}/km` : `${WS.fmtPace(T.min)}–${WS.fmtPace(T.max)}/km`) : "By feel";
   return { len, tgt };
 }
 
-// Intensity strip: width = time (measured or estimated), height = pace; open targets are outlined, never given a pace.
-function wbStrip(item) {
-  const segs = [];
-  const push = s => {
-    const p = s.target.type === "pace" ? (s.target.min + s.target.max) / 2 : null;
-    const sec = s.length.type === "time" ? s.length.seconds : s.length.type === "distance" && p ? s.length.meters / 1000 * p : 60;
-    segs.push({ sec, p, easy: s.role !== "work" });
-  };
-  for (const s of item.steps) { if (s.kind === "repeat") for (let r = 0; r < s.reps; r++) s.steps.forEach(push); else push(s); }
-  const total = segs.reduce((a, b) => a + b.sec, 0) || 1;
-  return segs.map(g => {
-    const h = g.p ? Math.max(18, Math.min(100, Math.round((480 - g.p) / (480 - 180) * 100))) : 22;
-    return `<span class="${g.p ? (g.easy ? "easy" : "") : "open"}" style="flex:${(g.sec / total).toFixed(4)} 1 0; height:${h}%"></span>`;
-  }).join("");
-}
-
+// Totals: exact when every step is measured, "Estimated" when derived from a pace, and never
+// presented as complete when some steps can't be converted (a step by distance with no pace has no time).
 function wbSummary(item) {
   const t = WS.totals(item);
   const time = t.seconds + t.estSeconds, dist = t.meters + t.estMeters;
-  const timeTxt = t.timeUnknown ? (time ? `${WS.fmtClock(time)}+` : "unknown") : (t.estSeconds ? `≈ ${WS.fmtClock(time)}` : WS.fmtClock(time));
-  const distTxt = t.distanceUnknown ? (dist ? `${wbKm(dist)}+` : "unknown") : (t.estMeters ? `≈ ${wbKm(dist)}` : wbKm(dist));
-  return `<div><span>Time</span> <b class="ltr" dir="ltr">${esc(timeTxt)}</b></div><div><span>Distance</span> <b dir="ltr">${esc(distTxt)}</b></div>` +
-    (t.timeUnknown || t.distanceUnknown ? `<div class="wb-warn">"+" = parts with no pace can't be converted; ≈ = estimated from the pace</div>` : "");
+  const fmtMin = sec => sec >= 3600 ? WS.fmtClock(sec) : `${Math.round(sec / 60)} min`;
+  const timeTxt = t.timeUnknown ? (time ? `${fmtMin(time)} + distance-based steps` : "Not estimated") : fmtMin(time);
+  const distTxt = t.distanceUnknown ? (dist ? `${wbKm(dist)} + time-based steps` : "Not estimated") : wbKm(dist);
+  const tag = (est, unknown) => !unknown && est ? "<small>Estimated</small>" : "";
+  return `<div class="wb-total"><span>Time</span> <b dir="ltr">${esc(timeTxt)}</b>${tag(t.estSeconds, t.timeUnknown)}</div>` +
+    `<div class="wb-total"><span>Distance</span> <b dir="ltr">${esc(distTxt)}</b>${tag(t.estMeters, t.distanceUnknown)}</div>`;
+}
+const wbHasByFeel = item => item.steps.some(s => s.kind === "repeat" ? s.steps.some(c => c.target.type !== "pace") : s.target.type !== "pace");
+
+// The read-only step list of the review: one row per step, repeat groups bracketed with their count.
+function wbStepRow(s) {
+  const { len, tgt } = wbStepText(s);
+  return `<div class="wb-row"><span class="wb-chip ${s.role === "work" || s.role === "steady" ? "work" : ""}">${WB_ROLE_LABEL[s.role] || "?"}</span>
+    <span class="what" dir="ltr">${esc(len)} <small>· ${esc(tgt)}</small></span></div>`;
+}
+function wbStepList(item) {
+  return `<div class="wb-list">${item.steps.map(s => s.kind === "repeat"
+    ? `<div class="wb-group"><div class="wb-group-head" dir="ltr">${s.reps} ×</div>${s.steps.map(wbStepRow).join("")}</div>`
+    : wbStepRow(s)).join("")}</div>`;
 }
 
 function wbErrorsByPath(item) {
@@ -1619,10 +1653,10 @@ function wbStepHtml(s, path, errs) {
   const myErrs = errs[path] || [];
   const L = s.length, T = s.target;
   const editor = !open ? "" : `<div class="wb-editor" data-path="${path}">
-      <label class="wb-field">Step type<select data-f="role">${WS.ROLES.map(r => `<option value="${r}"${r === s.role ? " selected" : ""}>${WB_ROLE_LABEL[r]}</option>`).join("")}</select></label>
+      <label class="wb-field">Step type<select data-f="role">${WS.ROLES.map(r => `<option value="${r}"${r === s.role ? " selected" : ""}>${WB_ROLE_OPTION[r]}</option>`).join("")}</select></label>
       <label class="wb-field">Measured by<select data-f="ltype"><option value="time"${L.type === "time" ? " selected" : ""}>Time</option><option value="distance"${L.type === "distance" ? " selected" : ""}>Distance</option></select></label>
       <label class="wb-field">${L.type === "distance" ? "Distance (km)" : "Time (min or m:ss)"}${wbInput(`${path}:lval`, "lval", L.type === "distance" ? +(L.meters / 1000).toFixed(3) : L.type === "time" ? WS.fmtClock(L.seconds) : "")}</label>
-      <label class="wb-field">Target<select data-f="ttype"><option value="open"${T.type === "open" ? " selected" : ""}>No pace (easy / by feel)</option><option value="pace"${T.type === "pace" ? " selected" : ""}>Pace range</option></select></label>
+      <label class="wb-field">Target<select data-f="ttype"><option value="open"${T.type === "open" ? " selected" : ""}>By feel (no pace)</option><option value="pace"${T.type === "pace" ? " selected" : ""}>Pace range</option></select></label>
       ${T.type === "pace" ? `<label class="wb-field">Fastest (min/km)${wbInput(`${path}:pmin`, "pmin", WS.fmtPace(T.min), 'placeholder="4:10"')}</label>
       <label class="wb-field">Slowest (min/km)${wbInput(`${path}:pmax`, "pmax", WS.fmtPace(T.max), 'placeholder="4:20"')}</label>` : ""}
       ${wbInvalidMsgs(`${path}:`)}
@@ -1637,10 +1671,10 @@ function wbStepHtml(s, path, errs) {
     </div>`;
   return `<div class="wb-step${myErrs.some(e => !e.soft) || Object.keys(wb.invalid).some(k => k.startsWith(path + ":")) ? " err" : ""}">
       <button class="wb-step-head" type="button" data-toggle="${path}" aria-expanded="${open}">
-        <span class="wb-chip ${s.role === "work" ? "work" : ""}">${WB_ROLE_LABEL[s.role] || "?"}</span>
+        <span class="wb-chip ${s.role === "work" || s.role === "steady" ? "work" : ""}">${WB_ROLE_LABEL[s.role] || "?"}</span>
         <span class="wb-step-main"><span dir="ltr">${esc(len)}</span><div class="wb-step-sub" dir="ltr">${esc(tgt)}</div></span>
       </button>
-      ${myErrs.map(e => `<div class="${e.soft ? "wb-warn" : "wb-msg"}" style="padding:0 12px 8px">${esc(e.message)}</div>`).join("")}
+      ${myErrs.filter(e => !e.soft).map(e => `<div class="wb-msg" style="padding:0 12px 8px">${esc(e.message)}</div>`).join("")}
       ${editor}
     </div>`;
 }
@@ -1651,44 +1685,64 @@ function wbEditHint(blocking) {
   return "Draft kept on this device";
 }
 
-// What the coach must know before approving: other workouts that day and both Garmin switches.
+// What the coach must know before sending: one "Garmin Connect setup" card, only for actionable
+// warnings (switches off or unknown, Threshold Pace missing or unknown for a paced workout), and
+// the day's other workouts. Known problems need an explicit "send anyway" before Send is enabled.
+function wbPreflightIssues(pf) {
+  const out = { lines: [], needsAck: false };
+  if (!pf || pf.state !== "ok") return out;
+  const g = pf.garmin;
+  if (!g) out.lines.push("Could not check this runner's Garmin Connect sync in Intervals.icu. Verify it in Intervals.icu.");
+  else if (!g.uploadWorkouts || !g.training) {
+    out.needsAck = true;
+    out.lines.push(!g.uploadWorkouts && !g.training ? "Garmin Connect sync is off in this runner's Intervals.icu (planned workouts and training). The workout will stay in Intervals.icu until the runner turns it on."
+      : !g.uploadWorkouts ? "“Upload planned workouts” is off in this runner's Intervals.icu. The workout will stay in Intervals.icu until the runner turns it on."
+      : "Garmin training sync is off in this runner's Intervals.icu. The workout may not reach Garmin Connect.");
+  }
+  if (pf.thresholdPace === "missing") { out.needsAck = true; out.lines.push("Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect. Ask the runner to set it before sending."); }
+  else if (pf.thresholdPace === "unknown") out.lines.push("Could not check Threshold Pace. Verify it in Intervals.icu.");
+  return out;
+}
 function wbPreflightHtml(pf) {
   if (!pf) return "";
-  if (pf.state === "loading") return `<div class="wb-check" role="status">Checking the runner's calendar and Garmin settings…</div>`;
-  if (pf.state === "error") return `<div class="wb-check" role="status"><div class="wb-msg">${esc(pf.message)}</div></div>`;
-  const lines = [];
-  const g = pf.garmin;
-  if (!g) lines.push(`<div class="wb-warn">Couldn't read this runner's Garmin settings in Intervals.icu.</div>`);
-  else {
-    if (!g.uploadWorkouts) lines.push(`<div class="wb-msg">“Upload planned workouts” to Garmin is off in this runner's Intervals.icu: it won't reach the watch until they turn it on.</div>`);
-    if (!g.training) lines.push(`<div class="wb-msg">Garmin “training” sync is off in this runner's Intervals.icu: the workout may not reach the watch.</div>`);
-    if (g.uploadWorkouts && g.training) lines.push(`<div class="wb-warn">Garmin upload is on for this runner. Intervals.icu sends it to the watch on its own schedule: delivery isn't confirmed here.</div>`);
-  }
-  if (pf.conflicts && pf.conflicts.length) lines.push(`<div class="wb-msg">This day already has: ${esc(pf.conflicts.flatMap(c => c.existing).join(", "))}. You'll be asked to add it as well or skip.</div>`);
-  return `<div class="wb-check">${lines.join("")}</div>`;
+  if (pf.state === "loading") return `<div class="wb-card" role="status">Checking the runner's calendar and Garmin Connect setup…</div>`;
+  if (pf.state === "error") return `<div class="wb-card attn" role="status"><div class="attn">${esc(pf.message)}</div></div>`;
+  const { lines, needsAck } = wbPreflightIssues(pf);
+  let html = "";
+  if (lines.length) html += `<div class="wb-card attn" role="status"><h4>Garmin Connect setup</h4>${lines.map(l => `<div class="attn">${esc(l)}</div>`).join("")}
+      ${needsAck ? `<label class="wb-ack"><input type="checkbox" id="wbAck"${wb.ack ? " checked" : ""}> Send anyway</label>` : ""}</div>`;
+  if (pf.conflicts && pf.conflicts.length) html += `<div class="wb-card attn" role="status"><h4>This day already has a workout</h4><div>${esc(pf.conflicts.flatMap(c => c.existing).join(", "))}. You'll choose to add this one as well or skip the day.</div></div>`;
+  return html;
 }
 
 function wbResultHtml(r) {
   if (!r) return "";
   if (r.kind === "accepted") {
-    const plan = r.planSaved === false
-      ? `<br><b>The dashboard plan was not updated.</b> Use “Repair plan”: it adds the line without sending the workout again.`
-      : r.planSaved ? "<br>Added to the plan." : "";
-    const readBack = r.readBack === "ok" ? `<br>Intervals.icu read the steps back as sent.`
-      : r.readBack === "different" ? `<br>Intervals.icu read part of it differently: ${esc((r.readBackDiffs || []).join("; "))}`
-      : `<br>Structure not verified here (Intervals.icu's parsed steps weren't read back): check the workout in Intervals.icu.`;
-    return `<div class="wb-status good" role="status" tabindex="-1"><b>Accepted by Intervals.icu.</b>${plan}
-      ${r.note ? `<br>${esc(r.note)}` : ""}${r.warning ? `<br><b>${esc(r.warning)}</b>` : ""}${readBack}
-      ${r.pushErrors ? `<br>Intervals.icu reported a device sync error for this workout.` : `<br>Watch delivery not confirmed.`}</div>`;
+    const rows = [`<div class="ok">Accepted by Intervals.icu</div>`];
+    rows.push(r.readBack === "ok" ? `<div class="ok">Workout steps verified</div>`
+      : r.readBack === "different" ? `<div class="no">Workout steps differ — check Intervals.icu</div><div class="wb-note" dir="ltr">${esc((r.readBackDiffs || []).join("; "))}</div>`
+      : `<div class="no">Workout steps not verified</div>`);
+    if (r.planSaved) rows.push(`<div class="ok">Added to plan</div>`);
+    if (r.warning) rows.push(`<div class="no">Workout sent, but its tracking ID was not returned.</div>`);
+    if (r.planSaved === false) {
+      return `<div class="wb-status attn" role="status" tabindex="-1"><h4>Workout sent. Plan not updated.</h4><div class="wb-res">${rows.join("")}</div>
+        <div class="wb-note" style="margin-top:6px">Repair plan adds it to the dashboard without sending again.</div></div>`;
+    }
+    const next = r.pushErrors ? `<div class="no">Intervals.icu reported a Garmin Connect sync error for this workout. Check it in Intervals.icu.</div>`
+      : `<div class="wb-note">Intervals.icu sends the workout to Garmin Connect. Check Garmin Connect after sync.</div>`;
+    const clean = r.readBack === "ok" && !r.warning && !r.pushErrors;
+    return `<div class="wb-status ${clean ? "good" : "attn"}" role="status" tabindex="-1"><h4>Workout sent</h4><div class="wb-res">${rows.join("")}</div>
+      ${r.note ? `<div class="wb-note" style="margin-top:6px">${esc(r.note)}</div>` : ""}<div style="margin-top:6px">${next}</div></div>`;
   }
-  if (r.kind === "conflict") return `<div class="wb-status bad" role="status" tabindex="-1">This day already has: ${esc(r.existing.join(", "))}. Nothing was sent. Add this workout as well, or skip it?</div>`;
-  if (r.kind === "skipped") return `<div class="wb-status" role="status" tabindex="-1">Skipped: the day already has a workout. Nothing was sent.</div>`;
-  if (r.kind === "uncertain") return `<div class="wb-status bad" role="status" tabindex="-1"><b>Not confirmed yet.</b> Intervals.icu may or may not have saved it.
-      “Check again” only looks for it in Intervals.icu: it is not sent again automatically. It can't be edited until this is settled.${r.message ? `<br>${esc(r.message)}` : ""}</div>`;
-  if (r.kind === "draftConflict") return `<div class="wb-status bad" role="status" tabindex="-1">This workout was changed on another tab or device. Nothing was sent. Load the latest version, or keep yours (it replaces the other one).</div>`;
-  return `<div class="wb-status bad" role="status" tabindex="-1">${esc(r.message || "Not sent.")} Nothing was sent. Your draft is kept.</div>`;
+  if (r.kind === "conflict") return `<div class="wb-status attn" role="status" tabindex="-1"><h4>This day already has a workout</h4>${esc(r.existing.join(", "))}. Nothing was sent. Add this workout as well, or skip the day?</div>`;
+  if (r.kind === "skipped") return `<div class="wb-status" role="status" tabindex="-1"><h4>Day skipped</h4>It already has a workout. Nothing was sent.</div>`;
+  if (r.kind === "uncertain") return `<div class="wb-status bad" role="status" tabindex="-1"><h4>Send not confirmed</h4>The workout may already exist in Intervals.icu. Check again to look for it; nothing will be sent again.
+      ${r.message ? `<div class="wb-note" style="margin-top:6px">${esc(r.message)}</div>` : ""}</div>`;
+  if (r.kind === "draftConflict") return `<div class="wb-status bad" role="status" tabindex="-1"><h4>This draft changed on another device</h4>Nothing was sent.</div>`;
+  return `<div class="wb-status bad" role="status" tabindex="-1"><h4>Not sent</h4>${esc(r.message || "")} Your draft is kept.</div>`;
 }
 
+const r0Title = () => wb.result?.kind === "accepted" ? "Workout sent" : "Review workout";
 function renderWorkoutBuilder() {
   const renderId = ++plansRenderId;
   const sheet = document.getElementById("sheet");
@@ -1709,7 +1763,6 @@ function renderWorkoutBuilder() {
       <label class="wb-field">Workout name<input id="wbTitle" maxlength="${WS.LIMITS.titleLength}" placeholder="e.g. Intervals ladder" value="${esc(item.title)}"></label>
       ${[...(item.title.trim() ? errs.title || [] : []), ...(errs.date || []), ...(errs.steps || [])].filter(e => !e.soft).map(e => `<div class="wb-msg">${esc(e.message)}</div>`).join("")}
       <div class="wb-summary" aria-live="polite">${wbSummary(item)}</div>
-      <div class="wb-strip" aria-hidden="true">${wbStrip(item)}</div>
       <div class="wb-steps">
         ${item.steps.map((s, i) => s.kind === "repeat" ? `<div class="wb-repeat">
             <div class="wb-repeat-head">
@@ -1725,46 +1778,49 @@ function renderWorkoutBuilder() {
             <button class="wb-btn" type="button" data-addin="${i}">+ Step in this repeat</button>
           </div>` : wbStepHtml(s, String(i), errs)).join("")}
       </div>
+      ${wbHasByFeel(item) ? `<div class="wb-note">${WB_BY_FEEL_NOTE}</div>` : ""}
       <div class="wb-tools">
         <button class="wb-btn" type="button" id="wbAddStep">+ Step</button>
         <button class="wb-btn" type="button" id="wbAddRepeat">+ Repeat</button>
       </div>
       <div class="wb-actions">
         <span class="grow" id="wbSaved">${esc(wbEditHint(blocking))}</span>
-        <button class="wb-btn primary" type="button" id="wbReview"${stuck ? " disabled" : ""}>Review & send</button>
+        <button class="wb-btn primary" type="button" id="wbReview"${stuck ? " disabled" : ""}>Review</button>
       </div>`;
   } else {
     const r = wb.result;
-    const warnings = WS.validateItem(item).filter(e => e.soft);
     const sending = wb.phase === "sending";
     const ready = wb.reviewedVersion && wb.preflight && wb.preflight.state !== "loading" && !(wb.preflight.state === "error" && !wb.preflight.canSend);
     const canEdit = !wbLocked(wb) && !sending;
+    const issues = wbPreflightIssues(wb.preflight);
+    const acked = !issues.needsAck || wb.ack;
     let actions;
-    if (sending) actions = `<span class="grow">Sending… you can leave: the result is kept for this workout.</span><button class="wb-btn primary" type="button" disabled>Sending…</button>`;
+    if (sending) actions = `<button class="wb-btn primary wide" type="button" disabled>Sending…</button><span class="helper">You can leave: the result is kept for this workout.</span>`;
     else if (r && r.kind === "accepted") actions = r.planSaved === false
-      ? `<span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Repair plan</button>`
-      : `<button class="wb-btn" type="button" id="wbEditNew">Edit as a new workout</button><span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button>`;
-    else if (r && r.kind === "conflict") actions = `<button class="wb-btn" type="button" id="wbEdit">Edit</button><span class="grow"></span><button class="wb-btn" type="button" data-collision="skip">Skip this day</button><button class="wb-btn primary" type="button" data-collision="add">Add as well</button>`;
-    else if (r && r.kind === "uncertain") actions = `<button class="wb-btn" type="button" id="wbStartOver">Start over as new</button><span class="grow"></span><button class="wb-btn" type="button" id="wbBack">Back to plans</button><button class="wb-btn primary" type="button" id="wbSend">Check again</button>`;
-    else if (r && r.kind === "draftConflict") actions = `<button class="wb-btn" type="button" id="wbKeepMine">Keep mine</button><span class="grow"></span><button class="wb-btn primary" type="button" id="wbLoadLatest">Load the latest</button>`;
-    else actions = `<button class="wb-btn" type="button" id="wbEdit"${canEdit ? "" : " disabled"}>Edit</button><span class="grow">Nothing is sent until you approve</span>
-           <button class="wb-btn primary" type="button" id="wbSend"${ready ? "" : " disabled"}>${r ? "Try again" : "Approve & send to Intervals.icu"}</button>`;
+      ? `<button class="wb-btn primary wide" type="button" id="wbSend">Repair plan</button><button class="wb-btn wide" type="button" id="wbBack">Back to plans</button>`
+      : `<button class="wb-btn primary wide" type="button" id="wbBack">Back to plans</button><button class="wb-btn wide" type="button" id="wbEditNew">Create a new workout</button>`;
+    else if (r && r.kind === "conflict") actions = `<button class="wb-btn primary wide" type="button" data-collision="add">Add as well</button><button class="wb-btn" type="button" data-collision="skip">Skip this day</button><span class="grow"></span><button class="wb-btn" type="button" id="wbEdit">Edit</button>`;
+    else if (r && r.kind === "uncertain") actions = `<button class="wb-btn primary wide" type="button" id="wbSend">Check again</button><button class="wb-btn wide" type="button" id="wbBack">Back to plans</button>
+           <button class="wb-link" type="button" id="wbStartOver">Start over as a new workout…</button>`;
+    else if (r && r.kind === "draftConflict") actions = `<button class="wb-btn primary wide" type="button" id="wbLoadLatest">Load latest</button><button class="wb-btn wide" type="button" id="wbKeepMine">Keep my version</button>`;
+    else actions = `<button class="wb-btn" type="button" id="wbEdit"${canEdit ? "" : " disabled"}>Edit</button>
+           <button class="wb-btn primary" style="flex:1 1 auto" type="button" id="wbSend"${ready && acked ? "" : " disabled"}>${r ? "Try again" : "Send workout"}</button>
+           <span class="helper">Sends to Intervals.icu for Garmin Connect sync.</span>`;
     body = `
       <div class="wb-review">
         <div><b>${esc(item.title)}</b></div>
-        <div>For <b>${esc(runner?.name || "")}</b> on <b>${esc(WEEKDAY_EN[PD.weekdayOf(item.date)])} ${esc(fmtDateEn(PD.labelDate(item.date)))}</b></div>
+        <div>${esc(runner?.name || "")} · <b>${esc(WEEKDAY_EN[PD.weekdayOf(item.date)])} ${esc(fmtDateEn(PD.labelDate(item.date)))}</b></div>
         <div class="wb-summary">${wbSummary(item)}</div>
-        <div class="wb-strip" aria-hidden="true">${wbStrip(item)}</div>
-        <div class="ltr" dir="ltr" style="font-size:13px; color:var(--text-secondary)">${esc(WS.toPlanText(item))}</div>
-        ${warnings.map(e => `<div class="wb-warn">${esc(e.message)}</div>`).join("")}
       </div>
+      ${wbStepList(item)}
+      ${wbHasByFeel(item) ? `<div class="wb-note">${WB_BY_FEEL_NOTE}</div>` : ""}
       ${r ? "" : wbPreflightHtml(wb.preflight)}
       ${wbResultHtml(r)}
       <div class="wb-actions">${actions}</div>`;
   }
 
-  sheet.innerHTML = `<div class="sheet-head"><div><h3>${wb.phase === "edit" ? "New workout" : "Review workout"}</h3></div>
-      <button class="close-btn" id="wbClose">‹ Plans</button></div>
+  sheet.innerHTML = `<div class="sheet-head"><div><h3>${wb.phase === "edit" ? (wb.draftId ? "Edit workout" : "New workout") : r0Title()}</h3></div>
+      <button class="close-btn" id="wbClose">‹ Back</button></div>
     <div class="wb" id="wbRoot">${body}</div>`;
 
   document.getElementById("wbClose").addEventListener("click", () => { wb = null; renderPlan(); });
@@ -1890,11 +1946,11 @@ function wbWireEditor() {
       const key = `${path}:lval`;
       if (s.length.type === "distance") {
         const m = wbParseKm(e.target.value);
-        if (m === null) return invalid(key, e.target.value, "Type the distance in km, e.g. 0.4 or 12");
+        if (m === null) return invalid(key, e.target.value, "Enter the distance in km, e.g. 0.4 or 12.");
         s.length.meters = m;
       } else {
         const sec = wbParseTime(e.target.value);
-        if (sec === null) return invalid(key, e.target.value, "Type minutes (15) or m:ss (1:30)");
+        if (sec === null) return invalid(key, e.target.value, "Enter minutes (15) or m:ss (1:30).");
         s.length.seconds = sec;
       }
       delete wb.invalid[key]; wbChanged();
@@ -1906,7 +1962,7 @@ function wbWireEditor() {
     for (const k of ["pmin", "pmax"]) f(k)?.addEventListener("change", e => {
       const key = `${path}:${k}`;
       const v = WS.parsePace(e.target.value);
-      if (v === null) return invalid(key, e.target.value, "Type a pace as m:ss, e.g. 4:15");
+      if (v === null) return invalid(key, e.target.value, "Enter a pace as m:ss, e.g. 4:15.");
       delete wb.invalid[key];
       s.target[k === "pmin" ? "min" : "max"] = v; wbChanged();
     });
@@ -1928,7 +1984,8 @@ function wbWireEditor() {
 
   document.getElementById("wbReview").addEventListener("click", () => {
     if (WS.blockingErrors(wb.item).length || wbBlockedByInvalid()) return;
-    wb.phase = "review"; wb.result = null; wb.open = null; wb.preflight = { state: "loading" };
+    wb.editScroll = document.getElementById("sheet")?.scrollTop ?? null;
+    wb.phase = "review"; wb.result = null; wb.open = null; wb.preflight = { state: "loading" }; wb.ack = false;
     renderWorkoutBuilder();
     wbPrepare(wbOp());
   });
@@ -1974,10 +2031,10 @@ async function wbPrepare(op, opts) {
     try {
       const res = await wbFn(session, { draftId: saved.draftId, version: saved.version, itemUids: [op.uid], preflight: true });
       const data = await res.json().catch(() => null);
-      pf = res.ok && data?.preflight ? { state: "ok", garmin: data.garmin, conflicts: data.conflicts || [] }
-        : { state: "error", canSend: res.status >= 500 || !data, message: data?.error ? `Can't send: ${data.error}.` : "Couldn't check the runner's calendar and Garmin settings first." };
+      pf = res.ok && data?.preflight ? { state: "ok", garmin: data.garmin, conflicts: data.conflicts || [], thresholdPace: data.thresholdPace ?? null }
+        : { state: "error", canSend: res.status >= 500 || !data, message: data?.error ? `Can't send: ${data.error}.` : "Couldn't check the runner's calendar and Garmin Connect setup first." };
     } catch {
-      pf = { state: "error", canSend: true, message: "Couldn't check the runner's calendar and Garmin settings first." };
+      pf = { state: "error", canSend: true, message: "Couldn't check the runner's calendar and Garmin Connect setup first." };
     }
   } catch (e) {
     if (!wbSame(op) || !wbVisible() || wb.phase !== "review") return;
@@ -2025,7 +2082,7 @@ async function wbSend(op, collision) {
   if (out.kind === "uncertain") attempt ??= { status: "uncertain", at: Date.now() };
   if (!attempt) attempt = prev || null; // refused before sending: the earlier state stands
   if (attempt) attempt.result = out;
-  if (out.kind === "accepted" && out.planSaved) wbForget(op.runnerId, op.date); // done: nothing left to repair
+  if (out.kind === "accepted" && out.planSaved && !out.warning) wbForget(op.runnerId, op.date); // done: nothing left to repair or warn about
   else wbPersist(op, { attempt });
 
   if (out.kind === "accepted" && out.plan) {
@@ -2051,12 +2108,20 @@ function wbWireReview(renderId) {
     renderWorkoutBuilder();
     wbSend(op, collision);
   };
-  document.getElementById("wbEdit")?.addEventListener("click", () => { wb.phase = "edit"; wb.result = null; wb.preflight = null; renderWorkoutBuilder(); });
+  document.getElementById("wbEdit")?.addEventListener("click", () => {
+    wb.phase = "edit"; wb.result = null; wb.preflight = null; wb.ack = false; renderWorkoutBuilder();
+    const sc = document.getElementById("sheet"); if (sc && wb.editScroll != null) sc.scrollTop = wb.editScroll;
+  });
+  document.getElementById("wbAck")?.addEventListener("change", e => {
+    wb.ack = e.target.checked;
+    const btn = document.getElementById("wbSend");
+    if (btn) btn.disabled = !e.target.checked || !(wb.reviewedVersion && wb.preflight && wb.preflight.state === "ok");
+  });
   document.getElementById("wbSend")?.addEventListener("click", () => startSend());
   document.querySelectorAll("[data-collision]").forEach(b => b.addEventListener("click", () => startSend(b.dataset.collision)));
   document.getElementById("wbBack")?.addEventListener("click", () => { wb = null; renderPlan(); });
   document.getElementById("wbStartOver")?.addEventListener("click", () => {
-    if (!confirm("If the first send did reach Intervals.icu, sending a new copy gives this runner two workouts that day. Check Intervals.icu first. Start over as a new workout?")) return;
+    if (!confirm("The first send may already be in Intervals.icu. A new workout is a separate send: if both exist, the runner gets two workouts that day. Check Intervals.icu first. Start over as a new workout?")) return;
     const copy = JSON.parse(JSON.stringify(wb.item));
     copy.uid = WS.newUid();
     const date = wb.item.date, runnerId = wb.runnerId;
@@ -2091,6 +2156,7 @@ function wbWireReview(renderId) {
     } catch { /* stays on the conflict notice */ }
   });
   document.getElementById("wbKeepMine")?.addEventListener("click", () => {
+    if (!confirm("Keep your version? It replaces the version saved on the other device. Nothing is sent yet.")) return;
     wb.result = null; wb.preflight = { state: "loading" };
     renderWorkoutBuilder();
     wbPrepare(wbOp(), { force: true });

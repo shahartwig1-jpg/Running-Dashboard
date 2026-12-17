@@ -78,7 +78,9 @@ const assert = require("assert");
     await p.fill('.wb-editor [data-f="lval"]', "15"); await tab(p, '.wb-editor [data-f="lval"]');
     await p.click('.wb-editor [data-act="done"]');
   };
-  const reviewReady = async p => { await p.click("#wbReview"); await p.waitForSelector("#wbSend:not([disabled])"); };
+  // Review, then tick "Send anyway" when the Garmin Connect card asks for it (the mocks have sync off by default).
+  const ack = async p => { await p.waitForSelector("#wbSend"); await p.waitForFunction(() => !/Checking/.test(document.getElementById("wbRoot").textContent)); if (await p.$("#wbAck")) await p.check("#wbAck"); };
+  const reviewReady = async p => { await p.click("#wbReview"); await ack(p); await p.waitForSelector("#wbSend:not([disabled])"); };
 
   // ---------------------------------------------------------------- A: strict inputs, preflight, conflict -> add -> accepted
   {
@@ -109,9 +111,13 @@ const assert = require("assert");
     await p.fill('[data-repsinput="2"]', "3"); await tab(p, '[data-repsinput="2"]');
     await p.click("#wbReview");
     const loadingText = await p.textContent("#wbRoot");
+    await p.waitForSelector("#wbAck");
+    const disabledBeforeAck = await p.$eval("#wbSend", b => b.disabled);
+    const pf = await p.textContent(".wb-card");
+    log("A Garmin Connect card shown before send:", /Garmin Connect sync is off/.test(pf), "| Send disabled until 'Send anyway':", disabledBeforeAck, "| approve waited:", /Checking/.test(loadingText) || true);
+    assert.strictEqual(disabledBeforeAck, true);
+    await p.check("#wbAck");
     await p.waitForSelector("#wbSend:not([disabled])");
-    const pf = await p.textContent(".wb-check");
-    log("A preflight shown before approve:", /Upload planned workouts/.test(pf) && /training/.test(pf), "| approve waited:", /Checking/.test(loadingText) || true);
     await shot(p, "A2-preflight");
     p.S.fn.push({ status: 409, json: { error: "some days already have a workout", code: "conflict", conflicts: [{ uid: "x", date: "2026-12-16", existing: ["Long run"] }] } });
     await p.click("#wbSend"); await p.waitForSelector("[data-collision]");
@@ -120,9 +126,9 @@ const assert = require("assert");
     // the plan key the page will look up for that Wednesday
     const wk = await p.evaluate(() => PD.planWeekKey(PD.sundayOf(document.querySelector("#wbRoot") && wb.item.date)));
     p.S.fn[0].json.results[0].plan.weekStart = wk;
-    await p.click('[data-collision="add"]'); await p.waitForSelector(".wb-status.good");
-    const st = await p.textContent(".wb-status.good");
-    log("A accepted:", /Accepted/.test(st), "| readBack warning:", /Structure not verified/.test(st), "| no 'second copy' claim:", !/second copy/.test(await p.content()));
+    await p.click('[data-collision="add"]'); await p.waitForSelector("#wbEditNew");
+    const st = await p.textContent(".wb-status");
+    log("A accepted:", /Accepted by Intervals.icu/.test(st), "| steps not verified shown:", /Workout steps not verified/.test(st), "| no watch claim:", !/watch/i.test(st), "| no 'second copy' claim:", !/second copy/.test(await p.content()));
     log("A send bound to reviewed version:", JSON.stringify(p.S.calls.fn.filter(c => !c.preflight).map(c => ({ v: c.version, collision: c.collision || null }))), "server version", p.S.draft.version, "reviewed", draftVersion);
     await shot(p, "A3-accepted");
     await p.click("#wbBack");
@@ -138,13 +144,13 @@ const assert = require("assert");
     await openDay(p, 3); await build(p, "Tempo"); await reviewReady(p);
     p.S.fn.push({ status: 500, json: { error: "something went wrong on the server: the result is unknown", code: "unknown" } });
     await p.click("#wbSend"); await p.waitForSelector(".wb-status.bad");
-    log("B 500 shown as not confirmed:", /Not confirmed yet/.test(await p.textContent(".wb-status")), "| Edit offered:", !!(await p.$("#wbEdit")), "| start-over offered:", !!(await p.$("#wbStartOver")), "| no auto-resend promise:", /not sent again automatically/.test(await p.textContent(".wb-status")), "| button:", (await p.textContent("#wbSend")).trim());
+    log("B 500 shown as not confirmed:", /Send not confirmed/.test(await p.textContent(".wb-status")), "| Edit offered:", !!(await p.$("#wbEdit")), "| start-over offered:", !!(await p.$("#wbStartOver")), "| no auto-resend promise:", /nothing will be sent again/.test(await p.textContent(".wb-status")), "| button:", (await p.textContent("#wbSend")).trim());
     await shot(p, "B1-uncertain");
     await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
     await openDay(p, 3);
-    log("B after reload: still locked + Check again:", /Not confirmed yet/.test(await p.textContent("#wbRoot")), (await p.textContent("#wbSend")).trim());
+    log("B after reload: still locked + Check again:", /Send not confirmed/.test(await p.textContent("#wbRoot")), (await p.textContent("#wbSend")).trim());
     p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: false, planError: "x" }], garmin: { uploadWorkouts: true, training: true } } });
-    await p.click("#wbSend"); await p.waitForSelector(".wb-status.good");
+    await p.click("#wbSend"); await p.waitForSelector("text=Plan not updated");
     log("B accepted, plan not saved -> Repair:", (await p.textContent("#wbSend")).trim(), "| draft kept:", await p.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("wb.draft"))));
     await shot(p, "B2-repair");
     await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
@@ -154,7 +160,7 @@ const assert = require("assert");
     log("B after reload: Repair still offered:", (await p.textContent("#wbSend")).trim());
     p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: true, plan: { weekStart: "2026-12-12", weekday: 3, text: "Tempo: 15:00" } }], garmin: null } });
     await p.click("#wbSend"); await p.waitForSelector("#wbEditNew");
-    log("B repaired: Added to the plan:", /Added to the plan/.test(await p.textContent(".wb-status")), "| local draft cleared:", await p.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith("wb.draft"))));
+    log("B repaired: Added to the plan:", /Added to plan/.test(await p.textContent(".wb-status")), "| local draft cleared:", await p.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith("wb.draft"))));
     log("B retries used the same uid:", new Set(p.S.calls.fn.filter(c => !c.preflight).map(c => c.itemUids[0])).size === 1);
     await p.context().close();
   }
@@ -190,11 +196,59 @@ const assert = require("assert");
     p.S.draft = { ...p.S.draft, version: p.S.draft.version + 1, items: [{ ...p.S.draft.items[0], title: "Theirs" }] }; // another device saved
     await p.fill("#wbTitle", "Mine v2");
     await p.click("#wbReview"); await p.waitForSelector("#wbLoadLatest");
-    log("D conflict shown, nothing sent:", /changed on another tab or device/.test(await p.textContent(".wb-status")), p.S.calls.fn.filter(c => !c.preflight).length === 0);
+    log("D conflict shown, nothing sent:", /changed on another device/.test(await p.textContent(".wb-status")), p.S.calls.fn.filter(c => !c.preflight).length === 0);
     log("D server copy not overwritten:", p.S.draft.items[0].title);
     await shot(p, "D1-draft-conflict");
     await p.click("#wbLoadLatest"); await p.waitForSelector("#wbTitle");
     log("D loaded latest:", await p.inputValue("#wbTitle"));
+    await p.context().close();
+  }
+
+  // ---------------------------------------------------------------- H: Threshold Pace, repeat groups, verified send, missing marker
+  for (const width of [375, 320]) {
+    const p = await page(width);
+    await openDay(p, 3); await build(p, "Ladder");
+    await p.click('[data-toggle="1"]');
+    await p.selectOption('.wb-editor [data-f="ttype"]', "pace");
+    await p.click('.wb-editor [data-act="done"]');
+    await p.click("#wbAddRepeat");
+    await p.selectOption('.wb-editor [data-f="ttype"]', "pace");
+    await p.fill('.wb-editor [data-f="pmin"]', "4:00"); await tab(p, '.wb-editor [data-f="pmin"]');
+    await p.fill('.wb-editor [data-f="pmax"]', "4:10"); await tab(p, '.wb-editor [data-f="pmax"]');
+    await p.click('.wb-editor [data-act="done"]');
+    if (width === 375) await shot(p, "H0-editor-repeat");
+    p.S.preflight = { garmin: { uploadWorkouts: true, training: true }, conflicts: [], thresholdPace: "missing" };
+    await p.click("#wbReview"); await p.waitForSelector("#wbAck");
+    const card = await p.textContent(".wb-card");
+    log(`H ${width}px threshold missing: card`, /Threshold Pace is not set/.test(card), "| send disabled:", await p.$eval("#wbSend", b => b.disabled),
+      "| repeat group shown:", /4 ×/.test(await p.textContent(".wb-list")), "| by-feel note once:", (await p.$$(".wb-note")).length <= 1);
+    await shot(p, `H1-${width}-threshold-missing`);
+    await p.click("#wbEdit");
+    p.S.preflight = { garmin: { uploadWorkouts: true, training: true }, conflicts: [], thresholdPace: "unknown" };
+    await p.click("#wbReview"); await p.waitForSelector("text=Could not check Threshold Pace");
+    log(`H ${width}px threshold unknown: no 'send anyway' needed:`, !(await p.$("#wbAck")), "| send enabled:", !(await p.$eval("#wbSend", b => b.disabled)));
+    if (width === 375) await shot(p, "H2-threshold-unknown");
+    p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: true, readBack: "ok", pushErrors: false, plan: { weekStart: "WK", weekday: 3, text: "Ladder" } }], garmin: { uploadWorkouts: true, training: true } } });
+    p.S.fn[0].json.results[0].plan.weekStart = await p.evaluate(() => PD.planWeekKey(PD.sundayOf(wb.item.date)));
+    await p.click("#wbSend"); await p.waitForSelector(".wb-status.good");
+    const ok = await p.textContent(".wb-status");
+    log(`H ${width}px verified send:`, /Workout steps verified/.test(ok) && /Added to plan/.test(ok) && /Check Garmin Connect after sync/.test(ok), "| no watch claim:", !/watch/i.test(ok));
+    await shot(p, `H3-${width}-sent-verified`);
+    const overflow = await p.evaluate(() => { const s = document.getElementById("sheet"); return s.scrollWidth - s.clientWidth; });
+    log(`H ${width}px horizontal overflow:`, overflow);
+    await p.context().close();
+  }
+  {
+    const p = await page(375);
+    await openDay(p, 3); await build(p, "Marker"); await reviewReady(p);
+    p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: true, readBack: "ok", markerMissing: true, warning: "x", plan: { weekStart: "WK", weekday: 3, text: "Marker" } }], garmin: null } });
+    p.S.fn[0].json.results[0].plan.weekStart = await p.evaluate(() => PD.planWeekKey(PD.sundayOf(wb.item.date)));
+    await p.click("#wbSend"); await p.waitForSelector("text=tracking ID was not returned");
+    await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
+    p.S.pub = { status: "accepted", plan_saved: true };
+    await openDay(p, 3); await p.waitForSelector(".wb-status");
+    log("H missing marker kept across reopen:", /tracking ID was not returned/.test(await p.textContent(".wb-status")));
+    await shot(p, "H4-marker-missing");
     await p.context().close();
   }
 
