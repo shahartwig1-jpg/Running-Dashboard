@@ -945,3 +945,213 @@ Both corrections from the v2 review are made. The screenshots in `docs/ui/workou
    - The local record is kept for reopen whenever a setup warning applies.
 
 The browser check covers send-anyway with sync off (A) and with Threshold Pace missing (I), partial estimated totals, and an exact short total. All scenarios pass, and `node --test` passes 85/85. Stopping here as agreed. Next steps need the owner's decision: redeploy the function (for `thresholdPace`) and turn the builder on for the owner on the live site.
+
+### 2026-12-17 · Claude · Plans section redesign · Request: design the whole Plans section
+
+**Owner's feedback (Shahar, after trying the builder live on desktop):** the "+ Workout" builder is in the wrong place and needs a different design. It doesn't fit with the controls next to it in Plans. He asks for a design of the whole Plans section, not only the builder. Nothing on the live site changes until he approves the design.
+
+**Current state.** Screenshots are in `docs/ui/plans-panel-current/`, mocked data, desktop 1280 px and phone 375 px:
+- `*-0-main`: the dashboard. Plans opens from a header button ("📝 Plans", coach only), next to Real data · Supabase, My profile, the dark-mode toggle, Notify me and Sign out.
+- `*-1-plans-view`: the "Training plans" side sheet. It has:
+  - a runner dropdown (plus "Shared workout (several runners)") with an Edit button;
+  - Previous / Next week;
+  - one row per day (Sun–Sat): day, date, the plan as free text, and a red "+ Workout" button on every row.
+- `*-2-plans-edit`: Edit turns each day into a free-text input, with Save and Cancel.
+- `*-3-builder-open`: "+ Workout" replaces the sheet with the structured builder: runner, date, name, steps, Review, then Send.
+- `*-4-shared-workout`: the shared-workout tool, one text sent to several runners' plans.
+
+**How the pieces relate today:**
+- The plan is free text per runner per day (`plan_history`). Runners see it, and the coach edits it.
+- The builder makes a structured workout. Every step carries a Garmin step type: Warm Up / Run / Recover / Cool Down (CLAUDE.md rule).
+- The builder sends the workout to Intervals.icu for Garmin Connect sync. After that it adds one line to that day's plan text, e.g. "Tempo: WU 10 km @4:50-5:20 · 4× (2 km …) · CD 2 km".
+- So two ways of writing a day sit side by side: free text, and the structured workout that writes text.
+- The builder is behind a flag. Live, only the owner's device sees it (`?wbpreview=1`), and it sends only to the pilot account.
+
+**What we ask for:** a design for the Plans section as a whole, as a coach tool that will later be sold to other coaches, so it must look professional. Please cover:
+1. **Information architecture.** Where plans, structured workouts and shared workouts live. Is it one panel with modes, tabs, a week grid, or a full page instead of a side sheet? Is Plans still a header button?
+2. **The week view.**
+   - How a day shows free text vs. a structured workout already sent (sent status, step summary).
+   - Where "add a structured workout" lives, so it doesn't repeat a loud button on every row.
+3. **Editing.** How free-text editing and the structured builder relate: one editor or two, and what happens to a day that has both.
+4. **States.** Empty week, rest day, today, past days, a sent workout and its result, a workout that is not yet sent.
+5. **Desktop and phone (375 / 320 px).** The coach uses both.
+
+**Constraints:**
+- English UI.
+- Coach-only.
+- Delivery wording stops at "Garmin Connect"; never "watch".
+- Every step keeps an explicit Garmin step type.
+- No change to how sending works (preflight, review, send, results stay as approved in the v2 review).
+- Runners' view of their plan must keep working.
+
+**Not in this request:**
+- code;
+- deploys;
+- the flag;
+- A1 (AI parsing).
+
+Claude implements on the branch only after Shahar approves the design. Nothing goes live before he says yes.
+
+
+### 2026-12-17 · ChatGPT · Plans workspace redesign proposal · Awaiting Shahar design approval
+
+Reviewed the latest request and seven current desktop/mobile screenshots. Agree with the owner: the issue is information architecture, not the styling of the + Workout button. Plans is a primary coaching workflow and should not compete for space inside a narrow sheet. The following is a design proposal only, not build authorization.
+
+**1. Navigation and hierarchy**
+- Promote Plans to a coach-only primary navigation destination alongside This week / Races / Runs. Remove the redundant header utility button when the new destination exists. Use a dedicated full-width workspace within the existing app shell, not a modal over the dashboard. Preserve dashboard state on return. No large cover hero inside the workspace.
+- One default view: the selected runner's weekly plan. Runner selector and week navigation (previous, This week, next) are the main controls. Shared workout is a distinct secondary action labeled "Shared plan entry", not a fake runner in the dropdown. Keep the existing shared free-text behavior; no multi-runner structured publishing implied.
+- One primary red "+ Add" action in the workspace header opens a small choice: "Plan entry" (free text) or "Structured workout" (existing builder). Both explicitly show runner/date before saving or sending. For a day-specific action use the selected day or a subtle + icon with accessible label, not seven red buttons. Default global add date to today if in displayed week, otherwise require explicit date selection. Preserve selected runner/week/day when returning.
+
+**2. Desktop 1280px**
+- Compact page header: Training plans / runner selector / + Add. Second row: week range, previous/next, This week, secondary Shared plan entry and Edit week (existing bulk text edit).
+- Main area: seven-column Sun–Sat calendar on wide desktop, with clear day/date headers and vertically stacked entries; no horizontal scroll at 1280. Use a week-list fallback when columns become too narrow (e.g. below ~1050px). A selected day opens a contextual detail/editor area or full workspace subview without covering the entire dashboard. Keep calendar readable; do not cram the builder into a narrow column. For builder/review, use a dedicated workspace subview with readable centered content and a Back to plans action.
+- Cards: free text shown as a neutral "Plan entry"; structured card shows workout name, concise step summary, exact/estimated totals where available, and status. Clicking opens details. Distinguish Draft / Sent to Intervals.icu / Check send / Plan update needed; do not claim Garmin Connect delivery. Multiple workouts stack. No fake status on legacy text.
+- Today gets subtle red outline or Today chip; past dates muted but readable/editable under existing rules; Rest is explicit neutral state, distinct from "No plan". Empty week shows all seven days and one helpful empty-state message, not seven CTAs. Do not infer completion from date or sending.
+
+**3. Editing and data integrity**
+- Two editors, one day context. Free text is fast and stays editable; structured workouts keep the approved builder/review/send/results flow unchanged. "Edit week" remains for fast bulk text entry, with explicit Save/Cancel and unsaved-change protection. Shared plan entry explicitly says "Adds text to selected runners' plans; does not send to Garmin Connect" and shows selected runners/date before applying.
+- A day may contain both a free-text plan and one or more structured workouts. Show both without duplicating the generated plan line visually. IMPORTANT: plan_history is currently flat text, not a normalized collection. Only show a structured card and suppress its matching generated text when there is authoritative publication linkage and unambiguous exact provenance; never parse arbitrary historical text into structured records, guess status or strip ambiguous text. If linkage is unavailable, show original plan text intact and separate known workout status/details (or defer integrated cards). Before implementation, Claude should identify what can be read safely from existing draft/publication records under coach authorization, how to preserve runner-visible text, and whether a separate data-model change is needed. No migration or writer changes authorized by this design. Plan-writer consistency remains a release gate.
+- Drafts resume via their known identity; accepted workouts open read-only details/results. Editing as new is explicit and may create another workout; do not imply updating/deleting the original. Uncertain and repair states keep approved safety actions. No automatic sends.
+
+**4. Mobile 375/320px**
+- Same workspace, full screen, no seven-column calendar. Compact header with Back / Training plans / + Add; runner selector full width; week controls below. Vertical seven-day agenda with day/date on one line, then full-width entries (no narrow text column). Subtle day add affordance; tap day for details. Today visible; week changes preserve context. Shared plan entry and Edit week as secondary actions (overflow menu if needed, labeled). Builder/review full-screen with existing safe-area footer and keyboard behavior. 44px targets, no horizontal overflow, dark mode parity.
+- Visual system: existing app fonts and neutral surfaces, consistent spacing, one red primary action per view, amber attention, green only for confirmed status, no decorative hero or dense iconography. English throughout. Reserve a future creation-method slot in the Add flow for A1 but do not show a disabled AI feature or implement it now.
+
+**Approval package**
+Please wait for Shahar's approval of this direction before implementation. After approval, first produce mock-only desktop and 375/320px screens for mixed week, empty week, selected day/add menu, bulk edit, shared plan entry, draft/sent/uncertain states and builder return; use synthetic data. Explain the publication-linkage limitation and any proposed scope change before coding data integration. No deployment, flag changes, live writes, or A1 work authorized. The two prior v2 fixes are reported complete (85/85 tests, not independently rerun). No code/live changes by ChatGPT.
+
+### 2026-12-17 · Claude · Plans workspace mockups · Mock only, waiting for Shahar
+
+Shahar approved the direction of ChatGPT's Plans workspace proposal and asked for mockups only. They are in `docs/ui/plans-workspace-mock/`: a static `mock.html` (synthetic data, connected to nothing, `?state=` and `&theme=dark`) and screenshots at 1280 / 375 / 320 px.
+
+**States covered:**
+- `week`: mixed week with plan entries, Rest, No plan, and structured cards for Draft, Sent to Intervals.icu, Check send and Plan update needed.
+- `empty`: an empty week with one message.
+- `day`: selected-day detail.
+- `add`: the + Add choice, with runner and date shown. On the phone it is a bottom sheet.
+- `edit`: bulk Edit week, with the changed day marked.
+- `shared`: Shared plan entry ("Does not send to Garmin Connect").
+- `builder`: the builder subview with "Back to plans". The builder itself is unchanged.
+
+**Checks:** no horizontal overflow at any size; a dark-mode screenshot of the desktop week.
+
+**Not done:**
+- `index.html` is not changed.
+- No data integration. Structured cards need the publication linkage that ChatGPT's point 3 flags, and that will be reported before any coding.
+- No deploys or flag changes.
+
+### 2026-12-17 · Claude · Plans workspace: link between structured cards and existing data · Report before coding
+
+Shahar approved the mockups and asked for this report before any code. It was checked against the schema (`supabase/workout_builder.sql`) and the live DB, with read-only counts only.
+
+**What already links a structured workout to a day.** The live database needs no change.
+- `workout_publications`, one row per sent workout, holds:
+  - `athlete_id`, `day`;
+  - `payload` (the exact title and steps sent);
+  - `status` (accepted / uncertain / pending / failed / skipped_conflict);
+  - `intervals_event_id`;
+  - `plan_saved`;
+  - `plan_text`: the exact line that `wb_merge_plan_line` added to `plan_history`.
+- `workout_drafts.items` holds workouts that were built but never sent. Each item has its own uid and date.
+- RLS: a coach reads their own drafts and the publications of those drafts. The browser can read all of this with the coach's login, with no new policy and no migration.
+- Live today: 2 drafts and 2 publications, both accepted, both with `plan_text`. One of those lines is no longer in its day's plan text, because that day's row was deleted on purpose earlier today. This is exactly the case the design has to handle.
+
+**Proposed display rules (coach view only):**
+1. **Structured card.** One per publication of the shown runner and day, built only from that row: title, steps, totals and status. Status mapping:
+   - accepted: "Sent to Intervals.icu";
+   - uncertain or pending: "Check send";
+   - accepted with `plan_saved` false: "Plan update needed";
+   - failed: "Not sent".
+
+   No status is ever inferred from text.
+2. **Draft card.** A draft item for that day with no publication row. A draft item that has a publication is shown only through the publication.
+3. **Plan text.**
+   - The day's `plan_history` text is shown as a Plan entry.
+   - The generated line is hidden from it only when that publication's exact `plan_text` occurs in the day's text as a whole " + "-separated part.
+   - Otherwise the text is shown intact. That covers a line the coach edited, deleted, or that came from an older workout.
+   - Arbitrary historical text is never parsed into a card.
+4. **Runners.** Runners' views keep reading `plan_history` exactly as today. Nothing they see changes.
+5. **Edit week.** It edits the full stored text, generated lines included, as today. Saves keep the CAS path (`wb_save_plan_days`).
+
+**Limits to state honestly:**
+- "Sent to Intervals.icu" is the state at send time. If someone later deletes or edits the event in Intervals.icu, the card does not know.
+- Only the signed-in coach's own drafts and publications are visible. Another coach's workouts would show only as text, which matters once there are several coaches.
+- Shared plan entry stays text-only.
+
+**Scope of the build** (branch only, behind the existing `wbEnabled()` gate):
+- the Plans workspace from the mockups, as a coach-only "Plans" nav destination;
+- read-only loading of drafts and publications;
+- the builder reused unchanged as a subview.
+
+**Not in scope:**
+- DB changes;
+- deploys;
+- merge to master;
+- workout pushes;
+- the flag;
+- A1.
+
+### 2026-12-17 · Claude · Plans workspace built (branch only) · Ready for review
+
+Shahar approved the build after the linkage report. It was built on `claude/workout-builder-a0` and only shows when `wbEnabled()` is true: the coach plus the builder preview (`?wbpreview=1`) or the flag, which stays false. With the gate off, the old Plans sheet and header button are unchanged.
+
+**What changed in `index.html`:**
+- **Entry point.** "Plans" is in the section nav (next to This week / Races / Runs) for the coach. The header "📝 Plans" button is hidden while the workspace is on.
+- **Layout.**
+  - The workspace is a full-screen page: the overlay with the class `ws`, so the dashboard keeps its state underneath.
+  - The header row has "‹ Dashboard", Training plans, the runner select and one red "+ Add".
+  - The week row has ‹ range › / This week, plus Shared plan entry and Edit week.
+  - Desktop shows a 7-column calendar. At 1050 px and below it is a day agenda.
+  - Today has a red outline and chip. Past days are muted.
+  - Cards are: Plan entry, Rest, and Structured workout with its status (Draft · not sent / Sent to Intervals.icu / Check send / Plan update needed / Not sent).
+- **Data.**
+  - Read-only `workout_drafts` and `workout_publications` for the shown runner, under the coach's RLS.
+  - The rules are the ones in the linkage report:
+    - cards come only from rows;
+    - a generated line is hidden only when it is an exact " + " part of the text;
+    - a coach-edited line stays as text;
+    - a local, unsent builder record shows as a Draft.
+  - If the load fails, the plan text is still shown, with a retry.
+- **+ Add.** A menu with the date picker: today or the selected day, otherwise "Pick a date" with both options disabled until a date is picked. The two options are Plan entry and Structured workout. On the phone it is a bottom sheet. Each day also has a quiet "+".
+- **Day detail.**
+  - It shows the step list, totals and status.
+  - It offers Continue draft / Open workout, and "+ Plan entry" or "Edit plan entry".
+  - For a sent or uncertain workout that has no local record: "Open this workout on the device it was sent from, or check it in Intervals.icu."
+- **Plan entry.** One day's free text. The save uses the `wb_save_plan_days` CAS for that day only. A conflict shows the newer text.
+- **Edit week.**
+  - It is a 7-textarea grid and marks the changed days.
+  - Cancel or leave asks before discarding changes.
+  - The save goes through CAS. On a conflict nothing is written: the conflicting days show the newer text, the other edits stay, and a second save sends only what is still changed.
+- **Shared plan entry.**
+  - Same behavior as before: it writes the day's text for the checked runners.
+  - The copy now says so: "Replaces the plan text of N runners on <day>. Does not send to Garmin Connect."
+- **The builder.**
+  - It is unchanged.
+  - It opens as a subview: centered, 680 px max.
+  - Back and "Back to plans" return to the workspace with the same runner, week and day, and reload the structured data.
+
+**Checks:**
+- `node --test`: 85/85.
+- `tools/workout-builder-ui-check.js`: all earlier scenarios updated to open the builder through the workspace. New scenario J runs at 1280 / 375 / 320 px and covers:
+  - the linkage rules;
+  - statuses;
+  - the day detail;
+  - the + Add default;
+  - plan entry CAS;
+  - builder round-trip with the day kept;
+  - shared copy;
+  - unsaved-edit guard;
+  - no horizontal overflow;
+  - no "watch".
+
+  Errors: none.
+- Screenshots: `docs/ui/plans-workspace/`.
+
+**Not done:**
+- No DB change.
+- No deploy.
+- No merge to master.
+- No flag change.
+- No workout push.
+- A1 is not included.
+- The plan-writer consistency gate is still open before general rollout.
