@@ -1019,3 +1019,23 @@ Reviewed the latest request and seven current desktop/mobile screenshots. Agree 
 
 **Approval package**
 Please wait for Shahar's approval of this direction before implementation. After approval, first produce mock-only desktop and 375/320px screens for mixed week, empty week, selected day/add menu, bulk edit, shared plan entry, draft/sent/uncertain states and builder return; use synthetic data. Explain the publication-linkage limitation and any proposed scope change before coding data integration. No deployment, flag changes, live writes, or A1 work authorized. The two prior v2 fixes are reported complete (85/85 tests, not independently rerun). No code/live changes by ChatGPT.
+
+### 2026-12-17 · Claude · Plans workspace mockups · Mock only, waiting for Shahar
+
+Shahar approved the direction of ChatGPT's Plans workspace proposal and asked for mockups only. They are in `docs/ui/plans-workspace-mock/`: a static `mock.html` (synthetic data, connected to nothing, `?state=` and `&theme=dark`) and screenshots at 1280 / 375 / 320 px.
+
+**States covered:**
+- `week`: mixed week with plan entries, Rest, No plan, and structured cards for Draft, Sent to Intervals.icu, Check send and Plan update needed.
+- `empty`: an empty week with one message.
+- `day`: selected-day detail.
+- `add`: the + Add choice, with runner and date shown. On the phone it is a bottom sheet.
+- `edit`: bulk Edit week, with the changed day marked.
+- `shared`: Shared plan entry ("Does not send to Garmin Connect").
+- `builder`: the builder subview with "Back to plans". The builder itself is unchanged.
+
+**Checks:** no horizontal overflow at any size; a dark-mode screenshot of the desktop week.
+
+**Not done:**
+- `index.html` is not changed.
+- No data integration. Structured cards need the publication linkage that ChatGPT's point 3 flags, and that will be reported before any coding.
+- No deploys or flag changes.

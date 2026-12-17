@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plans workspace — mockup (synthetic data)</title>
+<!-- Design mockup only: static, synthetic data, not connected to anything. Open with ?state=week|empty|day|add|edit|shared|builder&theme=dark -->
+<style>
+:root{--page:#f9f9f7;--surface-1:#fcfcfb;--surface-2:#f1f0ec;--text-primary:#0b0b0b;--text-secondary:#52514e;--text-muted:#898781;--grid:#e1e0d9;--border:rgba(11,11,11,.10);--accent:#e34948;--accent-soft:rgba(227,73,72,.08);--good:#006300;--good-soft:rgba(0,99,0,.08);--attn:#8a5a00;--attn-soft:rgba(176,120,0,.12)}
+[data-theme=dark]{--page:#0d0d0d;--surface-1:#1a1a19;--surface-2:#222220;--text-primary:#fff;--text-secondary:#c3c2b7;--text-muted:#898781;--grid:#2c2c2a;--border:rgba(255,255,255,.10);--accent:#e66767;--accent-soft:rgba(230,103,103,.12);--good:#0ca30c;--good-soft:rgba(12,163,12,.12);--attn:#e0a640;--attn-soft:rgba(224,166,64,.14)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text-primary);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px}
+button,select,input,textarea{font:inherit;color:inherit}
+.app{max-width:1200px;margin:0 auto;padding:16px 24px 40px}
+.topbar{display:flex;align-items:center;gap:12px;padding:6px 0 14px}
+.brand{font-weight:600;font-size:15px}.brand small{color:var(--text-muted);font-weight:400;margin-left:8px}
+.topbar .sp{flex:1}
+.util{border:1px solid var(--border);background:var(--surface-1);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--text-secondary)}
+.nav{display:flex;gap:6px;border-bottom:1px solid var(--grid);margin-bottom:18px}
+.nav a{padding:9px 14px;font-size:13px;color:var(--text-secondary);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.nav a.on{color:var(--text-primary);font-weight:600;border-bottom-color:var(--accent)}
+.nav .coach{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin-left:6px}
+.wh{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wh h1{font-size:22px;margin:0 8px 0 0;font-weight:650}
+.sel{min-height:40px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);padding:0 12px;min-width:220px}
+.btn{min-height:40px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text-secondary)}
+.btn.icon{width:40px;justify-content:center;padding:0}
+.grow{flex:1}
+.weekrow{display:flex;align-items:center;gap:8px;margin:14px 0 16px;flex-wrap:wrap}
+.range{font-weight:600;margin:0 6px}.range small{color:var(--text-muted);font-weight:400;margin-left:6px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--grid);border-radius:14px;overflow:hidden;background:var(--surface-1)}
+.col{border-left:1px solid var(--grid);min-height:360px;display:flex;flex-direction:column}
+.col:first-child{border-left:0}
+.ch{display:flex;align-items:baseline;justify-content:space-between;padding:10px 10px 8px;border-bottom:1px solid var(--grid)}
+.ch b{font-size:13px}.ch span{font-size:12px;color:var(--text-muted)}
+.col.past .ch b,.col.past .ch span{color:var(--text-muted)}
+.col.past .entries{opacity:.72}
+.col.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.col.sel-day{background:var(--surface-2)}
+.chip{font-size:10px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 7px}
+.chip.today{background:var(--accent);color:#fff}
+.entries{padding:8px;display:flex;flex-direction:column;gap:8px;flex:1}
+.addday{margin:0 8px 8px;height:32px;border:1px dashed var(--grid);border-radius:8px;background:transparent;color:var(--text-muted);cursor:pointer;font-size:12px}
+.card{border:1px solid var(--border);border-radius:10px;padding:8px 9px;background:var(--page)}
+.card .k{font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-muted);font-weight:650;margin-bottom:3px}
+.card .t{font-weight:600;font-size:13px;line-height:1.3}
+.card .s{font-size:12px;color:var(--text-secondary);margin-top:4px;line-height:1.35}
+.card .m{font-size:12px;color:var(--text-muted);margin-top:4px}
+.card.text .t{font-weight:500}
+.card.rest{background:transparent;border-style:dashed}.card.rest .t{color:var(--text-secondary);font-weight:500}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;margin-top:6px;border-radius:6px;padding:2px 6px}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st.draft{color:var(--text-secondary);background:var(--surface-2)}
+.st.sent{color:var(--good);background:var(--good-soft)}
+.st.check,.st.plan{color:var(--attn);background:var(--attn-soft)}
+.noplan{font-size:12px;color:var(--text-muted);padding:4px 2px}
+.banner{border:1px solid var(--grid);border-radius:12px;padding:14px 16px;margin-bottom:14px;background:var(--surface-1);display:flex;gap:12px;align-items:center}
+.banner p{margin:0;color:var(--text-secondary)}
+.detail{margin-top:16px;border:1px solid var(--grid);border-radius:14px;background:var(--surface-1);padding:16px 18px}
+.detail h2{margin:0;font-size:17px}.detail .sub{color:var(--text-muted);font-size:13px;margin-top:2px}
+.detail .dg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.detail .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.pop{position:absolute;z-index:5;width:320px;background:var(--surface-1);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.14);padding:8px}
+.pop .ctx{font-size:12px;color:var(--text-muted);padding:6px 8px 8px;border-bottom:1px solid var(--grid);margin-bottom:6px}
+.opt{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:10px;cursor:pointer}
+.opt:hover,.opt.hl{background:var(--surface-2)}
+.opt b{display:block;font-size:14px}.opt span{font-size:12px;color:var(--text-secondary)}
+.editgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.editgrid label{font-size:12px;font-weight:600}.editgrid label span{color:var(--text-muted);font-weight:400;margin-left:4px}
+.editgrid textarea{width:100%;min-height:120px;margin-top:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);padding:8px;resize:vertical}
+.editgrid textarea.changed{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.savebar{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:14px}
+.savebar .note{color:var(--text-secondary);font-size:13px;margin-right:auto}
+.panel{border:1px solid var(--grid);border-radius:14px;background:var(--surface-1);padding:18px;max-width:640px}
+.panel h2{margin:0 0 4px;font-size:18px}.panel .sub{color:var(--text-secondary);font-size:13px}
+.fld{margin-top:14px}.fld label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.fld input,.fld textarea{width:100%;min-height:40px;border:1px solid var(--border);border-radius:10px;background:var(--page);padding:8px 12px}
+.who{display:flex;flex-wrap:wrap;gap:8px}.who label{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-weight:500;font-size:13px}
+.info{margin-top:14px;border-radius:10px;background:var(--surface-2);padding:10px 12px;font-size:13px;color:var(--text-secondary)}
+.crumb{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.crumb .ctx{color:var(--text-muted);font-size:13px}
+.builder{max-width:640px;margin:0 auto}
+.bstep{display:flex;gap:12px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:8px;background:var(--surface-1)}
+.tag{font-size:10px;font-weight:700;letter-spacing:.04em;border:1px solid var(--border);border-radius:999px;padding:3px 8px}
+.tag.run{color:var(--accent);border-color:var(--accent)}
+.mockflag{position:absolute;right:10px;top:4px;font-size:11px;background:var(--text-primary);color:var(--page);padding:4px 8px;border-radius:6px;opacity:.7}
+/* list (narrow) */
+.agenda{display:flex;flex-direction:column;gap:10px}
+.aday{border:1px solid var(--grid);border-radius:12px;background:var(--surface-1);padding:10px 12px}
+.aday.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.aday.past .entries{opacity:.72}
+.aday .ah{display:flex;align-items:center;gap:8px}
+.aday .ah b{font-size:14px}.aday .ah span{color:var(--text-muted);font-size:13px}
+.aday .ah .plus{margin-left:auto;width:44px;height:36px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text-secondary);font-size:18px}
+.aday .entries{padding:8px 0 0}
+.aday .ah .chip.today{color:#fff}
+.mhead{display:none}
+@media (max-width:1050px){.cal{display:none}.agenda-wrap{display:block!important}}
+@media (max-width:600px){
+ .app{padding:0 14px 90px}.topbar,.nav{display:none}
+ .mhead{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--page);padding:10px 0;z-index:3;border-bottom:1px solid var(--grid);margin:0 -14px 12px;padding-left:14px;padding-right:14px}
+ .mhead h1{font-size:17px;margin:0;flex:1}
+ .wh{display:none}
+ .msel{display:block!important;width:100%;margin-bottom:10px}.msel .sel{width:100%}
+ .weekrow{margin:0 0 12px}.weekrow .range{flex:1;text-align:center;margin:0}.weekrow .range small{display:block;margin:0}
+ .weekrow .wide{display:none}
+ .moreacts{display:flex!important;gap:8px;margin-bottom:12px}.moreacts .btn{flex:1;justify-content:center}
+ .detail .dg{grid-template-columns:1fr}
+ .pop{left:10px!important;right:10px!important;width:auto!important;top:auto!important;bottom:10px;position:fixed;box-shadow:0 -8px 40px rgba(0,0,0,.25)}
+ .editgrid{grid-template-columns:1fr}
+ .editgrid textarea{min-height:64px}
+ .savebar{position:fixed;left:0;right:0;bottom:0;background:var(--surface-1);border-top:1px solid var(--grid);padding:10px 14px;margin:0}
+ .panel{padding:14px;border-radius:12px}
+ .crumb .ctx{display:none}
+}
+.msel,.moreacts,.agenda-wrap{display:none}
+</style></head>
+<body>
+<div class="app" id="app"></div>
+<div class="mockflag">Mockup · synthetic data</div>
+<script>
+const P = new URLSearchParams(location.search);
+const state = P.get("state") || "week";
+if (P.get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+const DAYS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], DATES = [13,14,15,16,17,18,19], TODAY = 4;
+const W = {
+  0:[{k:"text",t:"Easy 10 km"}],
+  1:[{k:"rest"}],
+  2:[{k:"wo",t:"Ladder 4-3-2-1",s:"WU 15 min · 4 · 3 · 2 · 1 min @4:00–4:18 with 1 min Recover · CD 10 min",m:"52 min · ≈ 11.2 km Estimated",st:"sent"}],
+  3:[{k:"text",t:"Easy 8 km + strides"}],
+  4:[{k:"wo",t:"10k easy + 8k progressive",s:"WU 10 km @4:50–5:20 · 4× 2 km Run, 4:30 → 3:50 · CD 2 km",m:"1:35 h · 20 km",st:"draft"},{k:"text",t:"Gym in the evening"}],
+  5:[{k:"wo",t:"Hill repeats",s:"WU 15 min · 8× (1 min Run + 2 min Recover) · CD 10 min",m:"49 min · Not estimated",st:"check"}],
+  6:[{k:"wo",t:"Long run",s:"22 km @5:00–5:20",m:"≈ 1:54 h Estimated",st:"plan"}],
+};
+const ST = {draft:["draft","Draft · not sent"],sent:["sent","Sent to Intervals.icu"],check:["check","Check send"],plan:["plan","Plan update needed"]};
+const empty = state === "empty";
+const week = empty ? {} : W;
+const card = e => e.k === "rest" ? `<div class="card rest"><div class="t">Rest</div></div>`
+  : e.k === "text" ? `<div class="card text"><div class="k">Plan entry</div><div class="t">${e.t}</div></div>`
+  : `<div class="card wo"><div class="k">Structured workout</div><div class="t">${e.t}</div><div class="s">${e.s}</div><div class="m">${e.m}</div><span class="st ${ST[e.st][0]}">${ST[e.st][1]}</span></div>`;
+const entries = i => (week[i] || []).length ? week[i].map(card).join("") : `<div class="noplan">No plan</div>`;
+const selDay = state === "day" ? 4 : -1;
+
+const head = `
+<div class="topbar"><span class="brand">🏃 Running Group Dashboard<small>2 runners</small></span><span class="sp"></span>
+ <span class="util">Real data · Supabase</span><span class="util">My profile</span><span class="util">🌙</span><span class="util">Notify me</span><span class="util">Sign out</span></div>
+<nav class="nav"><a>This week</a><a>Races</a><a>Runs</a><a class="on">Plans<span class="coach">Coach</span></a></nav>
+<div class="mhead"><button class="btn icon ghost" aria-label="Back">‹</button><h1>Training plans</h1>${state==="week"||state==="empty"||state==="day"||state==="add"?`<button class="btn primary">+ Add</button>`:""}</div>`;
+const titleRow = `<div class="wh"><h1>Training plans</h1><select class="sel"><option>Runner A</option></select><span class="grow"></span><span style="position:relative"><button class="btn primary" id="addBtn">+ Add</button></span></div>
+<div class="msel"><select class="sel"><option>Runner A</option></select></div>`;
+const weekRow = `<div class="weekrow"><button class="btn icon" aria-label="Previous week">‹</button><span class="range">Dec 13 – 19, 2026<small>This week</small></span><button class="btn icon" aria-label="Next week">›</button>
+ <span class="grow wide"></span><button class="btn wide">Shared plan entry</button><button class="btn wide">Edit week</button></div>
+<div class="moreacts"><button class="btn">Edit week</button><button class="btn">Shared plan entry</button></div>`;
+const cal = `<div class="cal">${DAYS.map((d,i)=>`<div class="col${i<TODAY?" past":""}${i===TODAY?" today":""}${i===selDay?" sel-day":""}"><div class="ch"><b>${d}</b>${i===TODAY?`<span class="chip today">Today</span>`:""}<span>Dec ${DATES[i]}</span></div><div class="entries">${entries(i)}</div><button class="addday" aria-label="Add to ${d} Dec ${DATES[i]}">+</button></div>`).join("")}</div>`;
+const agenda = `<div class="agenda-wrap"><div class="agenda">${DAYS.map((d,i)=>`<div class="aday${i<TODAY?" past":""}${i===TODAY?" today":""}"><div class="ah"><b>${d}</b><span>Dec ${DATES[i]}</span>${i===TODAY?`<span class="chip today">Today</span>`:""}<button class="plus" aria-label="Add to ${d} Dec ${DATES[i]}">+</button></div><div class="entries">${entries(i)}</div></div>`).join("")}</div></div>`;
+const emptyBanner = empty ? `<div class="banner"><p>No plan for Runner A this week yet. Use <b>+ Add</b> for one day, or <b>Edit week</b> to type the whole week.</p></div>` : "";
+const detail = state === "day" ? `<div class="detail"><h2>Thu, Dec 17 · Runner A</h2><div class="sub">Today · 2 entries</div>
+ <div class="dg">${W[4].map(card).join("")}</div>
+ <div class="acts"><button class="btn primary">Continue draft</button><button class="btn">Edit plan entry</button><span class="grow"></span><button class="btn">+ Plan entry</button><button class="btn">+ Structured workout</button></div></div>` : "";
+const pop = state === "add" ? `<div class="pop" style="top:150px;right:calc(50% - 600px + 24px)"><div class="ctx">Add for <b>Runner A</b> · <b>Thu, Dec 17</b> <a href="#" style="color:var(--accent)">Change date</a></div>
+ <button class="opt"><b>Plan entry</b><span>Free text in the runner's plan. Not sent to Garmin Connect.</span></button>
+ <button class="opt hl"><b>Structured workout</b><span>Steps with Garmin step types and paces. Sent to Intervals.icu for Garmin Connect sync.</span></button></div>` : "";
+
+let body = "";
+if (["week","empty","day","add"].includes(state)) body = head + titleRow + weekRow + emptyBanner + cal + agenda + detail + pop;
+else if (state === "edit") body = head + `<div class="crumb"><button class="btn ghost">‹ Back to plans</button><span class="ctx">Runner A · Dec 13 – 19</span></div>
+ <h1 style="font-size:20px;margin:0 0 4px">Edit week · Runner A</h1><div style="color:var(--text-secondary);font-size:13px;margin-bottom:14px">Dec 13 – 19 · free text for each day. Structured workouts are edited from their own card.</div>
+ <div class="editgrid">${DAYS.map((d,i)=>`<div><label>${d}<span>Dec ${DATES[i]}</span></label><textarea${i===5?' class="changed"':""}>${i===1?"Rest":i===5?"Hill repeats — see workout":(W[i]||[]).filter(e=>e.k==="text").map(e=>e.t).join("\n")}</textarea></div>`).join("")}</div>
+ <div class="savebar"><span class="note">1 day changed</span><button class="btn">Cancel</button><button class="btn primary">Save week</button></div>`;
+else if (state === "shared") body = head + `<div class="crumb"><button class="btn ghost">‹ Back to plans</button></div>
+ <div class="panel"><h2>Shared plan entry</h2><div class="sub">Adds the same text to several runners' plans.</div>
+ <div class="fld"><label>Runners</label><div class="who"><label><input type="checkbox" checked> Runner A</label><label><input type="checkbox" checked> Runner B</label><label><input type="checkbox"> Runner C</label></div></div>
+ <div class="fld"><label>Date</label><input value="Sat, Dec 19, 2026"></div>
+ <div class="fld"><label>Plan entry</label><textarea rows="3">Group long run, 22 km from the park</textarea></div>
+ <div class="info">Adds text to 2 runners' plans on Sat, Dec 19. Does not send to Garmin Connect.</div>
+ <div class="acts" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn">Cancel</button><button class="btn primary">Add to 2 plans</button></div></div>`;
+else if (state === "builder") body = head + `<div class="builder"><div class="crumb"><button class="btn ghost">‹ Back to plans</button><span class="ctx">Runner A · week of Dec 13</span></div>
+ <h1 style="font-size:20px;margin:0 0 2px">New structured workout</h1><div style="color:var(--text-secondary);font-size:13px">Runner A · Thu, Dec 17 · The builder, review and send steps are unchanged.</div>
+ <div class="bstep"><span class="tag">WARM UP</span><div><b>10 km</b><div style="font-size:12px;color:var(--text-muted)">4:50–5:20 /km</div></div></div>
+ <div class="bstep"><span class="tag run">4 ×</span><div><b>2 km Run</b><div style="font-size:12px;color:var(--text-muted)">4:30 → 3:50 /km</div></div></div>
+ <div class="bstep"><span class="tag">COOL DOWN</span><div><b>2 km</b><div style="font-size:12px;color:var(--text-muted)">4:50–5:20 /km</div></div></div>
+ <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn">Save draft</button><button class="btn primary">Review</button></div></div>`;
+document.getElementById("app").innerHTML = body;
+</script></body></html>
