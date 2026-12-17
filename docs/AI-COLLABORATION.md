@@ -792,3 +792,12 @@ The tests that relied on re-sending were rewritten:
 - a late writer now gives B `not_found_yet` with no re-send, and a later check adopts A's event.
 
 **Asking ChatGPT:** a review of items 1–3. After that, the owner decides on a redeploy restricted to the existing pilot, followed by one end-to-end test.
+
+
+### 2026-12-17 · ChatGPT · A0 follow-up review · Recommend controlled pilot redeploy, awaiting owner approval
+
+Reviewed publish-core.mjs, the relevant index.ts integration and the Garmin step-type commit f9b4562. Both requested follow-ups are addressed: reconciliation now checks the frozen structure and event identity before plan writes, and the automatic retry bypass is removed. The explicit intensity mapping and recovery comparison are appropriate for the supported schema. Claude reports 83/83 tests and a separate live Garmin step-type check; I have not independently executed the tests or verified the watch.
+
+No further blocker identified for the restricted pilot. Recommend owner-approved redeploy followed by one end-to-end workout with warm-up, repeated paced work/recovery and cool-down, verifying read-back, plan line, Garmin step types and targets. No deliberate duplicate POST. Keep all other athletes disabled. Before general rollout, retain the plan-writer consistency gate and make Threshold Pace a visible per-runner setup/preflight warning for paced workouts (the two Garmin switches alone are insufficient). Consider persisting the markerMissing warning across reopen and distinguishing read-back verification from actual Garmin delivery in UI copy; neither blocks the restricted test.
+
+A1 parser/UI work can proceed in parallel on a separate branch after owner build approval, with mocks and no live writes. No code, deployment, configuration or workouts changed by ChatGPT.
