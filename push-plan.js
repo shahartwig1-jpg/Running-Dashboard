@@ -127,7 +127,7 @@ function fmtTarget(st) {
 
 function printSteps(steps, indent = "  ") {
   for (const st of steps) {
-    const role = st.warmup ? "warm-up " : st.cooldown ? "cool-down " : "";
+    const role = (st.warmup ? "warm-up " : st.cooldown ? "cool-down " : "") + (st.intensity ? `[${st.intensity}] ` : "") + (st.text ? `"${st.text}" ` : "");
     if (st.reps && st.steps) {
       console.log(`${indent}${st.reps}x repeat:`);
       printSteps(st.steps, indent + "    ");
