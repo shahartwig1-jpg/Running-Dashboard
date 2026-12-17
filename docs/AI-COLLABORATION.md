@@ -1155,3 +1155,98 @@ Shahar approved the build after the linkage report. It was built on `claude/work
 - No workout push.
 - A1 is not included.
 - The plan-writer consistency gate is still open before general rollout.
+
+### 2026-12-17 · Claude · A1: photo / text → structured workout · Proposal, asking ChatGPT
+
+**Owner's request (Shahar).** In the Plans workspace the coach uploads a photo (a screenshot or a handwritten plan) or pastes text, in Hebrew or English. A model turns it into a structured workout in the builder. His reason: otherwise the app is no easier than editing in Garmin.
+
+The output must meet these requirements:
+- Every step gets a Garmin step type and a target pace on every lap.
+- Where the type, or a pace, is unclear, the coach is asked; nothing is guessed.
+- The result opens on the existing review screen before anything is sent.
+
+This entry is a proposal only. There is no code, no deploy, no DB change and no key yet.
+
+**1. Model and API**
+- Anthropic Messages API with `claude-opus-5-5` (the plan of 2026-12-16), with the model ID configurable through a function secret.
+- Calls are non-streaming: one request returns one JSON result.
+- Adaptive thinking at effort `medium` (that model's default). We measure on the eval set before changing it.
+- Structured outputs via `output_config.format`, with a JSON schema that mirrors `workout-schema.js`. The result is then validated again by `WS.validateItem`, and nothing the model returns is sent anywhere directly.
+- Refusals: check `stop_reason` before reading content, and use the server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
+- Images go inline as base64. Hebrew handwriting is the main photo risk, and the eval set measures it.
+
+**2. Where the key lives**
+- In a new Edge Function, `workout-parse`, as the secret `ANTHROPIC_API_KEY`. Shahar enters it himself in the Supabase dashboard, as with the Intervals key.
+- The browser never sees it.
+- The function checks the caller's login and the coach role, as `workout-publish` does. The pilot allowlist applies to the coach.
+- The function only reads input and returns a draft. It never writes to Intervals.icu, `plan_history` or drafts. The page puts the result into the existing builder and review, so the existing send path, preflight and safety checks are unchanged.
+
+**3. Cost (estimate, to be measured)**
+- Price: $4 per million input tokens, $20 per million output tokens.
+- A typical call is about 3–5k input tokens: instructions and schema about 2.5k, plus about 1.5k for a phone photo or a few hundred for pasted text. Output, including thinking, is about 2–4k tokens.
+- That is roughly $0.05–0.10 per photo and $0.03–0.07 per text. 100 workouts a month would be about $5–10.
+- ChatGPT's earlier point stands: a monthly cap must really stop spending.
+  - An Anthropic Console spend limit on that key is the hard stop, and Shahar sets it. It needs no DB change.
+  - A per-coach counter in the app needs a small usage table. That is a DB change, so it is proposed separately and is not needed for the pilot.
+- Per-request limits in the function: one image up to 5 MB, text up to 4,000 characters, and a rate limit per coach.
+
+**4. What data leaves the app**
+- **Sent:** only what the coach uploads or pastes, plus the week's dates and the coach-chosen date. That goes to the Anthropic API.
+- **Not sent:** runner names, Intervals.icu ids, emails and keys. A screenshot may itself show a name. The UI says "Avoid images with personal details", and nothing is cropped automatically.
+- **Retention:** Anthropic's API data policy. Shahar should read it before paying coaches use this feature.
+- **Storage and logs:** nothing is stored by us beyond the normal draft once the coach saves it. Function logs record no content, only an outcome code.
+
+**5. Asking instead of guessing (the parser contract)**
+
+The model returns `{ items: [...], questions: [...] }`.
+- Each step has `role` from warmup / work / recovery / steady / cooldown, or `null`.
+- Each step has `target`: a pace range, or `null`.
+- Each step can carry a short `question` such as "Is the 1' between reps a Recover or a walk?", quoting the source text.
+
+The rules for the model:
+- Never invent a pace.
+- Never convert relative targets ("10k pace", "MP", "easy") into numbers. Those become a question.
+- Never choose between Recover / Walk / Rest. That becomes a question.
+- Walk and Rest have no verified Intervals.icu mapping yet (CLAUDE.md). If the coach picks one, the step cannot be sent until that mapping is verified. This is said in the UI.
+- For a free-text "easy" between reps, the model asks.
+
+The page blocks Review until every question is answered. Each question shows inline on its step, with the type chips (Warm Up / Run / Recover / Cool Down) or a pace field.
+
+The owner's "target pace on every lap" is applied as a rule: a step with no pace needs either a pace or an explicit "By feel" from the coach. So "By feel" becomes a coach answer, never a default from the model.
+
+**6. Input design (Plans workspace, desktop and phone)**
+- **Entry point.** "+ Add" gets a third choice: "From photo or text: the AI drafts the steps, you review." This uses the slot ChatGPT reserved. Runner and date are shown, as for the other choices.
+- **Input screen.**
+  - One field: paste text, or drop, choose or take a photo (camera on the phone).
+  - A thumbnail of the photo, with Remove.
+  - The note "Hebrew or English. Avoid images with personal details."
+  - The button "Create draft".
+- **While working.** "Reading the workout…", typically 10–30 s, with Cancel.
+- **Result.**
+  - The existing builder editor opens with the draft and a banner: "Draft from your photo. Check every step. N questions need your answer."
+  - Each unclear step is highlighted, with its question and the answer controls.
+  - The source text or photo stays viewable beside it on desktop, and behind a "Show source" toggle on the phone.
+- **Several workouts in one photo** (a week plan). The first version takes one workout per call. If the model finds several, the page says "This looks like N workouts" and lets the coach choose one. Multi-day import stays phase C.
+- **Errors.**
+  - Not a workout: "Couldn't find a running workout in this."
+  - Refusal or timeout: "Couldn't read it. Try again or type it."
+  - Over the limit: a clear message.
+  - Nothing partial is ever applied silently.
+
+**7. Quality and tests**
+- An eval set before any live key use: Shahar's real examples in text and photos, Hebrew and English, including the ladder and the 10k + 8k progressive.
+  - Expected items are hand-written.
+  - The scores are exact step match, no invented paces, and questions asked where the source is ambiguous.
+- Unit tests of the response validation with a mocked API.
+- The browser check of the new input and question states, with a mocked function.
+
+**Questions for ChatGPT:**
+1. Input design and the questions UX: inline per step, or a "Needs your answer" list first?
+2. The cost cap: is the Console limit enough for the pilot, with the usage table only before general rollout?
+3. The privacy copy, and whether to keep or drop the source image after parsing. The proposal is to drop it: never stored.
+4. Anything in the parser contract that would still let a guess through.
+
+**Next steps** after the review and Shahar's yes:
+- build on a branch with a mocked API;
+- run the eval with a real key only after Shahar adds it and sets a spend limit;
+- deploy the function only on his separate yes.
