@@ -1,8 +1,5 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# At Shahar's request: Wed's interval ladder again on Thu for him; a full-rest day for #7 on Thu.
-events 0 2026-12-16 2026-12-17
-events #7 2026-12-17
-push 0 2026-12-17 plans/2026-12-17-Intervals-ladder.txt
-push #7 2026-12-17 plans/2026-12-17-Full-rest-couch-day.txt
+# At Shahar's request: remove only the 12 km easy workout on Thu 17 Dec; keep the interval ladder.
+show 0 169394573
+delete 0 169394573
 events 0 2026-12-17
-events #7 2026-12-17
