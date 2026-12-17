@@ -369,6 +369,19 @@ async function main() {
     return;
   }
 
+  // Read-only: the run sport settings Intervals.icu uses to turn pace targets into Garmin targets
+  // (threshold pace), and an event's own "target" setting. Only those fields are printed.
+  if (cmd === "pacesettings") {
+    const ath = resolveAthlete(a1 || "0");
+    const ss = await call(ath.key, "GET", `/athlete/${ath.id}/sport-settings`);
+    for (const x of ss || []) {
+      if (!(x.types || []).some(t => /run/i.test(t))) continue;
+      console.log(`${(x.types || []).join(",")}: threshold_pace=${JSON.stringify(x.threshold_pace ?? null)} pace_units=${JSON.stringify(x.pace_units ?? null)} default target? ${JSON.stringify(x.workout_target ?? x.target ?? null)}`);
+    }
+    if (a2) { const e = await call(ath.key, "GET", `/athlete/${ath.id}/events/${a2}`); console.log(`event ${a2}: target=${JSON.stringify(e.target ?? null)}`); }
+    return;
+  }
+
   if (cmd === "garmin") {
     const ath = resolveAthlete(a1 || "0");
     const a = await call(ath.key, "GET", `/athlete/${ath.id}`);
