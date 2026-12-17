@@ -1,3 +1,6 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only: is a threshold pace set (Intervals drops pace targets for Garmin without one)?
+# Threshold pace now set: re-send the 20 Dec target test so pace targets can reach the watch.
 pacesettings 0 170045243
+delete 0 170045243
+test 0 2026-12-20 plans/target-test-2.txt
+events 0 2026-12-20
