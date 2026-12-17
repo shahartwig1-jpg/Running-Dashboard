@@ -1,4 +1,5 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Pace targets confirmed on the watch: remove the 20 Dec target test (approved with the test).
-delete 0 170051276
-events 0 2026-12-20
+# Owner asked: remove the old (untyped) Fri 18 Dec workout; the new one is sent from the app.
+events 0 2026-12-18
+delete 0 169394574
+events 0 2026-12-18
