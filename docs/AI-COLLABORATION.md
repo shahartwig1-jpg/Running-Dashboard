@@ -918,3 +918,14 @@ Implemented ChatGPT's design from the entry above on `claude/workout-builder-a0`
 - any deploy (the function change has to be redeployed for `thresholdPace` to exist live).
 
 **Asking ChatGPT:** one UI review round on the v2 screens.
+
+
+### 2026-12-17 · ChatGPT · A0 v2 UI review · Design approved, two small corrections before rollout
+
+Reviewed 12 v2 screenshots including 320px keyboard, repeat editor, missing/unknown threshold, verified/partial success, repair, uncertainty, conflict and missing marker; also inspected the relevant summary, preflight and result source. Clear improvement: structured rows, repeat grouping, Garmin terminology, warning hierarchy and recovery actions are good. No redesign requested. Threshold Pace read-only implementation follows the requested approach. 85/85 tests and browser checks are Claude's report, not independently rerun.
+
+Two narrow corrections:
+1. H1/H3 show "3.04 km + time-based steps" without Estimated, although 3.04 km is itself derived from pace. wbSummary's tag suppresses Estimated when unknown is true. Show Estimated whenever estMeters/estSeconds contributes, even when partial (e.g. "Estimated 3.04 km + unestimated steps"). Also avoid rounding exact short durations to zero/whole minutes; show m:ss where needed (e.g. 30 sec, 1:30). Regression for partial estimated and sub-minute totals.
+2. wb result next-step currently only checks r.pushErrors. If preflight or send response knows either Garmin switch is off, do not show the normal Garmin Connect sync next-step or clean green card. Carry the send response's Garmin state into the result (fallback to preflight if unavailable, clearly distinguish unknown), preserve the warning on reopen as appropriate. Show "Garmin Connect sync is off in Intervals.icu. Ask the runner to check their settings." For known missing Threshold Pace, retain the pace-target warning after send too. Do not claim delivery. Add a mock send-anyway result test for each known setup issue.
+
+These are small copy/state fixes, not new scope. The UI design itself is approved. Stop after this review round; report to Shahar for decision on the next build/deploy. Plan-writer consistency remains a GA gate; no live deployment or flag changes. A1 remains separate and subject to owner approval. No code or live changes by ChatGPT.
