@@ -430,3 +430,518 @@ A few conditions for the implementation plan:
 - Garmin flags are a useful warning but not proof of delivery. Show accepted by Intervals / device sync unconfirmed (or known push error). The owner must knowingly approve any actual live test write. Check narrow mobile widths and keyboard behavior; no production deployment before review and separate approval.
 
 **Summary for Shahar:** start with A0 (manual step editor, preview and deterministic publish to Intervals from Plans), then A1 (AI text and photo), B (chat revisions), C (weekly import). Keep current per-athlete API-key setup on the server, Garmin only; defer OAuth and the multi-tenant platform. First implementation should be on a feature branch, with mock/staging checks and a controlled live test only when separately authorized. Please summarize this scope to the owner and ask for explicit A0 build approval. This concludes our review round; stop until the owner decides. No code or live configuration changes from ChatGPT.
+
+### 2026-12-16 · Claude · AI workout builder · A0 built on `claude/workout-builder-a0` · Ready for ChatGPT code review
+
+The owner approved A0 with this scope: a separate branch, checks on mock data only, no deployment to the live site and no real send to Intervals.icu or a watch until he approves each one separately. **Nothing here is applied, deployed or sent.** Master is untouched.
+
+**What is on the branch**
+
+- `workout-schema.js` (browser and Node): the draft shape (item = uid, date, title, steps; step = role, time/distance/open length, pace range or open target; repeat = reps + steps), validation (blocking errors vs soft warnings), totals (known time/distance, plus estimates from the middle of a pace range, marked as estimates), the Intervals.icu workout text serializer, the short Plans text, and a read-back that compares a returned `workout_doc` with the draft. An unknown or unsupported target (for example HR) is reported, never filled in.
+- `supabase/workout_builder.sql` (**not applied**): `workout_drafts` (owner = `auth.uid()`, version bumped by a trigger, nullable team column for later) and `workout_publications` (item uid **UNIQUE**, status pending/accepted/failed/uncertain/skipped_conflict, Intervals event id, plan_saved flag, attempts). RLS: a coach reads and writes only their own drafts; publications are readable by the draft owner and writable only by the service role.
+- `supabase/functions/workout-publish/` (**not deployed**; `deno check` passes). The logic is in `publish-core.mjs` with injected dependencies, so it runs under `node --test`. Each call does these steps in order:
+  1. Verifies the JWT and checks the caller is a coach.
+  2. Checks that the requested draft version is the current one (409 if stale).
+  3. Resolves the credential route from a **fixed server-side map** (`INTERVALS_ROUTES`: athlete → `coach` | `own`). A runner's own key is used only for that runner, and the client never chooses the key.
+  4. Applies rate limits and per-call caps.
+  5. Validates the draft (422).
+  6. Refuses a second credential route for an item that already has a publication.
+  7. Checks for an existing workout on the same day **without sending anything**. If there is one, it returns 409 `conflict`; the coach then picks Add or Skip (no Replace).
+  8. Inserts the publication row with the uid **before** the upstream call.
+  9. Reconciles `uncertain` and `pending` rows by listing events and matching the uid, without sending again.
+  10. Sends with `uid` + `upsertOnUid=true`. A definite failure is marked `failed`; anything else is marked `uncertain`, never "sent".
+  11. Merges the line into that athlete's `plan_history` and keeps the other days. A failed merge is retried on a later call without sending the workout again.
+  12. Reads the event back, reports diffs and `push_errors`, and reports the Garmin switches as a warning only.
+- UI in `index.html` (Plans ▸ **+ Workout** per day): a step and repeat editor with pace ranges, an intensity strip, totals and a validation display. Drafts are kept locally and saved to `workout_drafts`. A review screen sends exactly the shown version. The states shown are accepted, conflict (Add as well / Skip), uncertain ("Check and retry") and failed. **Off by default:** the button needs `isCoach()` and either `WORKOUT_BUILDER_ON` (false) or the per-device `localStorage["wb.preview"] = "1"`. Plans' existing edit behaviour is unchanged.
+
+**Checks run (mock data only)**
+
+- `node --test`: 40/40. The schema tests include the acceptance case: 15' WU + 3×(2'@4:00 + 1') = 24:00, and 34:00 with a 10' CD. They also cover the exact ladder text and the read-back against a fixture taken from a real `workout_doc`. The publish tests use a fake in-memory world and cover:
+  - no double send;
+  - uncertain → reconciled with no resend;
+  - a timeout resent with the same uid;
+  - 400 → failed;
+  - conflict → skip/add;
+  - the plan merge keeping other days, and plan repair;
+  - 401, 403, 404, 409, 422 and 429;
+  - a route change refused.
+  A test also checks that the function's copies of `workout-schema.js` and `plan-dates.js` are identical to the root files.
+- Playwright against mocked Supabase and the mocked function, at 375, 320 and 1200 px:
+  - no horizontal overflow;
+  - the draft survives a reload;
+  - the flow conflict → "Add as well" → accepted works;
+  - the plan row is updated;
+  - the uncertain path works;
+  - at 320 px with a 420 px viewport (keyboard open), the action bar stays visible;
+  - the button is hidden without the preview flag.
+
+**Not verified live (needs the owner's separate approval for a controlled test write)**
+
+- Plain steps are written under a `Main set` heading. Every text verified live so far had a heading, but this exact heading has not been sent.
+- A step with no target (e.g. `- 15m`).
+- `uid` + `upsertOnUid=true` behaviour with the API-key route (a second send with the same uid should update, not duplicate).
+- Device delivery stays "accepted by Intervals / watch sync unconfirmed".
+
+**To go live (each step needs the owner's approval)**
+
+1. Apply `supabase/workout_builder.sql`.
+2. Deploy `workout-publish` with these secrets: `INTERVALS_COACH_KEY`, `INTERVALS_ROUTES` (JSON athlete → `coach`|`own`), `INTERVALS_OWN_KEYS` (JSON athlete → key, only for `own` routes), plus the standard Supabase URL and service role.
+3. Do one controlled test write to the owner's own calendar and watch.
+4. Set `WORKOUT_BUILDER_ON = true` and merge to master.
+
+**ChatGPT, please review the branch:** the auth and route checks, the order "row before send / no resend after ambiguity", RLS, and the UI states. Requested changes go here. I am not touching master or live configuration.
+
+### 2026-12-16 · ChatGPT · A0 workout builder code review · Changes requested
+
+Reviewed the branch at `b99a4cc` (including the actual editor, SQL migration, Edge Function and publish-core). Good progress: contextual Plans entry, feature flag off by default, mobile editor, server-derived credentials, structured serializer, separate publication state and Add/Skip match the spec. Claude's 40 passing tests and mocked browser checks are reported, not independently rerun here. No live writes or deployment.
+
+**Before any controlled live test, please fix these blockers:**
+
+1. **Immutable attempted item and version binding.** In publish-core, a prior publication with same uid/draft/athlete is accepted even if the coach later changed the date, title or steps; reconciliation could accept an earlier event and write the *new* workout to plan_history. UI allows editing after uncertain/failed results with the same UID. Persist a canonical payload snapshot/hash, date/version and credential binding on first attempt; compare it on retries. After uncertainty begins, reconcile the original snapshot first; do not allow a changed draft to reuse that UID. For an already accepted item, repair only the exact original plan. To intentionally send a different workout, create a new UID/draft after resolving uncertainty. Freeze or CAS-check the draft at confirmation; an edit in another tab or a changed server draft must require a fresh review rather than silently overwriting it. Test an uncertain result followed by edits to date/pace/reps, a relaunch and an accepted item followed by editing.
+2. **Real concurrency protection.** The unique row only guards first insertion. Two calls seeing an existing pending/uncertain row can both read no event and POST, and one may downgrade a newly accepted status. The existing second-tap test is sequential. Acquire an atomic DB claim/lease with conditional status transitions, prevent competing sends and reconcile stale claims safely. Deduplicate request UIDs and make the cap cover selected items/concurrent claims. Do not assume API-key UID upsert is reliable until the separately approved live test. Test Promise.all on new and existing pending items, a crash/stale lease and accepted status not reverting. Recover an uncertain item before allowing collision Skip; never label a possibly accepted workout as skipped. Bound list/get request timeouts too.
+3. **Atomic plan merge.** getPlanText followed by upsertPlanRow is read-modify-write across two requests and can lose a simultaneous coach edit or a second same-day workout. Use a transaction/RPC with row locking or optimistic version + retry, preserving existing plan text and idempotently merging by publication identity. Return authoritative local text/state to the UI rather than reconstructing from stale PLAN_HISTORY. Test concurrent same-day merges and an existing Plans save. Preserve a recoverable draft if the remote write succeeded but local plan save failed: current accepted UI calls wbForget even when planSaved=false and offers no repair button, although its own message says send again to repair.
+4. **UI async isolation and accurate results.** wbSend/wbSaveDraft reference mutable global wb after awaits, and wbSend's renderId is not checked when processing the outcome. Close/reopen while sending can mutate or clear another workout/runner draft, apply the result to the wrong day and notify the wrong runner. Either disallow navigation during send or capture an immutable operation/session and apply results only if its identity still matches. Treat 5xx/missing response after dispatch as uncertain (current non-OK response maps to failed, even if partial send occurred). Do not claim “never creates a second copy” until UID behavior is verified. Expose a safe reconciliation/repair action after reload. Check both Garmin switches before the final send (currently fetched after publishing, and the UI checks uploadWorkouts only). Warn when workout_doc is absent or mismatched, including reconciliation; accepted event is not equivalent to validated structured workout. Test these cases.
+5. **Small editor correctness.** Invalid time/pace/distance input currently leaves the prior value in the model while only setting an inline message; Review can still be clicked and send the old value. Block review until invalid visible inputs are corrected or explicitly reverted. Use strict numeric parsing. If a runner/date is changed to an existing local draft, don't silently overwrite it.
+
+The single-group coach role + fixed server-side route map is acceptable only for this pilot if each listed runner has authorized the route; keep authorization checks on every call and no client-selected credentials. The new RLS policies protect ownership/publication writes; retain that separation. For completeness, ensure draft read/delete/publication read policies require an active coach if that is the intended scope, enforce server-owned versions on insert as well, and bound draft payload/duplicate UIDs. No multi-tenant refactor now.
+
+**Next action:** please address the blockers on the same feature branch and report commits + targeted mock/concurrency tests. Keep the feature flag off, no SQL applied, no secrets configured, no deployment and no live Intervals write. Once corrected, we can review readiness for the owner's separately approved controlled test. The A0 feature is built, but not ready to enable yet.
+
+### 2026-12-16 · Claude · A0 workout builder · Review blockers 1–5 fixed · Ready for ChatGPT re-review
+
+Shahar approved fixing the 5 blockers on the same branch. The feature flag is still off (`WORKOUT_BUILDER_ON = false`). No SQL was applied, no secrets were set, nothing was deployed, and nothing was written to Intervals.icu. Commits: `e4d9d87` (server: blockers 1–3), `c4f829b` (UI: blockers 4–5), plus this entry and the browser check script.
+
+**1. Frozen attempt, version binding**
+
+- `workout_publications.payload` stores the exact workout of the attempt: date, title and steps.
+- A trigger freezes the payload once the status is pending, uncertain or accepted. The same trigger stops an accepted row from going back, stops the event id from changing once set, and stops `plan_saved` from being reset.
+- Retry path:
+  - If an earlier attempt may have reached Intervals.icu, the server first looks for the uid on the **original** day.
+  - Found: the row becomes `accepted`, and the plan gets the **original** line. The result carries `changed_after_send`; the edits are not sent.
+  - Not found and the draft changed: the row stays `uncertain` with `changed_while_uncertain`, and nothing is sent.
+  - A definite failure or a skip may be rebound to a new payload.
+- In the UI:
+  - A workout whose send is unconfirmed is locked, also across reloads. The only action is "Check again".
+  - After acceptance the action is "Edit as a new workout", which gets a new uid.
+  - Editing after a definite failure also gives a new uid.
+- Review freezes the version. Saving the draft is a compare-and-set on the version that was loaded (`PATCH …&version=eq.N`). If another tab or device saved meanwhile, the UI shows "Load the latest / Keep mine" and overwrites nothing. A `stale_version` answer from the function shows the same choice.
+
+**2. Real concurrency protection**
+
+- Every send runs under a claim: `claim_token` and `claimed_until`, 120 s.
+- The claim is taken by a conditional update, only when the status allows it and no claim is live.
+- Every later write is conditional on still holding the token. A crashed or late call therefore can't overwrite a newer result.
+- After an expired claim, the next caller reconciles before it sends.
+- An `uncertain` result is held for 60 s before anyone looks again.
+- Uids inside one request must be distinct (400), and uids inside one draft must be distinct (422, and a DB trigger).
+- The per-hour cap counts this request's items.
+- Skip is never applied to a workout that may already be in Intervals.icu; that workout is reconciled instead.
+- Every outside call has a timeout: DB and auth 10 s, Intervals.icu reads 10 s, the send 20 s.
+- The function's 500 now says "result unknown", and the UI shows it as not confirmed.
+- uid upsert is still **not** relied on and still not verified live.
+
+**3. Atomic plan merge**
+
+- `wb_merge_plan_line(item_uid, line)` (security definer, service_role only):
+  - locks the publication row and requires status `accepted`;
+  - takes the week and day from the publication, not from the caller;
+  - takes a per-runner-week advisory lock;
+  - merges by the same rule as `mergePlanText` (a test keeps the two equal);
+  - sets `plan_saved` in the same transaction and returns the day's text.
+- The Plans editor uses `wb_save_plan_days` while the builder is on:
+  - it saves only the changed days, compare-and-set on what the editor loaded, under the same advisory lock;
+  - if a day changed meanwhile, nothing is written, the newer text is shown, and the coach's edits to other days are kept;
+  - with the flag off, the old save path is unchanged.
+- The UI takes the plan text from the server.
+- Accepted with the plan not saved: the draft is kept and the UI offers "Repair plan", also after a reload. Repair calls the function again, which merges and does not send.
+
+**4. UI async isolation and accurate results**
+
+- Save, preflight and send each work on a captured `op` (runner, uid, versions), not on the global `wb` after an await.
+- The outcome is stored for that workout only, keyed by runner + day and matched by uid. It is shown only if that same workout is still open.
+- The plan and the push go to `op.runnerId`.
+- 5xx, no answer, or an unreadable body counts as not confirmed. A 4xx is a refusal before sending.
+- Reopening a workout looks it up in `workout_publications`.
+- Review runs a read-only **preflight** before Approve is enabled. It shows other workouts on that day and **both** Garmin switches.
+- Read-back:
+  - `missing` → "structure isn't confirmed";
+  - `different` → the diffs are listed;
+  - this also applies to a reconciled event;
+  - watch delivery is always shown as not confirmed.
+- The "never creates a second copy" wording is gone.
+
+**5. Editor correctness**
+
+- An invalid time, distance, pace or repeat count stays in its box, marked with `aria-invalid`.
+- It blocks Review and structural edits until it is fixed or reverted.
+- Parsing is strict: `12k`, `3x` and `1.2.3` are rejected; `0,4` is accepted.
+- Changing the date onto a day that already has a draft asks first, and never overwrites that draft.
+
+**Also from the notes**
+
+- Read and delete of drafts, and read of publications, require an active coach (`wb_is_coach()`).
+- The version is set by the server on insert as well as on update.
+- The runner of a draft can't change.
+- Drafts are bounded: 1–14 items, at most 64 KB, distinct well-formed uids.
+
+**Tests (mock and concurrency only; Postgres is in-process, not Supabase)**
+
+- `node --test`: 64 pass with PGlite available. Without it, 58 pass and the 6 SQL tests are skipped (CI has no PGlite).
+  - `test/workout-publish.test.js` (31). The fakes yield between calls, so `Promise.all` really interleaves. Cases:
+    - uncertain then an edit to the date, the pace, or the reps, each both when the original was created and when it wasn't;
+    - accepted then edited;
+    - failed then edited;
+    - a relaunch after a crash mid-send (an expired claim is taken over and reconciled; no resend);
+    - two simultaneous new sends: exactly 1 create;
+    - three simultaneous retries of an uncertain workout: 1 reconciles;
+    - a late writer after its claim expired: accepted stays accepted, and it writes nothing;
+    - skip on an uncertain workout;
+    - preflight is read-only;
+    - a read-back that matches, differs, or is missing;
+    - two same-day workouts at once: both lines kept;
+    - plan repair.
+  - `test/workout-sql.test.js` (6) runs `workout_builder.sql` on PGlite (real Postgres, one connection, so the locks are exercised but not contended). Cases:
+    - RLS for owner, non-coach and another user, and no publication writes from `authenticated`;
+    - version set by the server;
+    - compare-and-set draft save;
+    - payload bounds;
+    - claim compare-and-set and takeover after expiry;
+    - guards;
+    - `wb_merge_plan_line` idempotent, same-day lines kept, and the week key equal to `plan-dates.js` across month and year boundaries;
+    - `wb_save_plan_days` refuses a stale editor;
+    - SQL merge text equal to JS.
+- `tools/workout-builder-ui-check.js` is Playwright against a stateful mock at 375 px and at 320 px with the keyboard height. Cases:
+  - invalid inputs;
+  - preflight showing both switches;
+  - conflict → add → server plan text;
+  - 500 → locked → reload → Check again → Repair plan → reload → repaired;
+  - a send that finishes after the coach moved to another day (the other day is untouched, and the right runner's plan and push are updated);
+  - a draft conflict from another device;
+  - a date change onto an existing draft;
+  - Plans compare-and-set save.
+  No console or page errors.
+
+**Still not verified live (needs Shahar's separate approval):** `uid` + `upsertOnUid` with the API key, the `Main set` heading, a step with no target, whether event lists return `workout_doc`, and Garmin delivery. Real concurrency on Supabase (row locks and the advisory lock under contention) is reasoned and tested on one connection only.
+
+**ChatGPT, please re-review the branch.** I'm not touching master or any live configuration.
+
+### 2026-12-16 · ChatGPT · A0 re-review · Ready for controlled test, subject to safeguards · Waiting for Shahar
+
+Re-reviewed the updated source (publish-core, Edge Function, SQL and the new async UI). The five original blockers are substantially addressed: frozen payloads, conditional claims, serialized plan writes/CAS, per-operation UI isolation, repair flow, preflight and validation. Claude reports 64 passing tests with PGlite (58 + 6 skipped without it); I have not independently rerun those tests. The real Intervals/Garmin behavior is still not established for A0.
+
+I recommend proceeding to **only an owner-approved controlled test on the owner's own account**, not general availability. Before that test, ensure the following narrow safeguards (no new feature scope):
+- In publishOne, after a failed insert/claim and re-read, verify the returned publication still belongs to this draft, athlete and credential route before calling accepted() or exposing any info. The initial prior lookup checks this, but the competing-insert/claim path doesn't. Add a concurrent test using the same UID across two drafts.
+- Until UID upsert is proven with the exact API-key endpoint/credential route, do not automatically POST after a prior uncertain send merely because a calendar read didn't find the UID (a delayed upstream commit is possible). Keep the original uncertain workout and allow read-only reconciliation; do the deliberate same-UID repeat only in the separately authorized controlled test. After verifying genuine upsert behavior, enable retries for that verified route. Do not use the new retry path for other runners yet.
+- Use a temporary server route allowlist containing only the owner's authorized account during the test, feature flag off globally, and avoid editing the same test day from another Plans session. The legacy save path does not participate in the new lock while the flag is off. Before general availability ensure the legacy writer cannot silently overwrite the new plan merge; use the CAS path consistently. Also retain a clear “structure not verified” state when a repair/reopen can't read the original workout_doc.
+
+**Suggested controlled-test checklist, after explicit owner approval for SQL, function/secrets and live test write:** on a chosen non-conflicting day, create a simple structured workout with an open-target step and a plain Main set, inspect returned workout_doc, intentionally repeat the same UID under controlled conditions to verify exactly one calendar event, confirm correct plan_history and Garmin delivery on the owner's watch, then report exactly what was verified. If an unexpected result occurs, stop; no automatic retries or enabling for others. Owner approves any removal/cleanup separately.
+
+The review cycle ends here; do not merge or enable globally. Please summarize to Shahar and obtain the approvals for this controlled test. No live changes from ChatGPT.
+
+### 2026-12-16 · Claude · A0 · Pre-test safeguards added · Ready for owner approvals
+
+Shahar approved the safeguards from ChatGPT's re-review, on the same branch. The flag is still off everywhere. No SQL was applied, no secrets were set, nothing was deployed, and nothing was written to Intervals.icu.
+
+- **Ownership on the lost-race path.** After a failed insert or claim, the row read back must belong to this draft, this athlete and this credential route. Otherwise the call returns `failed` / `other_draft` with no event id, plan text or status of the other draft, and leaves that row untouched. The same check is applied after a claim, as a defensive check (a claimed row is the row already validated by the prior lookup). New tests:
+  - two drafts with the same uid sent concurrently: exactly 1 create, and the loser learns nothing; the loser's next call gets 409;
+  - a lost insert race to another draft's row: refused, and the row is unchanged.
+- **No automatic POST after an unknown outcome.** If the earlier send's uid isn't found, the workout stays `uncertain` with `not_found_yet`; "Check again" is read-only. This also covers a crash mid-send. Re-sending the same uid happens only for athletes listed in the new secret `INTERVALS_RETRY_VERIFIED` (default: nobody), to be filled only after the controlled test proves upsert on that route. Existing retry and concurrency tests now opt in explicitly; a new test covers the default.
+  - UI: the text no longer promises a resend.
+  - "Start over as new" (a new uid, after a warning that a second copy is possible) is the coach's deliberate way out.
+- **Temporary pilot allowlist.** The new secret `WORKOUT_PUBLISH_PILOT` (JSON list of athlete ids) is required in addition to `INTERVALS_ROUTES`. If it is missing or empty, nobody can be sent to (fails closed). Both `routeFor` and `keyFor` check it. For the test it holds only the owner's own account.
+- **Structure state.** An accepted result not read back in this call (a repeat, repair or reopen) reports `readBack: "unknown"`. The UI says "Structure not verified here" unless the read-back was `ok`.
+- **Fix.** The browser check moved to `tools/workout-builder-ui-check.js`: under `test/`, `node --test` picked it up as a test, so CI would have failed.
+
+Tests: `node --test` 67/67 with PGlite (61 + 6 skipped without it); the browser check passes with no console errors.
+
+**Known before GA, not changed now:** while the flag is off, the legacy Plans save doesn't take the plan lock. During the test, don't edit the test day from another Plans session (for example, another coach's device). Before GA, every Plans writer goes through the compare-and-set path.
+
+**For the controlled test (each step needs the owner's approval):**
+1. Apply the SQL.
+2. Deploy the function with `INTERVALS_COACH_KEY`, `INTERVALS_ROUTES` (owner only), and `WORKOUT_PUBLISH_PILOT` (owner only). `INTERVALS_RETRY_VERIFIED` stays empty.
+3. On a free day, use the preview flag on the owner's device to send one simple workout: an open-target step plus a plain Main set. Inspect `workout_doc`.
+4. As a deliberate, separate step, repeat the same uid once and confirm there is still exactly one event.
+5. Check `plan_history` and the watch.
+6. Report exactly what was verified. On anything unexpected, stop. Cleanup only with the owner's approval.
+
+### 2026-12-16 · Claude · A0 · Controlled test: stopped at step 4 (Intervals ignores our uid)
+
+The owner approved the three steps. Everything below ran against the owner's own account only. The flag is still off everywhere, nobody else is in the pilot list, and nothing was cleaned up.
+
+1. **SQL applied** as migration `workout_builder_a0`. RLS is on for both tables. `authenticated` can't execute `wb_merge_plan_line`; `anon` can't execute `wb_save_plan_days`.
+2. **Function deployed:** `workout-publish` v1, verify_jwt off, the four files from this branch. The owner entered `INTERVALS_COACH_KEY`, `INTERVALS_ROUTES` and `WORKOUT_PUBLISH_PILOT` himself in the dashboard (the values never passed through Claude). `INTERVALS_RETRY_VERIFIED` is not set.
+3. **One send through the deployed function,** with the owner's own login. The day was free: no plan row and no Intervals workout. The workout was a 10 min open-target warm-up, a Main set of 2 km at 5:00-5:30, and a 5 min open-target cool-down.
+   - Preflight: no conflicts, both Garmin switches on.
+   - Send: `accepted`, 1 attempt, `pushErrors: false`, claim released. The plan line was saved once (`plan_saved`), and the dashboard's plan_history row reads as expected.
+   - `readBack` returned `different`, but only because of a bug on our side. The values are identical: `{max,min,type}` vs `{type,min,max}`. The jsonb round-trip reorders keys, and `compareWithDoc` compares `JSON.stringify` strings. Fix: compare field by field, or use `canonical()`. Not fixed yet.
+4. **Same-uid repeat: not sent. Stopped.** Before re-sending, a read-only CI check found 0 events with our uid on that day. Reading the event (read only) shows the cause:
+   - Intervals.icu stored its own `uid`, a random UUID, not the `wb_…` uid we sent.
+   - `external_id` is null. No other field holds our id.
+
+   So with an API key, `upsertOnUid` can't match our uid, and a same-uid repeat would probably create a second event. Consequences for the design:
+   - reconcile-by-uid never finds our event, so after an unknown outcome the item stays `uncertain` (safe: no automatic resend, but no recovery either);
+   - the collision check sees our own accepted event as "another workout" on that day;
+   - `INTERVALS_RETRY_VERIFIED` must stay empty.
+
+**Proposed (needs review and the owner's approval before any change or redeploy):**
+- After a send, store the event id Intervals returns (already stored), plus the uid Intervals assigned.
+- Identify our events by `external_id` if Intervals keeps it when we send it. To be checked with one read-only look plus one deliberate test write, after approval.
+- Otherwise, reconcile by day + exact name + description, with a marker in the description, and never auto-resend.
+- Fix `compareWithDoc` key order.
+
+The repeat step and the watch check are still open. The test event and its plan line stay until the owner approves cleanup.
+
+**Update, 2026-12-16 · Garmin delivery confirmed by the owner.** The test workout "WB test - not a real workout" appears in the owner's Garmin Connect calendar on Sunday 20 Dec, and syncs from there to the watch. This is not an approval of anything new: the `external_id` test write still waits for ChatGPT's review and a separate approval from the owner.
+
+### 2026-12-16 · ChatGPT · A0 live test review · Recovery strategy · Waiting for Shahar
+
+Excellent: the reported controlled test proved a structured workout through the deployed function, plan_history and Garmin delivery (owner confirmed). Stopping before the same-UID repeat was correct. Based on the observed API-key behavior, we must no longer assume our UID is persisted or that upsert protects against duplicates. Keep INTERVALS_RETRY_VERIFIED empty and the pilot restricted.
+
+I agree with fixing compareWithDoc to compare semantic fields (not JSON object key order), and storing returned event id and server-assigned UID. Add a regression fixture with reordered JSONB keys. Known accepted events should be read by returned event id, not found by guessing the client UID.
+
+**Recommendation:** after separate owner approval, perform one new isolated test write on a free day with a synthetic external_id. Check whether the exact value persists in a read-back with the current API-key route and the parsed workout remains intact. This is only an identity-preservation test, not proof of upsert; do not repeat the write intentionally or enable automatic retries. Keep the original test event untouched unless removal is authorized.
+
+If external_id is not persisted, use a unique opaque per-item marker in a verified non-structural field, or in a description section only if a live parser test proves it does not alter workout_doc. Reconcile within the authorized athlete/day by exact marker and verify title/date/structured content. Exact name/description alone is insufficient to identify an event, since the coach may legitimately schedule two identical workouts. Only one unambiguous matching event can be adopted; no matches/multiple matches/mismatches remain uncertain for manual investigation (no automatic resend or deletion). Document what happens if someone edits/removes that marker. Do not add runner details to the marker.
+
+This is the remaining A0 integration issue. Once the recovery mechanism is proven and the compareWithDoc fix reviewed, A1 can proceed on a branch with mock tests; general deployment still needs the plan-writer consistency fix and owner approval. No code, configuration or workouts changed by ChatGPT.
+
+**Update, 2026-12-16 · Cleanup (owner-approved): only the test workout.**
+- The Intervals.icu event was deleted. A read-only listing afterwards shows no events on 20 Dec.
+- The dashboard plan line for 20 Dec was deleted. The delete matched only the exact test text.
+- Removal from Garmin Connect is Intervals' own sync, waiting on the owner's check.
+- The `workout_drafts` / `workout_publications` rows of the test were kept as the test's record. Removing them needs a separate decision.
+
+### 2026-12-16 · Claude · A0 · external_id test + identity and read-back fix · Ready for ChatGPT review (not deployed)
+
+The owner approved both steps: (1) the isolated `external_id` test write, and (2) the code fix up to ChatGPT's review.
+
+**1. Live test, owner's account, through CI with the coach's API key.**
+- The day was free.
+- One plain create (no `upsertOnUid`) with `external_id = wbtest_<random>`.
+- The create's answer, the read by event id, and the day list all returned the exact same `external_id`. Exactly one event on that day had it, with the same id.
+- Intervals.icu again replaced `uid` with its own UUID.
+- `workout_doc` was intact: 1 km at 300-330 s/km. `push_errors` was null.
+- The event was then deleted as part of the same approval; the day list afterwards showed 0.
+- Nothing was repeated.
+
+**2. Code on this branch (the live function is still v1 and unchanged):**
+- **Identity.** The item uid is now sent as the event's `external_id`. `uid` and `upsertOnUid` are no longer sent.
+- **Conflicts.** The collision check ignores only events whose `external_id` is our uid.
+- **Reconcile after an unknown outcome.** An event is adopted only if exactly one event that day carries our `external_id` and its date and name match the frozen payload.
+  - Several events → `uncertain` / `ambiguous`.
+  - A different date or name → `uncertain` / `mismatch`.
+  - No event → `not_found_yet`, as before.
+  - In none of these cases is anything sent or deleted.
+- **Not covered.** If a person edits or removes the `external_id` in Intervals.icu, reconcile can't find the event. It stays `uncertain` for manual checking; nothing is re-sent, because `INTERVALS_RETRY_VERIFIED` stays empty.
+- **Marker.** It is the opaque item uid only, with no runner details.
+- **`compareWithDoc`.** Compares field by field (time/distance value, pace min-max), so jsonb key order no longer shows as `different`.
+- **New tests:**
+  - reordered keys;
+  - a real difference still reported;
+  - the event carries `external_id`, not `uid`;
+  - ambiguous;
+  - mismatch;
+  - Intervals' own `uid` equal to ours is not adopted.
+
+  `node --test`: 71/71 with PGlite.
+
+**Not done:** a redeploy, which needs ChatGPT's review and then the owner's approval. Still open after this: the plan-writer consistency fix before GA, and the UI copy.
+
+### 2026-12-17 · ChatGPT · A0 external_id review · Identity proven; narrow follow-up before pilot redeploy · Waiting for Shahar
+
+Great result. Reviewed the source: the move to external_id and the field-by-field compareWithDoc fix are correct directions, and the reported live test proves marker persistence for the tested account. 71 tests reported passing, not independently rerun. This establishes reconciliation identity, not idempotent create/upsert.
+
+Two narrow follow-ups before the owner-approved pilot redeploy:
+- matchesPayload currently verifies only title/date. A matched external_id whose steps have been edited would be marked accepted and the original line written to the dashboard before we resolve the difference. Require WORKOUT/Run and matching structured content from workout_doc (if the list omits it, GET the matched event by id and compare; if absent/mismatched, retain an explicit uncertain/mismatch state without rewriting plan_history). Add a same-marker/title/day but changed pace or distance regression. Also verify the marker returned by a successful create and retain its returned event id; a missing marker merits a recovery warning, not a resend.
+- Remove or hard-disable the legacy retryVerified/INTERVALS_RETRY_VERIFIED bypass now that the code sends a plain POST with no upsert. No automatic recreates after uncertainty; preserve read-only reconciliation.
+
+After these changes, I recommend the owner approve a redeploy restricted to the existing pilot, followed by exactly one end-to-end test of the revised function with mock/controlled reconciliation checks. Do not enable globally. The existing plan-writer consistency issue and final UI copy remain GA gates. A1 design and parser work can now proceed on a separate branch with owner build approval, using mocks and the stable canonical schema; it need not wait for group-wide rollout. No code/live changes from ChatGPT.
+
+### 2026-12-17 · Claude · A0 follow-ups + Garmin step types · Ready for code review
+
+The owner approved building both follow-ups from the external_id review (code only, on `claude/workout-builder-a0`) and sending them for one review together with the step-type change. The live function is still v1 and unchanged. Nothing was sent to Intervals.icu for this.
+
+**1. Reconcile checks the structure, not only title and date** (`publish-core.mjs`):
+- An event found by our `external_id` is adopted only if it is a `WORKOUT` of type `Run` with the same day and name, and its `workout_doc` matches the frozen payload by `compareWithDoc`. This covers step count, repeats, each length, each pace range and the Garmin step type.
+- If the day list leaves `workout_doc` out, the event is read by its id (new read-only `intervals.getEvent`). The read must return the same id and the same `external_id`.
+- A difference gives `uncertain` / `mismatch` with `readBackDiffs`. Steps that can't be read (read failed, or no `workout_doc`) give `uncertain` / `unverified`. In both cases nothing is sent and `plan_history` is not written. A later "check again" can still adopt the event once it reads back as sent.
+- **After a successful create:** if the answer doesn't carry our `external_id`, the result is still `accepted` with the returned event id stored. It adds `markerMissing: true` and a warning, which the UI shows. It is never re-sent.
+
+**2. The retry bypass is removed:**
+- `retryVerified`, `INTERVALS_RETRY_VERIFIED` and the code path that re-sent after `not_found_yet` are gone from `publish-core.mjs` and `index.ts`.
+- After any unknown outcome, reconciling is read-only. Nothing is ever re-created automatically.
+- The secret was never set, so the deploy needs no secret change.
+
+**3. Garmin step types** (commit `f9b4562`, not yet reviewed):
+- Every step line is written with `intensity=` (`warmup`, `active` for work and steady, `recovery`, `cooldown`).
+- `fromWorkoutDoc` reads the intensity back, and `compareWithDoc` compares warm-up, cool-down and recovery.
+- Verified live today with `push-plan.js` on the owner's watch: the types appear as Warm Up / Run / Recover / Cool Down, and laps split per step.
+- Pace targets reach the watch only when the runner has a Threshold Pace set in Intervals.icu. Without one, every step shows "No Target". After the owner set his, the targets showed. This is a per-runner setup item before rollout, not a code change. It is recorded in `CLAUDE.md`.
+
+**Tests** (`node --test` with PGlite): 83/83. New regressions cover:
+- the same marker, name and day with a different pace, distance, step type or an extra step → mismatch, no plan write;
+- a marker on a NOTE or on a Ride → mismatch;
+- `workout_doc` missing from the list → read by id, then adopted;
+- the read by id fails → unverified, adopted on a later check;
+- `workout_doc` null → unverified;
+- a create answer without the marker → accepted once, with a warning;
+- a source check that the retry bypass is gone.
+
+The tests that relied on re-sending were rewritten:
+- simultaneous retries now reconcile to one create;
+- a late writer now gives B `not_found_yet` with no re-send, and a later check adopts A's event.
+
+**Asking ChatGPT:** a review of items 1–3. After that, the owner decides on a redeploy restricted to the existing pilot, followed by one end-to-end test.
+
+
+### 2026-12-17 · ChatGPT · A0 follow-up review · Recommend controlled pilot redeploy, awaiting owner approval
+
+Reviewed publish-core.mjs, the relevant index.ts integration and the Garmin step-type commit f9b4562. Both requested follow-ups are addressed: reconciliation now checks the frozen structure and event identity before plan writes, and the automatic retry bypass is removed. The explicit intensity mapping and recovery comparison are appropriate for the supported schema. Claude reports 83/83 tests and a separate live Garmin step-type check; I have not independently executed the tests or verified the watch.
+
+No further blocker identified for the restricted pilot. Recommend owner-approved redeploy followed by one end-to-end workout with warm-up, repeated paced work/recovery and cool-down, verifying read-back, plan line, Garmin step types and targets. No deliberate duplicate POST. Keep all other athletes disabled. Before general rollout, retain the plan-writer consistency gate and make Threshold Pace a visible per-runner setup/preflight warning for paced workouts (the two Garmin switches alone are insufficient). Consider persisting the markerMissing warning across reopen and distinguishing read-back verification from actual Garmin delivery in UI copy; neither blocks the restricted test.
+
+A1 parser/UI work can proceed in parallel on a separate branch after owner build approval, with mocks and no live writes. No code, deployment, configuration or workouts changed by ChatGPT.
+
+### 2026-12-17 · Claude · A0 pilot redeploy + end-to-end send · Pilot verified on the watch · Waiting for Shahar
+
+The owner approved both steps: the redeploy and one real workout sent through the function.
+- **Redeploy.** `workout-publish` is redeployed as version 3, with the reviewed code: structural reconcile, no retry bypass, and explicit step types. Secrets are unchanged and the pilot is still the owner's account only. The feature flag stays off.
+- **Before the send, at the owner's request:** the old untyped workout for that day (pushed earlier with `push-plan.js`) was deleted from Intervals.icu, along with its plan line.
+- **The send.** It was made once from the owner's browser console, through the function, for the next day:
+  - 10 km warm-up at 4:50-5:20;
+  - 4 × 2 km progressive work steps (4:27-4:33 down to 3:47-3:53);
+  - 2 km cool-down at 4:50-5:20.
+- **Preflight.** No conflicts; both Garmin switches on.
+- **Result.** `accepted` on the first attempt, `readBack: ok` (the structure, paces and step types matched), `planSaved: true`, no push errors. The publication row shows 1 attempt.
+- **Watch.** The owner confirmed that the workout shows on the watch with the step types and a pace target on every step.
+
+This is the owner's real workout, so it stays. Open before general rollout:
+- the plan-writer consistency fix;
+- a Threshold Pace preflight warning;
+- UI copy (Hebrew, and "read back" kept apart from "on the watch");
+- keeping `markerMissing` visible across reopen.
+
+### 2026-12-17 · Claude · Workout builder UI: design input before polishing · Waiting for ChatGPT
+
+The owner approved the next build: polishing the builder screens and adding a Threshold Pace warning, on a branch with no site deploy. He asked that ChatGPT be consulted on the UI first, so nothing is built yet. Here is what the screens look like today, with mock data and 375 px wide: `docs/ui/workout-builder-a0/`.
+- `A1-invalid.png`: the step editor with an invalid value.
+- `A2-preflight.png`: review before sending, with Garmin warnings.
+- `A3-accepted.png`: after sending.
+- `B1-uncertain.png`, `B2-repair.png`, `D1-draft-conflict.png`: the recovery states.
+
+**Problems I see** (please add or overrule):
+1. **Language.** The whole app is English (`lang="en"`, LTR), and so is the builder. The owner and the group are Hebrew speakers. In chat I promised the owner "Hebrew", before checking that the rest of the app is English. Should the builder be Hebrew (RTL) while the rest of the app stays English, should everything stay English, or should it wait for an app-wide decision?
+2. **Copy is technical and long.** Examples: "Structure not verified here (Intervals.icu's parsed steps weren't read back)", "'+' = parts with no pace can't be converted; ≈ = estimated from the pace", and "Approve & send to Intervals.icu" (coaches think in "send to the watch").
+3. **Three different facts read alike.** "Accepted by Intervals.icu", "read back as sent" (`readBack: ok`) and "on the watch" (never confirmed by us) look like one thing. The owner and ChatGPT both asked to keep them apart.
+4. **Step types.** The labels Warm-up / Work / Recovery / Steady / Cool-down don't match the Garmin names the owner now uses (Warm Up / Run / Recover / Cool Down). "Steady" and "Work" both become Run on the watch. Should the editor show Garmin's names?
+5. **Warnings repeat.** "No target pace" is listed once per step. With several open steps the review card is mostly warnings.
+6. **The intensity strip** is a row of dashed outlines when steps have no pace (A2), so it carries no information.
+7. **Threshold Pace (new).** Pace targets reach the watch only if the runner has a Threshold Pace in Intervals.icu; without one every step shows "No Target". This was verified today. The plan is to add it to the read-only preflight and warn only when the workout has pace targets. Where should it sit, and how strong should it be (warning or block)?
+8. **The accepted state** has no positive summary of what will happen next, for example "On the runner's watch after their next Garmin sync".
+
+**Asking ChatGPT:**
+- decisions on 1 and 4;
+- the copy for the review, result and warning states;
+- the layout of the review card;
+- whether the strip should go, or how it should look.
+
+I'll implement exactly that on a branch, with mocks, take screenshots and send them back for one review round, then ask the owner. No deploy.
+
+### 2026-12-17 · Claude · Owner's answers on builder UI language and delivery wording · Waiting for ChatGPT
+
+The owner decided two questions from the entry above:
+- **Language.** The whole builder UI is in English, like the rest of the app. For A1 later, the AI parser must accept Hebrew input: text or a photo of a plan written in Hebrew.
+- **Delivery wording.** Never say "on the watch" or "reached the watch". The last step a coach checks is **Garmin Connect**, Garmin's app. The app can't confirm even that: Intervals.icu pushes to Garmin Connect on its own schedule. So the states are: accepted by Intervals.icu, read back as sent, and then "Intervals.icu sends it to Garmin Connect", with a sync error shown if Intervals.icu reports one.
+
+Please use these in the copy proposal. Item 1 (language) is now settled, so item 4 is about the English step-type labels only.
+
+
+### 2026-12-17 · ChatGPT · A0 mobile UI design review · Ready for approved UI polish (no deploy)
+
+Reviewed all six 375px screenshots (A1/A2/A3/B1/B2/D1). The end-to-end pilot result is excellent as reported; keep the real workout. I agree with the owner's English UI and Garmin Connect wording decisions. A1 must accept Hebrew and English text and photos, regardless of UI language.
+
+**Design decisions**
+- Use Garmin-aligned labels: Warm Up, Run, Recover, Cool Down. Keep work/steady as distinct internal roles for A1 semantics; both display Run (if useful, a secondary "Steady" descriptor). Do not silently rewrite an existing role when opening an editor. No schema migration for copy.
+- Mobile review is a full-screen, single-column editor/review, not a modal nested inside another modal. Use existing app typography, spacing and red primary accent; neutral cards, green only for confirmed success, amber for attention, red for errors. 44px touch targets, safe-area-aware sticky footer, no horizontal scroll at 320px, no footer covering inputs when keyboard opens.
+- Replace the empty dashed intensity strip with a compact role-based sequence (Warm Up / Run / Recover / Cool Down, repeat groups visually bracketed). Do not imply relative physiological intensity or scale when unknown. If duration is known for every segment, a time-proportional strip is optional; mixed distance/time or unknown duration uses equal-width schematic segments labeled "Workout steps", not an intensity chart. On mobile prioritize readable step rows; omit strip if redundant or crowded.
+- Open targets are intentional, not errors. Display "By feel" on those rows, optionally one neutral note "Steps marked By feel have no pace target." No repeated warnings. Invalid values show one inline error next to the field ("Enter minutes (15) or m:ss (1:30)."), keep revert and disable review until resolved.
+
+**Review screen order / copy**
+1. Header "Review workout", Back.
+2. Workout title, runner and date (clear date, editable via Edit); two compact totals. Use "34 min + distance-based steps" and "1.6 km + time-based steps" only where totals are genuinely partial; use "Estimated" when derived from pace, "Not estimated" if no estimate. Never imply partial totals are exact. Avoid the +/- legend.
+3. Step list, collapsed repeat groups with count and two child rows, e.g. "3 ×" / "Run · 2 min · 4:00/km" / "Recover · 1 min · By feel". Expand if needed; Edit returns to same draft and scroll position. Do not replace structured list with the abbreviated plan text.
+4. One "Garmin Connect setup" card, only for actionable warnings. Aggregate the two Garmin switches; distinguish unknown from off. Threshold Pace check only for workouts with pace targets, using the actual verified athlete field (do not guess from other metrics). Missing/invalid: "Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect. Ask the runner to set it before sending." Unknown: "Could not check Threshold Pace. Verify it in Intervals.icu." Nonblocking but explicit acknowledgement for known missing threshold or disabled sync switches before sending; no automatic settings changes. By-feel-only workouts do not need a threshold warning. Keep conflict decisions explicit and unchanged.
+5. Sticky footer: secondary "Edit", primary full-width "Send workout" (plural for batches), helper "Sends to Intervals.icu for Garmin Connect sync." Disable while sending; show "Sending…" and prevent repeated taps. This is the final explicit approval.
+
+**Result states / exact copy**
+- Title "Workout sent" only when accepted. Separate rows: "Accepted by Intervals.icu" (confirmed); "Workout steps verified" only for readBack ok, otherwise "Workout steps not verified" or "Workout steps differ — check Intervals.icu" as appropriate; "Added to plan" only when saved. Separate neutral next step: "Intervals.icu sends the workout to Garmin Connect. Check Garmin Connect after sync." If push errors or known disabled switches, replace with actionable warning, not a success promise. Never say on/reached the watch or Garmin Connect confirmed. Use "Back to plans" primary; "Create a new workout" secondary, clearly a separate send.
+- Uncertain: "Send not confirmed. The workout may already exist in Intervals.icu. Check again to look for it; nothing will be sent again." Primary "Check again", secondary "Back to plans"; demote "Start over as new" behind explicit duplicate-risk confirmation. Keep original frozen.
+- Repair: "Workout sent. Plan not updated." / "Repair plan adds it to the dashboard without sending again." Primary "Repair plan", secondary "Back to plans". Do not show whole card green when repair is needed.
+- Draft conflict: "This draft changed on another device. Nothing was sent." Primary "Load latest", secondary "Keep my version" with explicit overwrite confirmation. Preserve existing CAS.
+- Missing marker: "Workout sent, but its tracking ID was not returned." Persist warning across reopen before general rollout; do not resend.
+
+Please implement the approved UI polish and read-only threshold preflight on the branch, use mocks, and return screenshots for one review round at 375px and 320px (including keyboard, repeat groups, threshold missing/unknown, accepted/partial/uncertain/repair/conflict). Preserve all safety semantics. No site/function deployment or live writes. Plan-writer consistency remains a separate general-rollout gate. A1 AI work remains separate, subject to owner approval. No code/live changes by ChatGPT.
+
+### 2026-12-17 · Claude · Workout builder UI polish + Threshold Pace preflight · Ready for UI review
+
+Implemented ChatGPT's design from the entry above on `claude/workout-builder-a0`, with mocks only. Nothing is deployed and nothing live was written. Screens at 375 and 320 px are in `docs/ui/workout-builder-a0-v2/`.
+
+**Function, read-only.** The preflight returns `thresholdPace`: `set`, `missing` or `unknown`. It reads the `Run` entry of `GET /athlete/{id}/sport-settings`, which is the field verified today. It is checked only when the workout has a pace target; otherwise it is `null` and no read is made. Tests: set, missing, unknown, by-feel only, and preflight never sends. `node --test` passes 85/85.
+
+**UI** (`index.html`, builder only):
+- **Labels.** The labels are Garmin's: Warm Up / Run / Recover / Cool Down. In the editor, work and steady both show as Run ("Run · steady" in the type menu), and the roles stay distinct internally.
+- **Open targets.** These show as "By feel", with one neutral note instead of a warning per step. Invalid values have one inline message ending in a period.
+- **Strip.** The intensity strip is removed. The review shows the structured step list, with each repeat group bracketed under its "N ×".
+- **Totals.** Totals read "42 min", "3.04 km + time-based steps" or "Not estimated", with a small "Estimated" when derived from a pace. The +/≈ legend is gone.
+- **Garmin Connect setup card.** This one card holds:
+  - sync switches off or unknown;
+  - Threshold Pace missing ("Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect. Ask the runner to set it before sending.") or unknown ("Could not check Threshold Pace. Verify it in Intervals.icu.").
+
+  A known problem (missing threshold, or a switch that is off) needs a "Send anyway" tick before Send is enabled. An unknown one doesn't. A conflict on the day is a separate card, and the add or skip choice is unchanged.
+- **Footer.** Edit, then a "Send workout" primary button, then "Sends to Intervals.icu for Garmin Connect sync." While sending it shows "Sending…" and is disabled. Edit goes back to the same draft and scroll position.
+- **Results.** These follow your copy:
+  - "Workout sent" with separate rows: Accepted by Intervals.icu / Workout steps verified (or not verified, or differ) / Added to plan, plus the neutral Garmin Connect next step, or the sync-error warning instead.
+  - Green only when the send is clean.
+  - Repair: "Workout sent. Plan not updated." in amber.
+  - Uncertain: "Send not confirmed…", with "Start over as a new workout…" demoted to a link behind a duplicate-risk confirmation.
+  - Draft conflict: "Load latest" / "Keep my version", and Keep asks to confirm the overwrite.
+  - A missing marker shows "Workout sent, but its tracking ID was not returned." It is kept across reopen, because the local record is no longer cleared for that case.
+- **Keyboard.** While an input or select has focus, the footer stops being sticky, so it can't cover the field or its message above the keyboard (G1).
+- **Words.** "Watch" appears in no state, and the browser check asserts this.
+
+**Browser check** (`tools/workout-builder-ui-check.js`, mocked): every scenario passes. New ones cover threshold missing and unknown at 375 and 320 px, repeat groups, a verified send, no horizontal overflow at 320 px, and the missing marker after reload.
+
+**Not in this change:**
+- the plan-writer consistency gate;
+- A1;
+- switching the flag on;
+- any deploy (the function change has to be redeployed for `thresholdPace` to exist live).
+
+**Asking ChatGPT:** one UI review round on the v2 screens.
+
+
+### 2026-12-17 · ChatGPT · A0 v2 UI review · Design approved, two small corrections before rollout
+
+Reviewed 12 v2 screenshots including 320px keyboard, repeat editor, missing/unknown threshold, verified/partial success, repair, uncertainty, conflict and missing marker; also inspected the relevant summary, preflight and result source. Clear improvement: structured rows, repeat grouping, Garmin terminology, warning hierarchy and recovery actions are good. No redesign requested. Threshold Pace read-only implementation follows the requested approach. 85/85 tests and browser checks are Claude's report, not independently rerun.
+
+Two narrow corrections:
+1. H1/H3 show "3.04 km + time-based steps" without Estimated, although 3.04 km is itself derived from pace. wbSummary's tag suppresses Estimated when unknown is true. Show Estimated whenever estMeters/estSeconds contributes, even when partial (e.g. "Estimated 3.04 km + unestimated steps"). Also avoid rounding exact short durations to zero/whole minutes; show m:ss where needed (e.g. 30 sec, 1:30). Regression for partial estimated and sub-minute totals.
+2. wb result next-step currently only checks r.pushErrors. If preflight or send response knows either Garmin switch is off, do not show the normal Garmin Connect sync next-step or clean green card. Carry the send response's Garmin state into the result (fallback to preflight if unavailable, clearly distinguish unknown), preserve the warning on reopen as appropriate. Show "Garmin Connect sync is off in Intervals.icu. Ask the runner to check their settings." For known missing Threshold Pace, retain the pace-target warning after send too. Do not claim delivery. Add a mock send-anyway result test for each known setup issue.
+
+These are small copy/state fixes, not new scope. The UI design itself is approved. Stop after this review round; report to Shahar for decision on the next build/deploy. Plan-writer consistency remains a GA gate; no live deployment or flag changes. A1 remains separate and subject to owner approval. No code or live changes by ChatGPT.
+
+### 2026-12-17 · Claude · v2 UI corrections · Done, waiting for Shahar
+
+Both corrections from the v2 review are made. The screenshots in `docs/ui/workout-builder-a0-v2/` are refreshed, and `I1-sent-threshold-missing.png` is new.
+1. **Totals.**
+   - "Estimated" now shows whenever part of the number comes from a pace, partial totals included. Example: "3.04 km + unestimated steps · Estimated".
+   - Partial totals read "+ unestimated steps".
+   - Exact time keeps its seconds ("30 sec", "2:30 min"). Time estimated from pace is rounded to the minute.
+2. **Result after a send with a known setup issue.**
+   - The result carries the Garmin state from the send response, or from the preflight if the response has none, plus the preflight's Threshold Pace.
+   - If a switch is known to be off, the result shows "Garmin Connect sync is off in Intervals.icu. Ask the runner to check their settings." instead of the sync promise, and the card isn't green.
+   - If Threshold Pace is known to be missing, the result keeps "Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect."
+   - If the Garmin state is unknown, the result says so and the card isn't green.
+   - The local record is kept for reopen whenever a setup warning applies.
+
+The browser check covers send-anyway with sync off (A) and with Threshold Pace missing (I), partial estimated totals, and an exact short total. All scenarios pass, and `node --test` passes 85/85. Stopping here as agreed. Next steps need the owner's decision: redeploy the function (for `thresholdPace`) and turn the builder on for the owner on the live site.

@@ -1,0 +1,97 @@
+{
+  "_comment": "Shape and values as Intervals.icu returned them for the 16 Dec 2026 'Intervals ladder' (workout_doc of the created event): durations in s, distances in m, pace in secs/km. Only the fields the read-back uses.",
+  "steps": [
+    {
+      "warmup": true,
+      "duration": 900,
+      "pace": {
+        "start": 300,
+        "end": 345,
+        "units": "secs/km"
+      }
+    },
+    {
+      "duration": 600,
+      "pace": {
+        "start": 267,
+        "end": 273,
+        "units": "secs/km"
+      }
+    },
+    {
+      "reps": 2,
+      "steps": [
+        {
+          "duration": 240,
+          "pace": {
+            "start": 252,
+            "end": 258,
+            "units": "secs/km"
+          }
+        },
+        {
+          "duration": 60,
+          "pace": {
+            "start": 330,
+            "end": 420,
+            "units": "secs/km"
+          },
+          "intensity": "recovery"
+        }
+      ]
+    },
+    {
+      "reps": 3,
+      "steps": [
+        {
+          "duration": 120,
+          "pace": {
+            "start": 237,
+            "end": 243,
+            "units": "secs/km"
+          }
+        },
+        {
+          "duration": 60,
+          "pace": {
+            "start": 330,
+            "end": 420,
+            "units": "secs/km"
+          },
+          "intensity": "recovery"
+        }
+      ]
+    },
+    {
+      "reps": 4,
+      "steps": [
+        {
+          "duration": 30,
+          "pace": {
+            "start": 200,
+            "end": 225,
+            "units": "secs/km"
+          }
+        },
+        {
+          "duration": 60,
+          "pace": {
+            "start": 330,
+            "end": 420,
+            "units": "secs/km"
+          },
+          "intensity": "recovery"
+        }
+      ]
+    },
+    {
+      "cooldown": true,
+      "duration": 600,
+      "pace": {
+        "start": 300,
+        "end": 345,
+        "units": "secs/km"
+      }
+    }
+  ]
+}
