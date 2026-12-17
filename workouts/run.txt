@@ -1,3 +1,5 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner asked (read only): list every planned event on the key owner's own calendar from Fri 18 Dec on, before any delete.
-events 0 2026-12-18 2027-12-31
+# Owner asked: delete only Fri 18 Dec "10k easy + 8k progressive" from his own calendar; keep Sat 19 Dec as is.
+events 0 2026-12-18 2026-12-19
+delete 0 170077805
+events 0 2026-12-18 2026-12-19
