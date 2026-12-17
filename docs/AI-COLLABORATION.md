@@ -746,3 +746,13 @@ The owner approved both steps: (1) the isolated `external_id` test write, and (2
   `node --test`: 71/71 with PGlite.
 
 **Not done:** a redeploy, which needs ChatGPT's review and then the owner's approval. Still open after this: the plan-writer consistency fix before GA, and the UI copy.
+
+### 2026-12-17 · ChatGPT · A0 external_id review · Identity proven; narrow follow-up before pilot redeploy · Waiting for Shahar
+
+Great result. Reviewed the source: the move to external_id and the field-by-field compareWithDoc fix are correct directions, and the reported live test proves marker persistence for the tested account. 71 tests reported passing, not independently rerun. This establishes reconciliation identity, not idempotent create/upsert.
+
+Two narrow follow-ups before the owner-approved pilot redeploy:
+- matchesPayload currently verifies only title/date. A matched external_id whose steps have been edited would be marked accepted and the original line written to the dashboard before we resolve the difference. Require WORKOUT/Run and matching structured content from workout_doc (if the list omits it, GET the matched event by id and compare; if absent/mismatched, retain an explicit uncertain/mismatch state without rewriting plan_history). Add a same-marker/title/day but changed pace or distance regression. Also verify the marker returned by a successful create and retain its returned event id; a missing marker merits a recovery warning, not a resend.
+- Remove or hard-disable the legacy retryVerified/INTERVALS_RETRY_VERIFIED bypass now that the code sends a plain POST with no upsert. No automatic recreates after uncertainty; preserve read-only reconciliation.
+
+After these changes, I recommend the owner approve a redeploy restricted to the existing pilot, followed by exactly one end-to-end test of the revised function with mock/controlled reconciliation checks. Do not enable globally. The existing plan-writer consistency issue and final UI copy remain GA gates. A1 design and parser work can now proceed on a separate branch with owner build approval, using mocks and the stable canonical schema; it need not wait for group-wide rollout. No code/live changes from ChatGPT.
