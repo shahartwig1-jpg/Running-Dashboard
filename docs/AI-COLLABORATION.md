@@ -1090,3 +1090,68 @@ Shahar approved the mockups and asked for this report before any code. It was ch
 - workout pushes;
 - the flag;
 - A1.
+
+### 2026-12-17 · Claude · Plans workspace built (branch only) · Ready for review
+
+Shahar approved the build after the linkage report. It was built on `claude/workout-builder-a0` and only shows when `wbEnabled()` is true: the coach plus the builder preview (`?wbpreview=1`) or the flag, which stays false. With the gate off, the old Plans sheet and header button are unchanged.
+
+**What changed in `index.html`:**
+- **Entry point.** "Plans" is in the section nav (next to This week / Races / Runs) for the coach. The header "📝 Plans" button is hidden while the workspace is on.
+- **Layout.**
+  - The workspace is a full-screen page: the overlay with the class `ws`, so the dashboard keeps its state underneath.
+  - The header row has "‹ Dashboard", Training plans, the runner select and one red "+ Add".
+  - The week row has ‹ range › / This week, plus Shared plan entry and Edit week.
+  - Desktop shows a 7-column calendar. At 1050 px and below it is a day agenda.
+  - Today has a red outline and chip. Past days are muted.
+  - Cards are: Plan entry, Rest, and Structured workout with its status (Draft · not sent / Sent to Intervals.icu / Check send / Plan update needed / Not sent).
+- **Data.**
+  - Read-only `workout_drafts` and `workout_publications` for the shown runner, under the coach's RLS.
+  - The rules are the ones in the linkage report:
+    - cards come only from rows;
+    - a generated line is hidden only when it is an exact " + " part of the text;
+    - a coach-edited line stays as text;
+    - a local, unsent builder record shows as a Draft.
+  - If the load fails, the plan text is still shown, with a retry.
+- **+ Add.** A menu with the date picker: today or the selected day, otherwise "Pick a date" with both options disabled until a date is picked. The two options are Plan entry and Structured workout. On the phone it is a bottom sheet. Each day also has a quiet "+".
+- **Day detail.**
+  - It shows the step list, totals and status.
+  - It offers Continue draft / Open workout, and "+ Plan entry" or "Edit plan entry".
+  - For a sent or uncertain workout that has no local record: "Open this workout on the device it was sent from, or check it in Intervals.icu."
+- **Plan entry.** One day's free text. The save uses the `wb_save_plan_days` CAS for that day only. A conflict shows the newer text.
+- **Edit week.**
+  - It is a 7-textarea grid and marks the changed days.
+  - Cancel or leave asks before discarding changes.
+  - The save goes through CAS. On a conflict nothing is written: the conflicting days show the newer text, the other edits stay, and a second save sends only what is still changed.
+- **Shared plan entry.**
+  - Same behavior as before: it writes the day's text for the checked runners.
+  - The copy now says so: "Replaces the plan text of N runners on <day>. Does not send to Garmin Connect."
+- **The builder.**
+  - It is unchanged.
+  - It opens as a subview: centered, 680 px max.
+  - Back and "Back to plans" return to the workspace with the same runner, week and day, and reload the structured data.
+
+**Checks:**
+- `node --test`: 85/85.
+- `tools/workout-builder-ui-check.js`: all earlier scenarios updated to open the builder through the workspace. New scenario J runs at 1280 / 375 / 320 px and covers:
+  - the linkage rules;
+  - statuses;
+  - the day detail;
+  - the + Add default;
+  - plan entry CAS;
+  - builder round-trip with the day kept;
+  - shared copy;
+  - unsaved-edit guard;
+  - no horizontal overflow;
+  - no "watch".
+
+  Errors: none.
+- Screenshots: `docs/ui/plans-workspace/`.
+
+**Not done:**
+- No DB change.
+- No deploy.
+- No merge to master.
+- No flag change.
+- No workout push.
+- A1 is not included.
+- The plan-writer consistency gate is still open before general rollout.

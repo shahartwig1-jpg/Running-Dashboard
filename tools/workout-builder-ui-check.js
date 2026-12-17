@@ -9,7 +9,7 @@ const assert = require("assert");
   const errors = [];
   const log = (...a) => console.log(...a);
 
-  async function page(width = 375, height = 760) {
+  async function page(width = 375, height = 760, opts = {}) {
     const S = {
       draft: null, // server's workout_drafts row
       pub: null,   // server's workout_publications row for GET
@@ -18,6 +18,7 @@ const assert = require("assert");
       preflight: { garmin: { uploadWorkouts: true, training: true }, conflicts: [], thresholdPace: null },
       rpc: null,   // wb_save_plan_days response
       calls: { fn: [], drafts: [], rpc: [], notify: [] },
+      ws: opts.ws || null, plan: opts.plan || null,
     };
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, serviceWorkers: "block" });
     await ctx.addInitScript(() => {
@@ -34,6 +35,10 @@ const assert = require("assert");
       if (url.startsWith("http://localhost:8371")) return route.continue();
       if (url.includes("/rest/v1/runners")) return route.fulfill({ json: [{ id: "i1", name: "Runner A", device: "Garmin" }, { id: "i2", name: "Runner B", device: "Coros" }] });
       if (url.includes("/rest/v1/roles")) return route.fulfill({ json: [{ email: "coach@example.com", role: "coach" }] });
+      if (S.ws && url.includes("athlete_id=eq.") && url.includes("/rest/v1/workout_drafts")) return route.fulfill({ json: S.ws.drafts });
+      if (S.ws && url.includes("athlete_id=eq.") && url.includes("/rest/v1/workout_publications")) return route.fulfill({ json: S.ws.pubs });
+      if (S.plan && url.includes("/rest/v1/plan_history") && m === "GET") return route.fulfill({ json: S.plan });
+      if (url.includes("/rest/v1/plan_history") && m === "POST") { S.calls.planPost = (S.calls.planPost || []).concat([body()]); return route.fulfill({ status: 201, json: [] }); }
       if (url.includes("/rest/v1/workout_drafts")) {
         S.calls.drafts.push({ m, url, body: body() });
         if (m === "POST") { S.draft = { id: "11111111-1111-1111-1111-111111111111", version: 1, items: body().items }; return route.fulfill({ json: [{ id: S.draft.id, version: 1 }] }); }
@@ -61,14 +66,15 @@ const assert = require("assert");
       return route.fulfill({ status: 404, body: "" });
     });
     await p.goto("http://localhost:8371/");
-    await p.waitForSelector("#plansBtn", { state: "visible", timeout: 15000 });
+    await p.waitForSelector("[data-plans]", { state: "visible", timeout: 15000 });
     p.S = S;
     return p;
   }
   const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png` });
   const openDay = async (p, i) => {
-    if (!(await p.$("[data-wb-day]"))) { await p.click("#plansBtn"); await p.waitForSelector("[data-wb-day]"); }
-    await (await p.$$("[data-wb-day]"))[i].click();
+    if (!(await p.$("#wsRoot"))) { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); }
+    await p.locator(`[data-ws-add="${i}"]:visible`).click();
+    await p.click("#wsAddWo");
     await p.waitForSelector("#wbRoot");
   };
   const tab = async (p, sel) => p.press(sel, "Tab");
@@ -134,7 +140,9 @@ const assert = require("assert");
     log("A send bound to reviewed version:", JSON.stringify(p.S.calls.fn.filter(c => !c.preflight).map(c => ({ v: c.version, collision: c.collision || null }))), "server version", p.S.draft.version, "reviewed", draftVersion);
     await shot(p, "A3-accepted");
     await p.click("#wbBack");
-    log("A plan row = server text:", (await p.textContent(".plan-row:nth-child(4) .plan-text")).trim());
+    await p.waitForSelector("#wsRoot");
+    const wed = (await p.textContent('.ws-agenda [data-ws-day="3"]')).replace(/\s+/g, " ");
+    log("A back in the Plans workspace: Wed shows the server text and the sent card:", /Server text: Long run \+ Ladder/.test(wed), /Sent to Intervals.icu/.test(wed));
     log("A notify for runner:", JSON.stringify(p.S.calls.notify.map(n => n.ownerIds)));
     log("A setup warning kept for reopen (local record kept):", await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("wb.draft")).length === 1));
     await p.context().close();
@@ -148,14 +156,14 @@ const assert = require("assert");
     await p.click("#wbSend"); await p.waitForSelector(".wb-status.bad");
     log("B 500 shown as not confirmed:", /Send not confirmed/.test(await p.textContent(".wb-status")), "| Edit offered:", !!(await p.$("#wbEdit")), "| start-over offered:", !!(await p.$("#wbStartOver")), "| no auto-resend promise:", /nothing will be sent again/.test(await p.textContent(".wb-status")), "| button:", (await p.textContent("#wbSend")).trim());
     await shot(p, "B1-uncertain");
-    await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
+    await p.reload(); await p.waitForSelector("[data-plans]", { state: "visible" });
     await openDay(p, 3);
     log("B after reload: still locked + Check again:", /Send not confirmed/.test(await p.textContent("#wbRoot")), (await p.textContent("#wbSend")).trim());
     p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: false, planError: "x" }], garmin: { uploadWorkouts: true, training: true } } });
     await p.click("#wbSend"); await p.waitForSelector("text=Plan not updated");
     log("B accepted, plan not saved -> Repair:", (await p.textContent("#wbSend")).trim(), "| draft kept:", await p.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("wb.draft"))));
     await shot(p, "B2-repair");
-    await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
+    await p.reload(); await p.waitForSelector("[data-plans]", { state: "visible" });
     p.S.pub = { status: "accepted", plan_saved: false };
     await openDay(p, 3);
     await p.waitForSelector("#wbSend");
@@ -272,7 +280,7 @@ const assert = require("assert");
     p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: true, readBack: "ok", markerMissing: true, warning: "x", plan: { weekStart: "WK", weekday: 3, text: "Marker" } }], garmin: null } });
     p.S.fn[0].json.results[0].plan.weekStart = await p.evaluate(() => PD.planWeekKey(PD.sundayOf(wb.item.date)));
     await p.click("#wbSend"); await p.waitForSelector("text=tracking ID was not returned");
-    await p.reload(); await p.waitForSelector("#plansBtn", { state: "visible" });
+    await p.reload(); await p.waitForSelector("[data-plans]", { state: "visible" });
     p.S.pub = { status: "accepted", plan_saved: true };
     await openDay(p, 3); await p.waitForSelector(".wb-status");
     log("H missing marker kept across reopen:", /tracking ID was not returned/.test(await p.textContent(".wb-status")));
@@ -298,17 +306,21 @@ const assert = require("assert");
   // ---------------------------------------------------------------- F: Plans editor compare-and-set
   {
     const p = await page(375);
-    await p.click("#plansBtn"); await p.waitForSelector("#planEditBtn");
-    await p.click("#planEditBtn");
-    const inputs = await p.$$(".plan-edit-input[data-day]");
+    log("F header Plans button hidden while the workspace is on:", !(await p.isVisible("#plansBtn")));
+    await p.click("[data-plans]"); await p.waitForSelector("#wsEditWeek");
+    await p.click("#wsEditWeek");
+    const inputs = await p.$$(".ws-edit textarea");
     await inputs[1].fill("Easy 8k");
     await inputs[3].fill("Coach edit");
     p.S.rpc = { ok: false, conflicts: [3], days: ["", "", "", "Workout added meanwhile", "", "", ""] };
-    await p.click("#planSaveBtn");
-    await p.waitForSelector("#planSaveStatus:has-text('Not saved')");
-    const vals = await p.$$eval(".plan-edit-input[data-day]", els => els.map(e => e.value));
-    log("F conflict: message:", (await p.textContent("#planSaveStatus")).trim());
+    await p.click("#wsSaveWeek");
+    await p.waitForSelector("#wsEditNote:has-text('Not saved')");
+    const vals = await p.$$eval(".ws-edit textarea", els => els.map(e => e.value));
+    log("F conflict: message:", (await p.textContent("#wsEditNote")).trim());
     log("F Wed shows newer text, Mon edit kept:", JSON.stringify([vals[1], vals[3]]), "| sent only changed days:", JSON.stringify(p.S.calls.rpc[0].p_days.map(d => d.weekday)));
+    p.S.rpc = { ok: true, conflicts: [], days: ["", "Easy 8k", "", "Workout added meanwhile", "", "", ""] };
+    await p.click("#wsSaveWeek"); await p.waitForSelector(".ws-agenda");
+    log("F second save sends only Mon, expecting the newer Wed untouched:", JSON.stringify(p.S.calls.rpc[1].p_days));
     await shot(p, "F1-plan-cas");
     await p.context().close();
   }
@@ -325,6 +337,73 @@ const assert = require("assert");
     const overflow = await p.evaluate(() => { const s = document.getElementById("sheet"); return s.scrollWidth - s.clientWidth; });
     log("G 320px action bar with keyboard:", JSON.stringify(bar), "overflow:", overflow);
     await shot(p, "G1-320-invalid");
+    await p.context().close();
+  }
+
+  // ---------------------------------------------------------------- J: Plans workspace (mixed week, linkage rules, add, entry, shared)
+  for (const [w, h, tag] of [[1280, 900, "desktop"], [375, 800, "375"], [320, 700, "320"]]) {
+    // A fixed week in the page's own clock: the page's TODAY comes from data; use its week key at runtime.
+    const p0 = await page(w, h);
+    const wk = await p0.evaluate(() => { const pw = planWeek(0); return { key: pw.key, sun: pw.sunday, days: [...Array(7).keys()].map(i => PD.addDays(pw.sunday, i)), today: israelWeekday() }; });
+    await p0.context().close();
+    const st = (role, sec, pace) => ({ kind: "step", role, length: { type: "time", seconds: sec }, target: pace ? { type: "pace", min: pace[0], max: pace[1] } : { type: "open" } });
+    const ladder = { title: "Ladder", date: wk.days[2], steps: [st("warmup", 900), { kind: "repeat", reps: 4, steps: [st("work", 240, [252, 258]), st("recovery", 60)] }, st("cooldown", 600)] };
+    const hills = { title: "Hills", date: wk.days[5], steps: [st("warmup", 900), { kind: "repeat", reps: 8, steps: [st("work", 60), st("recovery", 120)] }, st("cooldown", 600)] };
+    const longRun = { title: "Long run", date: wk.days[6], steps: [{ kind: "step", role: "steady", length: { type: "distance", meters: 22000 }, target: { type: "pace", min: 300, max: 320 } }] };
+    const line = it => `${it.title}: generated line`;
+    const pubs = [
+      { item_uid: "wb_aaaaaaaaaaaa", draft_id: "d1", day: ladder.date, payload: ladder, status: "accepted", plan_saved: true, plan_text: line(ladder), intervals_event_id: "1" },
+      { item_uid: "wb_bbbbbbbbbbbb", draft_id: "d1", day: hills.date, payload: hills, status: "uncertain", plan_saved: false, plan_text: null, intervals_event_id: null },
+      { item_uid: "wb_cccccccccccc", draft_id: "d1", day: longRun.date, payload: longRun, status: "accepted", plan_saved: true, plan_text: line(longRun), intervals_event_id: "2" },
+    ];
+    const draftItem = { uid: "wb_dddddddddddd", date: wk.days[4], title: "Tempo draft", steps: [st("warmup", 600), st("work", 1200, [250, 260]), st("cooldown", 600)] };
+    const drafts = [{ id: "d1", version: 3, items: [{ uid: "wb_aaaaaaaaaaaa", ...ladder }, draftItem] }];
+    const text = ["Easy 10 km", "Rest", `Warm legs + ${line(ladder)}`, "Easy 8 km + strides", "Gym in the evening", "", `${line(longRun)} (edited by coach)`];
+    const plan = text.map((t, i) => ({ ownerId: "i1", weekStart: wk.key, weekday: i, text: t })).filter(r => r.text);
+    const p = await page(w, h, { ws: { drafts, pubs }, plan });
+    await p.click("[data-plans]"); await p.waitForSelector("#wsRoot");
+    await p.waitForFunction(() => ws.data && ws.data.loaded); await p.waitForTimeout(700); // the splash has faded
+    const view = tag === "desktop" ? ".ws-cal" : ".ws-agenda";
+    const dayText = async i => (await p.textContent(`${view} [data-ws-day="${i}"]`)).replace(/\s+/g, " ");
+    const d = await Promise.all([0, 1, 2, 4, 5, 6].map(dayText));
+    log(`J ${tag} Tue: sent card + text without its generated line:`, /Sent to Intervals.icu/.test(d[2]), /Warm legs/.test(d[2]), !/generated line/.test(d[2]));
+    log(`J ${tag} Thu: draft card from the server draft + plan entry:`, /Tempo draft/.test(d[3]) && /Draft · not sent/.test(d[3]), /Gym in the evening/.test(d[3]));
+    log(`J ${tag} Fri: uncertain publication = Check send:`, /Check send/.test(d[4]));
+    log(`J ${tag} Sat: coach-edited line kept intact as text:`, /generated line \(edited by coach\)/.test(d[5]), /Sent to Intervals.icu/.test(d[5]));
+    log(`J ${tag} Mon Rest card, no 'watch':`, /Rest/.test(d[1]), !/watch/i.test(await p.textContent("#wsRoot")));
+    const ov = await p.evaluate(() => document.getElementById("sheet").scrollWidth - document.getElementById("sheet").clientWidth);
+    log(`J ${tag} horizontal overflow:`, ov);
+    await p.screenshot({ path: `${OUT}/J-${tag}-week.png` });
+    // the day's detail
+    await p.click(`${view} [data-ws-day="4"] .ws-entries`);
+    await p.waitForSelector("#wsDetail");
+    log(`J ${tag} day detail: Continue draft offered:`, (await p.textContent("#wsOpenWo")).trim());
+    await p.screenshot({ path: `${OUT}/J-${tag}-day.png` });
+    // + Add with no day picked on another week: date must be chosen first
+    await p.click("#wsAdd");
+    log(`J ${tag} + Add: defaults to the selected day, both options:`, await p.$eval("#wsAddDay", e => e.value), !!(await p.$("#wsAddText")), !!(await p.$("#wsAddWo")));
+    await p.screenshot({ path: `${OUT}/J-${tag}-add.png` });
+    // plan entry for one day: only that day is sent, with what was loaded as expected
+    await p.click("#wsAddText"); await p.waitForSelector("#wsEntryText");
+    await p.fill("#wsEntryText", "Gym + core");
+    p.S.rpc = { ok: true, conflicts: [], days: text.map((t, i) => i === 4 ? "Gym + core" : t) };
+    await p.click("#wsEntrySave"); await p.waitForSelector(view);
+    log(`J ${tag} plan entry saved via CAS for Thu only:`, JSON.stringify(p.S.calls.rpc.at(-1).p_days));
+    // structured workout from the day opens the builder; Back returns to the workspace with the same day selected
+    await p.click(`${view} [data-ws-day="3"] .ws-entries`); await p.click("#wsDayWo"); await p.waitForSelector("#wbRoot");
+    log(`J ${tag} builder opened for Wed:`, await p.evaluate(() => wb.item.date) === wk.days[3]);
+    await p.click("#wbClose"); await p.waitForSelector("#wsDetail");
+    log(`J ${tag} back in the workspace, Wed still selected:`, await p.evaluate(() => ws.day) === 3);
+    // shared plan entry
+    await p.click("#wsShared"); await p.waitForSelector("#wsSharedText");
+    log(`J ${tag} shared: says it replaces text and doesn't send:`, (await p.textContent("#wsSharedInfo")).trim());
+    if (tag !== "320") await p.screenshot({ path: `${OUT}/J-${tag}-shared.png` });
+    await p.click("#wsDone"); await p.click("#wsEditWeek"); await p.waitForSelector(".ws-edit");
+    await (await p.$$(".ws-edit textarea"))[0].fill("Easy 12 km");
+    await p.screenshot({ path: `${OUT}/J-${tag}-edit.png` });
+    p.S.onDialog = dlg => { p.S.asked = dlg.message(); dlg.dismiss(); };
+    await p.click("#wsCancel");
+    log(`J ${tag} unsaved week edit asks before leaving:`, p.S.asked, !!(await p.$(".ws-edit")));
     await p.context().close();
   }
 

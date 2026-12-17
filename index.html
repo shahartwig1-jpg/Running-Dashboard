@@ -380,6 +380,110 @@
   .group-line:hover { border-color: var(--baseline); }
   @media (max-width: 600px) { .hero.compact { height: 150px; } }
 
+
+  /* Plans workspace (coach, builder preview on): the sheet becomes a full-screen page. */
+  #overlay.ws { background: var(--page); }
+  #overlay.ws .sheet { inset: 0; width: 100%; border: 0; background: var(--page); padding: 20px 24px; }
+  #wsRoot { padding-bottom: 20px; }
+  #overlay.ws .sheet > * { max-width: 1200px; margin-inline: auto; }
+  #overlay.ws .wb { max-width: 680px; }
+  #overlay.ws .sheet > .sheet-head { max-width: 1200px; }
+  .ws-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .ws-top h2 { font-size: 22px; font-weight: 650; margin: 0 6px 0 0; }
+  .ws-top .grow, .ws-week .grow { flex: 1; }
+  .ws-btn { font: inherit; font-size: 14px; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .ws-btn:hover { border-color: var(--baseline); }
+  .ws-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .ws-btn.ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+  .ws-btn.icon { width: 40px; justify-content: center; padding: 0; }
+  .ws-btn:disabled { opacity: .5; cursor: default; }
+  .ws-sel { font: inherit; min-height: 40px; min-width: 220px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); padding: 0 12px; }
+  .ws-week { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .ws-range { font-weight: 600; margin: 0 6px; }
+  .ws-range small { color: var(--text-muted); font-weight: 400; margin-inline-start: 6px; }
+  .ws-note { border: 1px solid var(--grid); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; background: var(--surface-1); color: var(--text-secondary); font-size: 13px; }
+  .ws-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--grid); border-radius: 14px; overflow: hidden; background: var(--surface-1); }
+  .ws-col { border-inline-start: 1px solid var(--grid); min-height: 340px; display: flex; flex-direction: column; cursor: pointer; }
+  .ws-col:first-child { border-inline-start: 0; }
+  .ws-ch { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px; border-bottom: 1px solid var(--grid); }
+  .ws-ch b { font-size: 13px; }
+  .ws-ch .d { margin-inline-start: auto; font-size: 12px; color: var(--text-muted); }
+  .ws-col.past .ws-ch b { color: var(--text-muted); }
+  .ws-col.past .ws-entries, .ws-day.past .ws-entries { opacity: .72; }
+  .ws-col.today, .ws-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+  .ws-col.picked, .ws-day.picked { background: var(--page); }
+  .ws-chip { font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; background: var(--accent); color: #fff; }
+  .ws-entries { padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .ws-plus { font: inherit; margin: 0 8px 8px; height: 32px; border: 1px dashed var(--grid); border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+  .ws-plus:hover { color: var(--accent); border-color: var(--accent); }
+  .ws-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px 9px; background: var(--page); text-align: start; }
+  .ws-card .k { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); font-weight: 650; margin-bottom: 3px; }
+  .ws-card .t { font-weight: 600; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .ws-card.text .t { font-weight: 500; }
+  .ws-card .s { font-size: 12px; color: var(--text-secondary); margin-top: 4px; line-height: 1.35; overflow-wrap: anywhere; }
+  .ws-card .m { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+  .ws-card.rest { background: transparent; border-style: dashed; }
+  .ws-card.rest .t { color: var(--text-secondary); font-weight: 500; }
+  .ws-st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; margin-top: 6px; border-radius: 6px; padding: 2px 6px; color: var(--text-secondary); background: var(--grid); }
+  .ws-st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .ws-st.sent { color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .ws-st.attn { color: #8a5300; background: rgba(176,120,0,.13); }
+  :root[data-theme="dark"] .ws-st.attn { color: #e0a040; }
+  .ws-none { font-size: 12px; color: var(--text-muted); padding: 4px 2px; }
+  .ws-detail { margin-top: 16px; border: 1px solid var(--grid); border-radius: 14px; background: var(--surface-1); padding: 16px 18px; }
+  .ws-detail h3 { margin: 0; }
+  .ws-detail .sub { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+  .ws-detail .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 14px; }
+  .ws-detail .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .ws-detail .msg { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+  .ws-pop-wrap { position: relative; }
+  .ws-pop { position: absolute; inset-inline-end: 0; top: 46px; z-index: 5; width: 340px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 8px; }
+  .ws-pop .ctx { font-size: 13px; color: var(--text-secondary); padding: 6px 8px 10px; border-bottom: 1px solid var(--grid); margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .ws-opt { font: inherit; display: block; width: 100%; text-align: start; border: 0; background: transparent; border-radius: 8px; padding: 10px; cursor: pointer; color: var(--text-primary); }
+  .ws-opt:hover, .ws-opt:focus-visible { background: var(--page); }
+  .ws-opt b { display: block; font-size: 14px; }
+  .ws-opt span { font-size: 12px; color: var(--text-secondary); }
+  .ws-edit { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .ws-edit label { font-size: 12px; font-weight: 600; }
+  .ws-edit label span { color: var(--text-muted); font-weight: 400; margin-inline-start: 4px; }
+  .ws-edit textarea, .ws-panel textarea, .ws-panel select { font: inherit; width: 100%; margin-top: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); padding: 8px; }
+  .ws-edit textarea { min-height: 120px; resize: vertical; }
+  .ws-edit textarea.changed { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .ws-save { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+  .ws-save .note { color: var(--text-secondary); font-size: 13px; margin-inline-end: auto; }
+  .ws-panel { border: 1px solid var(--grid); border-radius: 14px; background: var(--surface-1); padding: 18px; max-width: 640px; }
+  .ws-panel .sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .ws-fld { margin-top: 14px; }
+  .ws-fld > b { display: block; font-size: 12px; margin-bottom: 4px; }
+  .ws-who { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ws-who label { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .ws-info { margin-top: 14px; border-radius: 10px; background: var(--page); padding: 10px 12px; font-size: 13px; color: var(--text-secondary); }
+  .ws-crumb { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--text-muted); font-size: 13px; }
+  .ws-agenda { display: none; flex-direction: column; gap: 10px; }
+  .ws-day { border: 1px solid var(--grid); border-radius: 12px; background: var(--surface-1); padding: 10px 12px; cursor: pointer; }
+  .ws-day .ah { display: flex; align-items: center; gap: 8px; }
+  .ws-day .ah span { color: var(--text-muted); font-size: 13px; }
+  .ws-day .ah .ws-chip { color: #fff; }
+  .ws-day .ah .ws-plus { margin: 0 0 0 auto; width: 44px; height: 36px; border-style: solid; font-size: 18px; }
+  .ws-day .ws-entries { padding: 8px 0 0; }
+  @media (max-width: 1050px) { .ws-cal { display: none; } .ws-agenda { display: flex; } .ws-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) {
+    #overlay.ws .sheet { padding: 14px 20px 20px; }
+    .ws-top h2 { font-size: 18px; flex: 1; }
+    .ws-top .ws-sel { order: 5; width: 100%; min-width: 0; }
+    .ws-top .grow { display: none; }
+    .ws-week .ws-range { flex: 1 0 calc(100% - 96px); text-align: center; margin: 0; }
+    .ws-top h2 { white-space: nowrap; }
+    .ws-top .lbl { display: none; }
+    .ws-week .ws-range small { display: block; margin: 0; }
+    .ws-week .secondary { flex: 1 1 40%; justify-content: center; order: 5; }
+    .ws-week .grow { display: none; }
+    .ws-pop { position: fixed; inset: auto 10px 10px 10px; width: auto; top: auto; box-shadow: 0 -8px 40px rgba(0,0,0,.25); }
+    .ws-edit { grid-template-columns: 1fr; }
+    .ws-edit textarea { min-height: 64px; }
+    .ws-detail { padding: 14px; }
+    .ws-detail .grid { grid-template-columns: 1fr; }
+  }
   /* Detail overlay */
   #overlay {
     position: fixed; inset: 0; z-index: 20; display: none;
@@ -1264,6 +1368,7 @@ function openPlans(opener) {
   if (opener) {
     focusBeforeSheet = opener;
     plansWeekOffset = 0; plansEditing = false;
+    openPlansWorkspaceFresh();
     if (!plansRunnerId) plansRunnerId = (RUNNERS[0] || {}).id || SHARED;
     document.getElementById("sheet").scrollTop = 0;
   }
@@ -1277,6 +1382,8 @@ let plansRenderId = 0;
 const plansViewIs = id => id === plansRenderId && document.getElementById("overlay").style.display === "block" && !!document.getElementById("plansWho");
 
 function renderPlan() {
+  if (wbEnabled()) { renderPlansWorkspace(); return; } // the Plans workspace replaces this panel
+  document.getElementById("overlay").classList.remove("ws");
   const renderId = ++plansRenderId;
   const sheet = document.getElementById("sheet");
   const pw = planWeek(plansWeekOffset);
@@ -1467,6 +1574,277 @@ async function saveSharedWorkout(weekStartStr, weekday, text, ownerIds) {
     PLAN_HISTORY[ownerId][weekStartStr][weekday] = text;
   }
   notifyPush({ type: "plan", ownerIds });
+}
+
+// ===================== Plans workspace (coach; shown while the builder preview is on) =====================
+// One page for the week's plan: free-text plan entries (plan_history, what runners see) and structured
+// workouts (workout_drafts / workout_publications, the coach's own, read under RLS). A structured card is
+// built only from its publication row or draft item, never parsed from text; the line a publication added to
+// the plan is hidden from the text card only where its exact plan_text is still a whole " + " part of the day.
+let ws = { mode: "week", day: -1, add: null, data: null };
+const WS_STATUS = {
+  draft: ["", "Draft · not sent"], sent: ["sent", "Sent to Intervals.icu"], check: ["attn", "Check send"],
+  plan: ["attn", "Plan update needed"], failed: ["attn", "Not sent"],
+};
+function wsPubStatus(p) {
+  if (p.status === "accepted") return p.plan_saved ? "sent" : "plan";
+  if (p.status === "failed") return "failed";
+  return "check"; // pending / uncertain
+}
+async function wsLoad(runnerId) {
+  const mine = { runnerId, drafts: [], pubs: [], loaded: false, error: false };
+  ws.data = mine;
+  try {
+    const session = await wbSession();
+    const id = encodeURIComponent(runnerId);
+    const [drafts, pubs] = await Promise.all([
+      supaGet(`workout_drafts?athlete_id=eq.${id}&select=id,items,version,updated_at&order=updated_at.desc`, session.access_token),
+      supaGet(`workout_publications?athlete_id=eq.${id}&select=item_uid,draft_id,day,payload,status,plan_saved,plan_text,intervals_event_id&order=created_at`, session.access_token),
+    ]);
+    Object.assign(mine, { drafts, pubs, loaded: true });
+  } catch { mine.error = true; }
+  if (ws.data === mine && plansWsVisible() && ws.mode === "week") renderPlansWorkspace();
+}
+const plansWsVisible = () => !!document.getElementById("wsRoot");
+const wsStepsText = item => { const t = WS.toPlanText(item); return t.slice(item.title.trim().length + 2); };
+function wsTotals(item) {
+  const t = WS.totals(item);
+  const time = t.seconds + t.estSeconds, dist = t.meters + t.estMeters;
+  const tm = !time || t.timeUnknown ? "" : (t.estSeconds ? "≈ " : "") + (time >= 3600 ? `${WS.fmtClock(Math.round(time / 60) * 60).slice(0, -3)} h` : `${Math.round(time / 60)} min`);
+  const km = !dist || t.distanceUnknown ? "" : (t.estMeters ? "≈ " : "") + wbKm(dist);
+  return [tm, km].filter(Boolean).join(" · ") || "Not estimated";
+}
+// Everything shown for one runner on one day.
+function wsDay(ownerId, ymd, text) {
+  const d = ws.data && ws.data.runnerId === ownerId && ws.data.loaded ? ws.data : { drafts: [], pubs: [] };
+  const pubs = d.pubs.filter(p => p.day === ymd && p.status !== "skipped_conflict");
+  const sentUids = new Set(d.pubs.map(p => p.item_uid));
+  const out = pubs.map(p => ({ kind: "wo", item: { uid: p.item_uid, ...p.payload }, status: wsPubStatus(p) }));
+  const seen = new Set(out.map(e => e.item.uid));
+  const local = wbLoad(ownerId, ymd);
+  if (local && local.item && local.item.date === ymd && !sentUids.has(local.item.uid) && !seen.has(local.item.uid)) {
+    const a = local.attempt;
+    out.push({ kind: "wo", item: local.item, status: a ? (a.status === "accepted" ? "sent" : "check") : "draft", local: true });
+    seen.add(local.item.uid);
+  }
+  for (const dr of d.drafts) for (const it of dr.items || []) {
+    if (it && it.date === ymd && !sentUids.has(it.uid) && !seen.has(it.uid)) { out.push({ kind: "wo", item: it, status: "draft" }); seen.add(it.uid); }
+  }
+  // The plan text, less the lines these publications added (exact whole parts only).
+  const generated = new Set(pubs.map(p => (p.plan_text || "").trim()).filter(Boolean));
+  const parts = (text || "").split(" + ").map(x => x.trim()).filter(Boolean);
+  const rest = generated.size ? parts.filter(x => !generated.has(x)) : parts;
+  const shown = rest.join(" + ");
+  const entries = [];
+  if (shown) entries.push(isRestText(shown) && shown.length < 20 ? { kind: "rest", text: shown } : { kind: "text", text: shown });
+  return { entries: [...out, ...entries], text: text || "" };
+}
+function wsCard(e) {
+  if (e.kind === "rest") return `<div class="ws-card rest"><div class="t">${esc(e.text)}</div></div>`;
+  if (e.kind === "text") return `<div class="ws-card text"><div class="k">Plan entry</div><div class="t">${esc(e.text)}</div></div>`;
+  const it = e.item, [cls, label] = WS_STATUS[e.status];
+  let steps = "", tot = "";
+  try { if (!WS.blockingErrors(it).length) { steps = wsStepsText(it); tot = wsTotals(it); } } catch { }
+  return `<div class="ws-card wo"><div class="k">Structured workout</div><div class="t">${esc((it.title || "").trim() || "Untitled workout")}</div>
+    ${steps ? `<div class="s">${esc(steps)}</div>` : ""}${tot ? `<div class="m">${esc(tot)}</div>` : ""}<span class="ws-st ${cls}">${label}</span></div>`;
+}
+
+function openPlansWorkspaceFresh() { ws = { mode: "week", day: -1, add: null, data: null }; }
+
+function renderPlansWorkspace() {
+  const renderId = ++plansRenderId;
+  const sheet = document.getElementById("sheet");
+  document.getElementById("overlay").classList.add("ws");
+  if (!plansRunnerId || plansRunnerId === SHARED) plansRunnerId = (RUNNERS[0] || {}).id || SHARED;
+  const ownerId = plansRunnerId;
+  const runner = RUNNERS.find(r => r.id === ownerId);
+  const pw = planWeek(plansWeekOffset);
+  const days = (PLAN_HISTORY[ownerId] || {})[pw.key] || new Array(7).fill(null);
+  const todayIdx = plansWeekOffset === 0 ? israelWeekday() : -1;
+  const ymd = i => PD.addDays(pw.sunday, i);
+  const label = i => `${WEEKDAY_EN[i]}, ${fmtDateEn(pw.day(i))}`;
+  if (!ws.data || ws.data.runnerId !== ownerId) wsLoad(ownerId);
+  const range = `${fmtDateEn(pw.start)} – ${fmtDateEn(pw.end)}`;
+  const top = (extra = "") => `<div class="ws-top"><button class="ws-btn ghost" type="button" id="wsBack" aria-label="Back to the dashboard">‹<span class="lbl"> Dashboard</span></button><h2>Training plans</h2>${extra}</div>`;
+
+  if (ws.mode === "edit") {
+    const loaded = days.map(t => (t || "").trim());
+    sheet.innerHTML = `<div id="wsRoot">${top()}
+      <div class="ws-crumb"><button class="ws-btn ghost" type="button" id="wsDone">‹ Back to plans</button>${esc(runner?.name || "")} · ${esc(range)}</div>
+      <h3 style="font-size:19px;margin:0 0 4px">Edit week · ${esc(runner?.name || "")}</h3>
+      <div class="ws-crumb">Free text for each day, as the runner sees it. Lines added by structured workouts are part of the text here.</div>
+      <div class="ws-edit">${days.map((t, i) => `<div><label for="wsEd${i}">${WEEKDAY_EN[i]}<span>${esc(fmtDateEn(pw.day(i)))}</span></label>
+        <textarea id="wsEd${i}" data-day="${i}" placeholder="Rest">${esc(t || "")}</textarea></div>`).join("")}</div>
+      <div class="ws-save"><span class="note" id="wsEditNote" role="status"></span><button class="ws-btn" type="button" id="wsCancel">Cancel</button><button class="ws-btn primary" type="button" id="wsSaveWeek">Save week</button></div></div>`;
+    const areas = [...sheet.querySelectorAll(".ws-edit textarea")];
+    const changed = () => areas.filter((a, i) => a.value.trim() !== loaded[i]).length;
+    const note = document.getElementById("wsEditNote");
+    areas.forEach((a, i) => a.addEventListener("input", () => { a.classList.toggle("changed", a.value.trim() !== loaded[i]); const n = changed(); note.textContent = n ? `${n} day${n > 1 ? "s" : ""} changed` : ""; }));
+    const leave = () => { if (changed() && !confirm("Discard the changes to this week?")) return; ws.mode = "week"; renderPlansWorkspace(); };
+    document.getElementById("wsDone").addEventListener("click", leave);
+    document.getElementById("wsCancel").addEventListener("click", leave);
+    document.getElementById("wsBack").addEventListener("click", () => { if (changed() && !confirm("Discard the changes to this week?")) return; ws.mode = "week"; closeDetail(); });
+    const save = document.getElementById("wsSaveWeek");
+    save.addEventListener("click", async () => {
+      save.disabled = true; note.textContent = "Saving…";
+      try {
+        const r = await savePlanDaysChecked(ownerId, pw.key, loaded, areas.map(a => a.value.trim()));
+        if (renderId !== plansRenderId) return;
+        if (!r.ok) {
+          // Nothing was written. The conflicting days now show the newer text; the coach's other edits stay.
+          r.days.forEach((t, i) => { loaded[i] = (t || "").trim(); if (r.conflicts.includes(i)) areas[i].value = t || ""; areas[i].classList.toggle("changed", areas[i].value.trim() !== loaded[i]); });
+          note.textContent = `Not saved: ${r.conflicts.map(i => WEEKDAY_EN[i]).join(", ")} changed meanwhile (the newer text is shown). Check it and save again.`;
+          save.disabled = false; return;
+        }
+        ws.mode = "week"; renderPlansWorkspace();
+      } catch {
+        if (renderId !== plansRenderId) return;
+        note.textContent = "Save failed. Try again."; save.disabled = false;
+      }
+    });
+    areas[Math.max(0, todayIdx)]?.focus();
+    return;
+  }
+
+  if (ws.mode === "shared") {
+    const tomorrow = PD.addDays(PD.israelYMD(TODAY), 1);
+    let def = [...Array(7).keys()].findIndex(i => ymd(i) === tomorrow); if (def < 0) def = 0;
+    sheet.innerHTML = `<div id="wsRoot">${top()}
+      <div class="ws-crumb"><button class="ws-btn ghost" type="button" id="wsDone">‹ Back to plans</button></div>
+      <div class="ws-panel"><h3 style="margin:0">Shared plan entry</h3><div class="sub">The same text in several runners' plans, for one day of ${esc(range)}.</div>
+        <div class="ws-fld"><b>Runners</b><div class="ws-who">${RUNNERS.map(r => `<label><input type="checkbox" class="ws-shared-runner" value="${esc(r.id)}" checked>${esc(r.name)}</label>`).join("")}</div></div>
+        <div class="ws-fld"><b><label for="wsSharedDay">Date</label></b><select id="wsSharedDay">${[...Array(7).keys()].map(i => `<option value="${i}"${i === def ? " selected" : ""}>${esc(label(i))}</option>`).join("")}</select></div>
+        <div class="ws-fld"><b><label for="wsSharedText">Plan entry</label></b><textarea id="wsSharedText" rows="3" placeholder="e.g. Group long run, 22 km"></textarea></div>
+        <div class="ws-info" id="wsSharedInfo"></div>
+        <div class="ws-save"><span class="note" id="wsSharedNote" role="status"></span><button class="ws-btn" type="button" id="wsCancel">Cancel</button><button class="ws-btn primary" type="button" id="wsSharedApply">Save</button></div>
+      </div></div>`;
+    const info = () => {
+      const n = sheet.querySelectorAll(".ws-shared-runner:checked").length, i = +document.getElementById("wsSharedDay").value;
+      document.getElementById("wsSharedInfo").textContent = `Replaces the plan text of ${n} runner${n === 1 ? "" : "s"} on ${label(i)}. Does not send to Garmin Connect.`;
+      document.getElementById("wsSharedApply").textContent = n ? `Save for ${n} runner${n === 1 ? "" : "s"}` : "Save";
+    };
+    info(); sheet.querySelectorAll(".ws-shared-runner, #wsSharedDay").forEach(x => x.addEventListener("change", info));
+    const back = () => { ws.mode = "week"; renderPlansWorkspace(); };
+    document.getElementById("wsDone").addEventListener("click", back);
+    document.getElementById("wsCancel").addEventListener("click", back);
+    document.getElementById("wsBack").addEventListener("click", () => { ws.mode = "week"; closeDetail(); });
+    const apply = document.getElementById("wsSharedApply"), note = document.getElementById("wsSharedNote");
+    apply.addEventListener("click", async () => {
+      const text = document.getElementById("wsSharedText").value.trim();
+      const ownerIds = [...sheet.querySelectorAll(".ws-shared-runner:checked")].map(c => c.value);
+      if (!text) { note.textContent = "Type the plan entry first."; return; }
+      if (!ownerIds.length) { note.textContent = "Pick at least one runner."; return; }
+      apply.disabled = true; note.textContent = "Saving…";
+      try {
+        await saveSharedWorkout(pw.key, +document.getElementById("wsSharedDay").value, text, ownerIds);
+        if (renderId !== plansRenderId) return;
+        note.textContent = `Saved for ${ownerIds.length} runner${ownerIds.length > 1 ? "s" : ""}.`;
+      } catch { if (renderId === plansRenderId) note.textContent = "Save failed. Try again."; }
+      finally { if (renderId === plansRenderId) apply.disabled = false; }
+    });
+    return;
+  }
+
+  if (ws.mode === "entry") { // one day's free text
+    const i = ws.day, loaded = days.map(t => (t || "").trim());
+    sheet.innerHTML = `<div id="wsRoot">${top()}
+      <div class="ws-crumb"><button class="ws-btn ghost" type="button" id="wsDone">‹ Back to plans</button></div>
+      <div class="ws-panel"><h3 style="margin:0">Plan entry</h3><div class="sub">${esc(runner?.name || "")} · ${esc(label(i))}. Free text in the runner's plan. Not sent to Garmin Connect.</div>
+        <div class="ws-fld"><textarea id="wsEntryText" rows="4" placeholder="Rest" aria-label="Plan entry for ${esc(label(i))}">${esc(days[i] || "")}</textarea></div>
+        <div class="ws-save"><span class="note" id="wsEntryNote" role="status"></span><button class="ws-btn" type="button" id="wsCancel">Cancel</button><button class="ws-btn primary" type="button" id="wsEntrySave">Save</button></div>
+      </div></div>`;
+    const ta = document.getElementById("wsEntryText"), note = document.getElementById("wsEntryNote");
+    const leave = () => { if (ta.value.trim() !== loaded[i] && !confirm("Discard this change?")) return; ws.mode = "week"; renderPlansWorkspace(); };
+    document.getElementById("wsDone").addEventListener("click", leave);
+    document.getElementById("wsCancel").addEventListener("click", leave);
+    document.getElementById("wsBack").addEventListener("click", () => { ws.mode = "week"; closeDetail(); });
+    const save = document.getElementById("wsEntrySave");
+    save.addEventListener("click", async () => {
+      const texts = loaded.slice(); texts[i] = ta.value.trim();
+      save.disabled = true; note.textContent = "Saving…";
+      try {
+        const r = await savePlanDaysChecked(ownerId, pw.key, loaded, texts);
+        if (renderId !== plansRenderId) return;
+        if (!r.ok) { r.days.forEach((t, k) => { loaded[k] = (t || "").trim(); }); ta.value = r.days[i] || ""; note.textContent = "Not saved: this day changed meanwhile (the newer text is shown). Check it and save again."; save.disabled = false; return; }
+        ws.mode = "week"; renderPlansWorkspace();
+      } catch { if (renderId === plansRenderId) { note.textContent = "Save failed. Try again."; save.disabled = false; } }
+    });
+    ta.focus();
+    return;
+  }
+
+  // ---- week ----
+  const info = [...Array(7).keys()].map(i => wsDay(ownerId, ymd(i), days[i]));
+  const anything = info.some(d => d.entries.length);
+  const cls = i => `${i < todayIdx || plansWeekOffset < 0 ? " past" : ""}${i === todayIdx ? " today" : ""}${i === ws.day ? " picked" : ""}`;
+  const entries = i => info[i].entries.length ? info[i].entries.map(wsCard).join("") : `<div class="ws-none">No plan</div>`;
+  const todayChip = i => i === todayIdx ? `<span class="ws-chip">Today</span>` : "";
+  const addDate = ws.add ? ws.add.day : -1;
+  const pop = ws.add ? `<div class="ws-pop" role="dialog" aria-label="Add to the plan">
+      <div class="ctx"><span>Add for <b>${esc(runner?.name || "")}</b></span>
+        <select class="ws-sel" id="wsAddDay" aria-label="Date">${addDate < 0 ? `<option value="" selected>Pick a date</option>` : ""}${[...Array(7).keys()].map(i => `<option value="${i}"${i === addDate ? " selected" : ""}>${esc(label(i))}</option>`).join("")}</select></div>
+      <button class="ws-opt" type="button" id="wsAddText"${addDate < 0 ? " disabled" : ""}><b>Plan entry</b><span>Free text in the runner's plan. Not sent to Garmin Connect.</span></button>
+      <button class="ws-opt" type="button" id="wsAddWo"${addDate < 0 ? " disabled" : ""}><b>Structured workout</b><span>Steps with Garmin step types and paces. Sent to Intervals.icu for Garmin Connect sync.</span></button></div>` : "";
+  let detail = "";
+  if (ws.day >= 0) {
+    const d = info[ws.day], wos = d.entries.filter(e => e.kind === "wo");
+    const draft = wos.find(e => e.status === "draft" || e.local);
+    detail = `<div class="ws-detail" id="wsDetail"><h3>${esc(label(ws.day))} · ${esc(runner?.name || "")}</h3>
+      <div class="sub">${ws.day === todayIdx ? "Today · " : ""}${d.entries.length ? `${d.entries.length} entr${d.entries.length === 1 ? "y" : "ies"}` : "No plan"}</div>
+      ${d.entries.length ? `<div class="grid">${d.entries.map(e => e.kind === "wo"
+        ? `<div class="ws-card wo"><div class="k">Structured workout</div><div class="t">${esc((e.item.title || "").trim() || "Untitled workout")}</div>${(() => { try { return WS.blockingErrors(e.item).length ? "" : wbStepList(e.item) + `<div class="m">${esc(wsTotals(e.item))}</div>`; } catch { return ""; } })()}<span class="ws-st ${WS_STATUS[e.status][0]}">${WS_STATUS[e.status][1]}</span></div>`
+        : wsCard(e)).join("")}</div>` : ""}
+      ${wos.some(e => !e.local && e.status !== "draft" && e.status !== "sent") ? `<div class="msg">Open this workout on the device it was sent from, or check it in Intervals.icu.</div>` : ""}
+      <div class="acts">${draft ? `<button class="ws-btn primary" type="button" id="wsOpenWo">${draft.status === "draft" ? "Continue draft" : "Open workout"}</button>` : ""}
+        <span style="flex:1"></span><button class="ws-btn" type="button" id="wsDayText">${d.text ? "Edit plan entry" : "+ Plan entry"}</button>
+        ${draft ? "" : `<button class="ws-btn" type="button" id="wsDayWo">+ Structured workout</button>`}</div></div>`;
+  }
+  const load = ws.data && ws.data.runnerId === ownerId ? ws.data : null;
+  sheet.innerHTML = `<div id="wsRoot">
+    ${top(`<select id="plansWho" class="ws-sel" aria-label="Runner">${RUNNERS.map(r => `<option value="${esc(r.id)}"${r.id === ownerId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
+      <span class="grow"></span><span class="ws-pop-wrap"><button class="ws-btn primary" type="button" id="wsAdd" aria-expanded="${!!ws.add}">+ Add</button>${pop}</span>`)}
+    <div class="ws-week"><button class="ws-btn icon" type="button" id="planPrev" aria-label="Previous week">‹</button>
+      <span class="ws-range">${esc(range)}${plansWeekOffset === 0 ? "<small>This week</small>" : ""}</span>
+      <button class="ws-btn icon" type="button" id="planNext" aria-label="Next week">›</button>
+      ${plansWeekOffset !== 0 ? `<button class="ws-btn" type="button" id="planThisWeek">This week</button>` : ""}
+      <span class="grow"></span><button class="ws-btn secondary" type="button" id="wsShared">Shared plan entry</button><button class="ws-btn secondary" type="button" id="wsEditWeek">Edit week</button></div>
+    ${load && load.error ? `<div class="ws-note" role="status">Structured workouts could not be loaded. Plan text is shown. <button class="ws-btn ghost" type="button" id="wsRetry">Try again</button></div>` : ""}
+    ${!anything && load && load.loaded ? `<div class="ws-note">No plan for ${esc(runner?.name || "this runner")} this week yet. Use <b>+ Add</b> for one day, or <b>Edit week</b> to type the whole week.</div>` : ""}
+    <div class="ws-cal">${[...Array(7).keys()].map(i => `<div class="ws-col${cls(i)}" data-ws-day="${i}">
+      <div class="ws-ch"><b>${WEEKDAY_EN[i]}</b>${todayChip(i)}<span class="d">${esc(fmtDateEn(pw.day(i)))}</span></div>
+      <div class="ws-entries">${entries(i)}</div><button class="ws-plus" type="button" data-ws-add="${i}" aria-label="Add to ${esc(label(i))}">+</button></div>`).join("")}</div>
+    <div class="ws-agenda">${[...Array(7).keys()].map(i => `<div class="ws-day${cls(i)}" data-ws-day="${i}">
+      <div class="ah"><b>${WEEKDAY_EN[i]}</b><span>${esc(fmtDateEn(pw.day(i)))}</span>${todayChip(i)}<button class="ws-plus" type="button" data-ws-add="${i}" aria-label="Add to ${esc(label(i))}">+</button></div>
+      <div class="ws-entries">${entries(i)}</div></div>`).join("")}</div>
+    ${detail}</div>`;
+
+  const again = (fn, focusId) => () => { fn(); renderPlansWorkspace(); if (focusId) document.getElementById(focusId)?.focus(); };
+  document.getElementById("wsBack").addEventListener("click", closeDetail);
+  document.getElementById("plansWho").addEventListener("change", e => { plansRunnerId = e.target.value; ws.day = -1; ws.add = null; renderPlansWorkspace(); document.getElementById("plansWho").focus(); });
+  document.getElementById("planPrev").addEventListener("click", again(() => { plansWeekOffset--; ws.day = -1; ws.add = null; }, "planPrev"));
+  document.getElementById("planNext").addEventListener("click", again(() => { plansWeekOffset++; ws.day = -1; ws.add = null; }, "planNext"));
+  document.getElementById("planThisWeek")?.addEventListener("click", again(() => { plansWeekOffset = 0; ws.day = -1; ws.add = null; }, "planNext"));
+  document.getElementById("wsShared").addEventListener("click", again(() => { ws.mode = "shared"; ws.add = null; }));
+  document.getElementById("wsEditWeek").addEventListener("click", again(() => { ws.mode = "edit"; ws.add = null; }));
+  document.getElementById("wsRetry")?.addEventListener("click", () => { ws.data = null; renderPlansWorkspace(); });
+  document.getElementById("wsAdd").addEventListener("click", again(() => { ws.add = ws.add ? null : { day: ws.day >= 0 ? ws.day : todayIdx }; }, "wsAdd"));
+  const openWo = i => { ws.add = null; ws.day = i; openWorkoutBuilder(ownerId, ymd(i)); };
+  const openText = i => { ws.add = null; ws.day = i; ws.mode = "entry"; renderPlansWorkspace(); };
+  if (ws.add) {
+    const sel = document.getElementById("wsAddDay");
+    sel.addEventListener("change", again(() => { ws.add = { day: sel.value === "" ? -1 : +sel.value }; }, "wsAddDay"));
+    document.getElementById("wsAddText").addEventListener("click", () => openText(ws.add.day));
+    document.getElementById("wsAddWo").addEventListener("click", () => openWo(ws.add.day));
+    sheet.querySelector("#wsAddText:not([disabled])")?.focus();
+  }
+  sheet.querySelectorAll("[data-ws-add]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); ws.day = +b.dataset.wsAdd; ws.add = { day: ws.day }; renderPlansWorkspace(); document.getElementById("wsAddText")?.focus(); }));
+  sheet.querySelectorAll("[data-ws-day]").forEach(c => c.addEventListener("click", () => {
+    ws.add = null; ws.day = ws.day === +c.dataset.wsDay ? -1 : +c.dataset.wsDay; renderPlansWorkspace();
+    document.getElementById("wsDetail")?.scrollIntoView({ block: "nearest" });
+  }));
+  document.getElementById("wsOpenWo")?.addEventListener("click", () => openWo(ws.day));
+  document.getElementById("wsDayWo")?.addEventListener("click", () => openWo(ws.day));
+  document.getElementById("wsDayText")?.addEventListener("click", () => openText(ws.day));
 }
 
 // ===================== Workout builder (Plans ▸ + Workout) =====================
@@ -1846,7 +2224,7 @@ function renderWorkoutBuilder() {
       <button class="close-btn" id="wbClose">‹ Back</button></div>
     <div class="wb" id="wbRoot">${body}</div>`;
 
-  document.getElementById("wbClose").addEventListener("click", () => { wb = null; renderPlan(); });
+  document.getElementById("wbClose").addEventListener("click", () => { wb = null; ws.data = null; renderPlan(); });
   if (wb.phase === "edit") wbWireEditor(); else wbWireReview(renderId);
 }
 
@@ -2144,7 +2522,7 @@ function wbWireReview(renderId) {
   });
   document.getElementById("wbSend")?.addEventListener("click", () => startSend());
   document.querySelectorAll("[data-collision]").forEach(b => b.addEventListener("click", () => startSend(b.dataset.collision)));
-  document.getElementById("wbBack")?.addEventListener("click", () => { wb = null; renderPlan(); });
+  document.getElementById("wbBack")?.addEventListener("click", () => { wb = null; ws.data = null; renderPlan(); });
   document.getElementById("wbStartOver")?.addEventListener("click", () => {
     if (!confirm("The first send may already be in Intervals.icu. A new workout is a separate send: if both exist, the runner gets two workouts that day. Check Intervals.icu first. Start over as a new workout?")) return;
     const copy = JSON.parse(JSON.stringify(wb.item));
@@ -2700,7 +3078,7 @@ const fmtDayEn = ymd => PD.labelDate(ymd).toLocaleDateString("en-US", { weekday:
 function renderHome() {
   const me = myRunner();
   document.getElementById("myProfileBtn").style.display = me ? "" : "none";
-  document.getElementById("plansBtn").style.display = getSession()?.access_token && isCoach() ? "" : "none";
+  document.getElementById("plansBtn").style.display = getSession()?.access_token && isCoach() && !wbEnabled() ? "" : "none";
   document.querySelector(".hero").classList.toggle("compact", !!getSession()?.access_token);
   renderGroupLine();
   const fresh = document.getElementById("groupFresh");
@@ -3523,6 +3901,7 @@ async function saveRunNote(a, text) {
 let focusBeforeSheet = null; // the button that opened the side panel gets focus back when it closes
 function closeDetail() {
   document.getElementById("overlay").style.display = "none";
+  document.getElementById("overlay").classList.remove("ws");
   const f = focusBeforeSheet; focusBeforeSheet = null;
   if (f && document.contains(f)) f.focus({ preventScroll: true });
 }
@@ -3548,9 +3927,11 @@ function renderJumpNav() {
   const targets = [["cardsRow", "This week"], ["groupCard", "Sessions"], ["racesCard", "Races"], ["feedCard", "Runs"]];
   document.getElementById("jumpNav").innerHTML = targets
     .filter(([id]) => { const el = document.getElementById(id); return el && getComputedStyle(el).display !== "none"; })
-    .map(([id, label]) => `<button type="button" data-jump="${id}">${label}</button>`).join("");
+    .map(([id, label]) => `<button type="button" data-jump="${id}">${label}</button>`).join("")
+    + (getSession()?.access_token && wbEnabled() ? `<button type="button" data-plans="1">Plans</button>` : "");
 }
 document.getElementById("jumpNav").addEventListener("click", e => {
+  if (e.target.closest("[data-plans]")) { openPlans(e.target.closest("[data-plans]")); return; }
   const b = e.target.closest("[data-jump]");
   if (b) document.getElementById(b.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
