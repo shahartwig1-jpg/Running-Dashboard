@@ -1,4 +1,4 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner-approved test: which target forms and step types reach the watch. Sun 20 Dec, deleted after the check.
-events 0 2026-12-20
-test 0 2026-12-20 plans/target-test.txt
+# Read-only: is the target-test on 20 Dec in Intervals, and why didn't it reach Garmin? Compare with the ladder that did.
+garmin 0
+events 0 2026-12-17 2026-12-20

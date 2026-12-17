@@ -296,7 +296,7 @@ async function main() {
     for (const e of evs) {
       const marks = Object.entries(e).filter(([k]) => /garmin|upload|sync|external|pushed|sent/i.test(k))
         .map(([k, v]) => `${k}=${typeof v === "boolean" ? v : v == null ? "empty" : "set"}`);
-      console.log(`${(e.start_date_local || "").slice(0, 10)}  ${e.id}  ${e.category}  ${e.name}  |  ${marks.join("  ") || "no sync fields"}`);
+      console.log(`${(e.start_date_local || "").slice(0, 10)}  ${e.id}  ${e.category}  ${e.name}  |  ${marks.join("  ") || "no sync fields"}  |  push_errors=${JSON.stringify(e.push_errors ?? null)}  updated=${e.updated || "?"}`);
     }
     return;
   }
