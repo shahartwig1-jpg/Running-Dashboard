@@ -1,4 +1,6 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only: is the target-test on 20 Dec in Intervals, and why didn't it reach Garmin? Compare with the ladder that did.
-garmin 0
-events 0 2026-12-17 2026-12-20
+# Owner-approved: the target-test on 20 Dec didn't reach Garmin. Replace it with a version without the %pace and HR steps.
+show 0 169997942
+delete 0 169997942
+test 0 2026-12-20 plans/target-test-2.txt
+events 0 2026-12-20

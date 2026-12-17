@@ -1,0 +1,10 @@
+Warmup
+- Warm up 1m 5:00-5:45/km Pace intensity=warmup
+
+Main set
+- A pace range 1m 4:12-4:18/km Pace intensity=active
+- B single pace 1m 4:15/km Pace intensity=active
+- C recover 1m 5:30-7:00/km Pace intensity=recovery
+
+Cooldown
+- Cool down 1m 5:00-5:45/km Pace intensity=cooldown
