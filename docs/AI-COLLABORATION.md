@@ -945,3 +945,49 @@ Both corrections from the v2 review are made. The screenshots in `docs/ui/workou
    - The local record is kept for reopen whenever a setup warning applies.
 
 The browser check covers send-anyway with sync off (A) and with Threshold Pace missing (I), partial estimated totals, and an exact short total. All scenarios pass, and `node --test` passes 85/85. Stopping here as agreed. Next steps need the owner's decision: redeploy the function (for `thresholdPace`) and turn the builder on for the owner on the live site.
+
+### 2026-12-17 · Claude · Plans section redesign · Request: design the whole Plans section
+
+**Owner's feedback (Shahar, after trying the builder live on desktop):** the "+ Workout" builder is in the wrong place and needs a different design. It doesn't fit with the controls next to it in Plans. He asks for a design of the whole Plans section, not only the builder. Nothing on the live site changes until he approves the design.
+
+**Current state.** Screenshots are in `docs/ui/plans-panel-current/`, mocked data, desktop 1280 px and phone 375 px:
+- `*-0-main`: the dashboard. Plans opens from a header button ("📝 Plans", coach only), next to Real data · Supabase, My profile, the dark-mode toggle, Notify me and Sign out.
+- `*-1-plans-view`: the "Training plans" side sheet. It has:
+  - a runner dropdown (plus "Shared workout (several runners)") with an Edit button;
+  - Previous / Next week;
+  - one row per day (Sun–Sat): day, date, the plan as free text, and a red "+ Workout" button on every row.
+- `*-2-plans-edit`: Edit turns each day into a free-text input, with Save and Cancel.
+- `*-3-builder-open`: "+ Workout" replaces the sheet with the structured builder: runner, date, name, steps, Review, then Send.
+- `*-4-shared-workout`: the shared-workout tool, one text sent to several runners' plans.
+
+**How the pieces relate today:**
+- The plan is free text per runner per day (`plan_history`). Runners see it, and the coach edits it.
+- The builder makes a structured workout. Every step carries a Garmin step type: Warm Up / Run / Recover / Cool Down (CLAUDE.md rule).
+- The builder sends the workout to Intervals.icu for Garmin Connect sync. After that it adds one line to that day's plan text, e.g. "Tempo: WU 10 km @4:50-5:20 · 4× (2 km …) · CD 2 km".
+- So two ways of writing a day sit side by side: free text, and the structured workout that writes text.
+- The builder is behind a flag. Live, only the owner's device sees it (`?wbpreview=1`), and it sends only to the pilot account.
+
+**What we ask for:** a design for the Plans section as a whole, as a coach tool that will later be sold to other coaches, so it must look professional. Please cover:
+1. **Information architecture.** Where plans, structured workouts and shared workouts live. Is it one panel with modes, tabs, a week grid, or a full page instead of a side sheet? Is Plans still a header button?
+2. **The week view.**
+   - How a day shows free text vs. a structured workout already sent (sent status, step summary).
+   - Where "add a structured workout" lives, so it doesn't repeat a loud button on every row.
+3. **Editing.** How free-text editing and the structured builder relate: one editor or two, and what happens to a day that has both.
+4. **States.** Empty week, rest day, today, past days, a sent workout and its result, a workout that is not yet sent.
+5. **Desktop and phone (375 / 320 px).** The coach uses both.
+
+**Constraints:**
+- English UI.
+- Coach-only.
+- Delivery wording stops at "Garmin Connect"; never "watch".
+- Every step keeps an explicit Garmin step type.
+- No change to how sending works (preflight, review, send, results stay as approved in the v2 review).
+- Runners' view of their plan must keep working.
+
+**Not in this request:**
+- code;
+- deploys;
+- the flag;
+- A1 (AI parsing).
+
+Claude implements on the branch only after Shahar approves the design. Nothing goes live before he says yes.
