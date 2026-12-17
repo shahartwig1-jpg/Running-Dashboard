@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { splitPlanLine, planRow } = require("../push-plan");
+const { splitPlanLine, planRow, untypedSteps } = require("../push-plan");
 
 test("splitPlanLine takes the Plan: line out of the Intervals description", () => {
   const r = splitPlanLine("Plan: 12 ק\"מ קל\n\nEasy\n- 12km 5:00-5:45/km Pace\n");
@@ -22,4 +22,10 @@ test("planRow keys the day like the dashboard: Saturday-before weekStart, weekda
   assert.deepStrictEqual([sun.weekStart, sun.weekday], ["2026-12-12", 0]);
   const sat = planRow("i1", "2026-12-19", "t");
   assert.deepStrictEqual([sat.weekStart, sat.weekday], ["2026-12-12", 6]);
+});
+
+test("untypedSteps: every step line needs an explicit Garmin step type (CLAUDE.md)", () => {
+  const ok = "Warmup\n- 15m 5:00-5:45/km Pace intensity=warmup\n\n2x\n- 4m 4:12-4:18/km Pace intensity=active\n- 1m 5:30-7:00/km Pace intensity=recovery\n";
+  assert.deepStrictEqual(untypedSteps(ok), []);
+  assert.deepStrictEqual(untypedSteps("2x\n- 4m 4:12-4:18/km Pace\n- 1m intensity=recover\n"), ["- 4m 4:12-4:18/km Pace", "- 1m intensity=recover"]);
 });

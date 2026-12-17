@@ -104,14 +104,14 @@ const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10
 const WORKOUT_NAME = "5x1km";
 const WORKOUT_TEXT = [
   "Warmup",
-  "- 15m 5:50-6:20/km Pace",
+  "- 15m 5:50-6:20/km Pace intensity=warmup",
   "",
   "Main set 5x",
-  "- 1km 4:20-4:30/km Pace",
-  "- 2m 6:30-7:30/km Pace",
+  "- 1km 4:20-4:30/km Pace intensity=active",
+  "- 2m 6:30-7:30/km Pace intensity=recovery",
   "",
   "Cooldown",
-  "- 10m 5:50-6:30/km Pace",
+  "- 10m 5:50-6:30/km Pace intensity=cooldown",
 ].join("\n");
 
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
@@ -148,6 +148,13 @@ function report(ev) {
     (doc.distance ? `, about ${(doc.distance / 1000).toFixed(1)} km` : "") + ":");
   printSteps(doc.steps);
   if (process.env.DEBUG) console.log(JSON.stringify(doc, null, 2));
+}
+
+// Owner's rule (CLAUDE.md): every step line carries its Garmin step type explicitly. -> the step lines without one.
+const STEP_TYPES = ["warmup", "active", "recovery", "rest", "cooldown"];
+function untypedSteps(description) {
+  return description.split(/\r?\n/).map(l => l.trim())
+    .filter(l => l.startsWith("- ") && !STEP_TYPES.some(t => new RegExp(`(^|\\s)intensity=${t}(\\s|$)`).test(l)));
 }
 
 // A workout file may start with "Plan: <text>": the dashboard's text for that day.
@@ -399,6 +406,12 @@ async function main() {
   if (cmd !== "test" && cmd !== "push") { console.error(`Unknown command "${cmd}".`); process.exit(1); }
 
   const file = a3 ? splitPlanLine(fs.readFileSync(a3, "utf8")) : { planText: null, description: WORKOUT_TEXT };
+  const untyped = untypedSteps(file.description);
+  if (untyped.length) {
+    console.error(`NOT sent: every step needs a Garmin step type (intensity=warmup|active|recovery|rest|cooldown, see CLAUDE.md). Missing on:\n  ${untyped.join("\n  ")}`);
+    process.exitCode = 1;
+    return;
+  }
   const event = {
     category: "WORKOUT",
     type: "Run",
@@ -414,7 +427,7 @@ async function main() {
   if (cmd === "push") await saveToDashboard(ath, day, file.planText || created.name);
 }
 
-module.exports = { splitPlanLine, planRow };
+module.exports = { splitPlanLine, planRow, untypedSteps };
 
 if (require.main === module) main().catch(e => {
   console.error(e.message);
