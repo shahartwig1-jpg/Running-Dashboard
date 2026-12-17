@@ -1607,12 +1607,18 @@ function wbStepText(s) {
 function wbSummary(item) {
   const t = WS.totals(item);
   const time = t.seconds + t.estSeconds, dist = t.meters + t.estMeters;
-  const fmtMin = sec => sec >= 3600 ? WS.fmtClock(sec) : `${Math.round(sec / 60)} min`;
-  const timeTxt = t.timeUnknown ? (time ? `${fmtMin(time)} + distance-based steps` : "Not estimated") : fmtMin(time);
-  const distTxt = t.distanceUnknown ? (dist ? `${wbKm(dist)} + time-based steps` : "Not estimated") : wbKm(dist);
-  const tag = (est, unknown) => !unknown && est ? "<small>Estimated</small>" : "";
-  return `<div class="wb-total"><span>Time</span> <b dir="ltr">${esc(timeTxt)}</b>${tag(t.estSeconds, t.timeUnknown)}</div>` +
-    `<div class="wb-total"><span>Distance</span> <b dir="ltr">${esc(distTxt)}</b>${tag(t.estMeters, t.distanceUnknown)}</div>`;
+  // Exact time keeps its seconds (30 sec, 1:30 min); a time estimated from pace is rounded to the minute.
+  const fmtT = (sec, est) => {
+    if (est) sec = Math.max(60, Math.round(sec / 60) * 60);
+    return sec >= 3600 ? WS.fmtClock(sec) : sec < 60 ? `${sec} sec` : sec % 60 ? `${WS.fmtClock(sec)} min` : `${sec / 60} min`;
+  };
+  const part = (value, txt, unknown) => unknown ? (value ? `${txt} + unestimated steps` : "Not estimated") : txt;
+  const timeTxt = part(time, fmtT(time, t.estSeconds > 0), t.timeUnknown);
+  const distTxt = part(dist, wbKm(dist), t.distanceUnknown);
+  // "Estimated" whenever part of the number comes from a pace, partial totals included.
+  const tag = (est, value) => est && value ? "<small>Estimated</small>" : "";
+  return `<div class="wb-total"><span>Time</span> <b dir="ltr">${esc(timeTxt)}</b>${tag(t.estSeconds, time)}</div>` +
+    `<div class="wb-total"><span>Distance</span> <b dir="ltr">${esc(distTxt)}</b>${tag(t.estMeters, dist)}</div>`;
 }
 const wbHasByFeel = item => item.steps.some(s => s.kind === "repeat" ? s.steps.some(c => c.target.type !== "pace") : s.target.type !== "pace");
 
@@ -1728,9 +1734,17 @@ function wbResultHtml(r) {
       return `<div class="wb-status attn" role="status" tabindex="-1"><h4>Workout sent. Plan not updated.</h4><div class="wb-res">${rows.join("")}</div>
         <div class="wb-note" style="margin-top:6px">Repair plan adds it to the dashboard without sending again.</div></div>`;
     }
-    const next = r.pushErrors ? `<div class="no">Intervals.icu reported a Garmin Connect sync error for this workout. Check it in Intervals.icu.</div>`
+    // What happens next depends on the runner's setup as known at send time (send response first, else
+    // the preflight): never the normal sync promise when a switch is known to be off.
+    const g = r.garmin, syncOff = !!g && (!g.uploadWorkouts || !g.training);
+    const setup = [];
+    if (r.pushErrors) setup.push(`<div class="no">Intervals.icu reported a Garmin Connect sync error for this workout. Check it in Intervals.icu.</div>`);
+    if (syncOff) setup.push(`<div class="no">Garmin Connect sync is off in Intervals.icu. Ask the runner to check their settings.</div>`);
+    if (r.thresholdPace === "missing") setup.push(`<div class="no">Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect.</div>`);
+    const next = setup.length ? `<div class="wb-res">${setup.join("")}</div>`
+      : !g ? `<div class="wb-note">Garmin Connect sync could not be checked. If it is on, Intervals.icu sends the workout to Garmin Connect. Check Garmin Connect after sync.</div>`
       : `<div class="wb-note">Intervals.icu sends the workout to Garmin Connect. Check Garmin Connect after sync.</div>`;
-    const clean = r.readBack === "ok" && !r.warning && !r.pushErrors;
+    const clean = r.readBack === "ok" && !r.warning && !setup.length && !!g;
     return `<div class="wb-status ${clean ? "good" : "attn"}" role="status" tabindex="-1"><h4>Workout sent</h4><div class="wb-res">${rows.join("")}</div>
       ${r.note ? `<div class="wb-note" style="margin-top:6px">${esc(r.note)}</div>` : ""}<div style="margin-top:6px">${next}</div></div>`;
   }
@@ -2070,7 +2084,8 @@ async function wbSend(op, collision) {
       out = { kind: "failed", message: data.error || `Not sent (error ${res.status}).` }; // refused before anything was sent
     } else {
       const r = data.results?.[0] || {};
-      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, pushErrors: r.pushErrors, readBack: r.readBack, readBackDiffs: r.readBackDiffs, note: r.note, warning: r.warning, plan: r.plan }
+      out = r.status === "accepted" ? { kind: "accepted", planSaved: r.planSaved, pushErrors: r.pushErrors, readBack: r.readBack, readBackDiffs: r.readBackDiffs, note: r.note, warning: r.warning, plan: r.plan,
+          garmin: data.garmin ?? op.preflight?.garmin ?? null, thresholdPace: op.preflight?.thresholdPace ?? null }
         : r.status === "skipped_conflict" ? { kind: "skipped" }
         : r.status === "failed" ? { kind: "failed", message: r.error || "Intervals.icu didn't accept it." }
         : { kind: "uncertain", message: r.status === "in_progress" ? "Another send of this workout is in progress: check again in a minute." : r.error };
@@ -2082,7 +2097,8 @@ async function wbSend(op, collision) {
   if (out.kind === "uncertain") attempt ??= { status: "uncertain", at: Date.now() };
   if (!attempt) attempt = prev || null; // refused before sending: the earlier state stands
   if (attempt) attempt.result = out;
-  if (out.kind === "accepted" && out.planSaved && !out.warning) wbForget(op.runnerId, op.date); // done: nothing left to repair or warn about
+  const setupWarning = out.kind === "accepted" && ((out.garmin && (!out.garmin.uploadWorkouts || !out.garmin.training)) || out.thresholdPace === "missing" || out.pushErrors);
+  if (out.kind === "accepted" && out.planSaved && !out.warning && !setupWarning) wbForget(op.runnerId, op.date); // done: nothing left to repair or warn about
   else wbPersist(op, { attempt });
 
   if (out.kind === "accepted" && out.plan) {
@@ -2102,7 +2118,7 @@ async function wbSend(op, collision) {
 function wbWireReview(renderId) {
   const startSend = collision => {
     if (wb.phase === "sending" || !wb.draftId) return;
-    const op = wbOp({ version: wb.reviewedVersion || wb.serverVersion, attempt: wb.attempt });
+    const op = wbOp({ version: wb.reviewedVersion || wb.serverVersion, attempt: wb.attempt, preflight: wb.preflight?.state === "ok" ? { garmin: wb.preflight.garmin, thresholdPace: wb.preflight.thresholdPace } : null });
     if (!op.version) return;
     wb.phase = "sending"; wb.attempt = { status: "sending", at: Date.now() };
     renderWorkoutBuilder();

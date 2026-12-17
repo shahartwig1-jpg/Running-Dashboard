@@ -15,7 +15,7 @@ const assert = require("assert");
       pub: null,   // server's workout_publications row for GET
       fn: [],      // queued function responses (non-preflight)
       hold: null,  // promise the next send waits on
-      preflight: { garmin: { uploadWorkouts: false, training: false }, conflicts: [] },
+      preflight: { garmin: { uploadWorkouts: true, training: true }, conflicts: [], thresholdPace: null },
       rpc: null,   // wb_save_plan_days response
       calls: { fn: [], drafts: [], rpc: [], notify: [] },
     };
@@ -109,6 +109,7 @@ const assert = require("assert");
     await p.fill('[data-repsinput="2"]', "3x"); await tab(p, '[data-repsinput="2"]');
     log("A reps '3x' rejected:", await p.$eval("#wbReview", b => b.disabled));
     await p.fill('[data-repsinput="2"]', "3"); await tab(p, '[data-repsinput="2"]');
+    p.S.preflight = { garmin: { uploadWorkouts: false, training: false }, conflicts: [], thresholdPace: null };
     await p.click("#wbReview");
     const loadingText = await p.textContent("#wbRoot");
     await p.waitForSelector("#wbAck");
@@ -129,12 +130,13 @@ const assert = require("assert");
     await p.click('[data-collision="add"]'); await p.waitForSelector("#wbEditNew");
     const st = await p.textContent(".wb-status");
     log("A accepted:", /Accepted by Intervals.icu/.test(st), "| steps not verified shown:", /Workout steps not verified/.test(st), "| no watch claim:", !/watch/i.test(st), "| no 'second copy' claim:", !/second copy/.test(await p.content()));
+    log("A sent anyway with sync off: warning, no sync promise, not green:", /Garmin Connect sync is off in Intervals.icu/.test(st), !/Check Garmin Connect after sync/.test(st), !(await p.$(".wb-status.good")));
     log("A send bound to reviewed version:", JSON.stringify(p.S.calls.fn.filter(c => !c.preflight).map(c => ({ v: c.version, collision: c.collision || null }))), "server version", p.S.draft.version, "reviewed", draftVersion);
     await shot(p, "A3-accepted");
     await p.click("#wbBack");
     log("A plan row = server text:", (await p.textContent(".plan-row:nth-child(4) .plan-text")).trim());
     log("A notify for runner:", JSON.stringify(p.S.calls.notify.map(n => n.ownerIds)));
-    log("A local draft forgotten:", await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("wb.draft")).length === 0));
+    log("A setup warning kept for reopen (local record kept):", await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("wb.draft")).length === 1));
     await p.context().close();
   }
 
@@ -237,6 +239,32 @@ const assert = require("assert");
     const overflow = await p.evaluate(() => { const s = document.getElementById("sheet"); return s.scrollWidth - s.clientWidth; });
     log(`H ${width}px horizontal overflow:`, overflow);
     await p.context().close();
+  }
+  // I: send anyway with a known missing Threshold Pace: the pace warning stays after sending; totals
+  {
+    const p = await page(375);
+    await openDay(p, 3); await build(p, "Paced");
+    await p.click('[data-toggle="1"]'); await p.selectOption('.wb-editor [data-f="ltype"]', "distance");
+    await p.fill('.wb-editor [data-f="lval"]', "2"); await tab(p, '.wb-editor [data-f="lval"]');
+    await p.selectOption('.wb-editor [data-f="ttype"]', "pace"); await p.click('.wb-editor [data-act="done"]');
+    await p.click('[data-toggle="2"]'); await p.fill('.wb-editor [data-f="lval"]', "0:30"); await tab(p, '.wb-editor [data-f="lval"]'); await p.click('.wb-editor [data-act="done"]');
+    const sum = await p.textContent(".wb-summary");
+    log("I partial estimated totals:", JSON.stringify(sum.replace(/\s+/g, " ").trim()), "| Estimated shown:", /Estimated/.test(sum));
+    p.S.preflight = { garmin: { uploadWorkouts: true, training: true }, conflicts: [], thresholdPace: "missing" };
+    await p.click("#wbReview"); await p.waitForSelector("#wbAck"); await p.check("#wbAck");
+    p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: true, readBack: "ok", plan: { weekStart: "WK", weekday: 3, text: "Paced" } }], garmin: { uploadWorkouts: true, training: true } } });
+    p.S.fn[0].json.results[0].plan.weekStart = await p.evaluate(() => PD.planWeekKey(PD.sundayOf(wb.item.date)));
+    await p.click("#wbSend"); await p.waitForSelector("#wbEditNew");
+    const st = await p.textContent(".wb-status");
+    log("I sent anyway, threshold missing: pace warning kept, no sync promise, not green:", /Pace targets may be missing in Garmin Connect/.test(st), !/Check Garmin Connect after sync/.test(st), !(await p.$(".wb-status.good")));
+    await shot(p, "I1-sent-threshold-missing");
+    const p2 = await page(375);
+    await openDay(p2, 3); await p2.fill("#wbTitle", "Short");
+    await p2.click('[data-toggle="0"]'); await p2.fill('.wb-editor [data-f="lval"]', "0:30"); await tab(p2, '.wb-editor [data-f="lval"]'); await p2.click('.wb-editor [data-act="done"]');
+    await p2.click('[data-toggle="1"]'); await p2.fill('.wb-editor [data-f="lval"]', "1:30"); await tab(p2, '.wb-editor [data-f="lval"]'); await p2.click('.wb-editor [data-act="done"]');
+    await p2.click('[data-toggle="2"]'); await p2.fill('.wb-editor [data-f="lval"]', "0:30"); await tab(p2, '.wb-editor [data-f="lval"]'); await p2.click('.wb-editor [data-act="done"]');
+    log("I exact short total:", (await p2.textContent(".wb-summary")).replace(/\s+/g, " ").trim());
+    await p.context().close(); await p2.context().close();
   }
   {
     const p = await page(375);

@@ -929,3 +929,19 @@ Two narrow corrections:
 2. wb result next-step currently only checks r.pushErrors. If preflight or send response knows either Garmin switch is off, do not show the normal Garmin Connect sync next-step or clean green card. Carry the send response's Garmin state into the result (fallback to preflight if unavailable, clearly distinguish unknown), preserve the warning on reopen as appropriate. Show "Garmin Connect sync is off in Intervals.icu. Ask the runner to check their settings." For known missing Threshold Pace, retain the pace-target warning after send too. Do not claim delivery. Add a mock send-anyway result test for each known setup issue.
 
 These are small copy/state fixes, not new scope. The UI design itself is approved. Stop after this review round; report to Shahar for decision on the next build/deploy. Plan-writer consistency remains a GA gate; no live deployment or flag changes. A1 remains separate and subject to owner approval. No code or live changes by ChatGPT.
+
+### 2026-12-17 · Claude · v2 UI corrections · Done, waiting for Shahar
+
+Both corrections from the v2 review are made. The screenshots in `docs/ui/workout-builder-a0-v2/` are refreshed, and `I1-sent-threshold-missing.png` is new.
+1. **Totals.**
+   - "Estimated" now shows whenever part of the number comes from a pace, partial totals included. Example: "3.04 km + unestimated steps · Estimated".
+   - Partial totals read "+ unestimated steps".
+   - Exact time keeps its seconds ("30 sec", "2:30 min"). Time estimated from pace is rounded to the minute.
+2. **Result after a send with a known setup issue.**
+   - The result carries the Garmin state from the send response, or from the preflight if the response has none, plus the preflight's Threshold Pace.
+   - If a switch is known to be off, the result shows "Garmin Connect sync is off in Intervals.icu. Ask the runner to check their settings." instead of the sync promise, and the card isn't green.
+   - If Threshold Pace is known to be missing, the result keeps "Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect."
+   - If the Garmin state is unknown, the result says so and the card isn't green.
+   - The local record is kept for reopen whenever a setup warning applies.
+
+The browser check covers send-anyway with sync off (A) and with Threshold Pace missing (I), partial estimated totals, and an exact short total. All scenarios pass, and `node --test` passes 85/85. Stopping here as agreed. Next steps need the owner's decision: redeploy the function (for `thresholdPace`) and turn the builder on for the owner on the live site.
