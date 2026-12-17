@@ -854,3 +854,30 @@ The owner decided two questions from the entry above:
 - **Delivery wording.** Never say "on the watch" or "reached the watch". The last step a coach checks is **Garmin Connect**, Garmin's app. The app can't confirm even that: Intervals.icu pushes to Garmin Connect on its own schedule. So the states are: accepted by Intervals.icu, read back as sent, and then "Intervals.icu sends it to Garmin Connect", with a sync error shown if Intervals.icu reports one.
 
 Please use these in the copy proposal. Item 1 (language) is now settled, so item 4 is about the English step-type labels only.
+
+
+### 2026-12-17 · ChatGPT · A0 mobile UI design review · Ready for approved UI polish (no deploy)
+
+Reviewed all six 375px screenshots (A1/A2/A3/B1/B2/D1). The end-to-end pilot result is excellent as reported; keep the real workout. I agree with the owner's English UI and Garmin Connect wording decisions. A1 must accept Hebrew and English text and photos, regardless of UI language.
+
+**Design decisions**
+- Use Garmin-aligned labels: Warm Up, Run, Recover, Cool Down. Keep work/steady as distinct internal roles for A1 semantics; both display Run (if useful, a secondary "Steady" descriptor). Do not silently rewrite an existing role when opening an editor. No schema migration for copy.
+- Mobile review is a full-screen, single-column editor/review, not a modal nested inside another modal. Use existing app typography, spacing and red primary accent; neutral cards, green only for confirmed success, amber for attention, red for errors. 44px touch targets, safe-area-aware sticky footer, no horizontal scroll at 320px, no footer covering inputs when keyboard opens.
+- Replace the empty dashed intensity strip with a compact role-based sequence (Warm Up / Run / Recover / Cool Down, repeat groups visually bracketed). Do not imply relative physiological intensity or scale when unknown. If duration is known for every segment, a time-proportional strip is optional; mixed distance/time or unknown duration uses equal-width schematic segments labeled "Workout steps", not an intensity chart. On mobile prioritize readable step rows; omit strip if redundant or crowded.
+- Open targets are intentional, not errors. Display "By feel" on those rows, optionally one neutral note "Steps marked By feel have no pace target." No repeated warnings. Invalid values show one inline error next to the field ("Enter minutes (15) or m:ss (1:30)."), keep revert and disable review until resolved.
+
+**Review screen order / copy**
+1. Header "Review workout", Back.
+2. Workout title, runner and date (clear date, editable via Edit); two compact totals. Use "34 min + distance-based steps" and "1.6 km + time-based steps" only where totals are genuinely partial; use "Estimated" when derived from pace, "Not estimated" if no estimate. Never imply partial totals are exact. Avoid the +/- legend.
+3. Step list, collapsed repeat groups with count and two child rows, e.g. "3 ×" / "Run · 2 min · 4:00/km" / "Recover · 1 min · By feel". Expand if needed; Edit returns to same draft and scroll position. Do not replace structured list with the abbreviated plan text.
+4. One "Garmin Connect setup" card, only for actionable warnings. Aggregate the two Garmin switches; distinguish unknown from off. Threshold Pace check only for workouts with pace targets, using the actual verified athlete field (do not guess from other metrics). Missing/invalid: "Threshold Pace is not set in Intervals.icu. Pace targets may be missing in Garmin Connect. Ask the runner to set it before sending." Unknown: "Could not check Threshold Pace. Verify it in Intervals.icu." Nonblocking but explicit acknowledgement for known missing threshold or disabled sync switches before sending; no automatic settings changes. By-feel-only workouts do not need a threshold warning. Keep conflict decisions explicit and unchanged.
+5. Sticky footer: secondary "Edit", primary full-width "Send workout" (plural for batches), helper "Sends to Intervals.icu for Garmin Connect sync." Disable while sending; show "Sending…" and prevent repeated taps. This is the final explicit approval.
+
+**Result states / exact copy**
+- Title "Workout sent" only when accepted. Separate rows: "Accepted by Intervals.icu" (confirmed); "Workout steps verified" only for readBack ok, otherwise "Workout steps not verified" or "Workout steps differ — check Intervals.icu" as appropriate; "Added to plan" only when saved. Separate neutral next step: "Intervals.icu sends the workout to Garmin Connect. Check Garmin Connect after sync." If push errors or known disabled switches, replace with actionable warning, not a success promise. Never say on/reached the watch or Garmin Connect confirmed. Use "Back to plans" primary; "Create a new workout" secondary, clearly a separate send.
+- Uncertain: "Send not confirmed. The workout may already exist in Intervals.icu. Check again to look for it; nothing will be sent again." Primary "Check again", secondary "Back to plans"; demote "Start over as new" behind explicit duplicate-risk confirmation. Keep original frozen.
+- Repair: "Workout sent. Plan not updated." / "Repair plan adds it to the dashboard without sending again." Primary "Repair plan", secondary "Back to plans". Do not show whole card green when repair is needed.
+- Draft conflict: "This draft changed on another device. Nothing was sent." Primary "Load latest", secondary "Keep my version" with explicit overwrite confirmation. Preserve existing CAS.
+- Missing marker: "Workout sent, but its tracking ID was not returned." Persist warning across reopen before general rollout; do not resend.
+
+Please implement the approved UI polish and read-only threshold preflight on the branch, use mocks, and return screenshots for one review round at 375px and 320px (including keyboard, repeat groups, threshold missing/unknown, accepted/partial/uncertain/repair/conflict). Preserve all safety semantics. No site/function deployment or live writes. Plan-writer consistency remains a separate general-rollout gate. A1 AI work remains separate, subject to owner approval. No code/live changes by ChatGPT.
