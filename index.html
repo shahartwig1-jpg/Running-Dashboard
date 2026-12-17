@@ -1478,6 +1478,15 @@ async function saveSharedWorkout(weekStartStr, weekday, text, ownerIds) {
 // WORKOUT_BUILDER_ON. Before that, a coach can preview it on their own device with
 // localStorage.setItem("wb.preview", "1") — sending still needs the deployed function.
 const WORKOUT_BUILDER_ON = false;
+// A coach's phone has no console: opening the site once with ?wbpreview=1 (or =0) turns the preview on (off) for
+// that device. Still coach-only here, and the Edge Function only sends for runners on its server-side pilot list.
+try {
+  const q = new URLSearchParams(location.search).get("wbpreview");
+  if (q === "1" || q === "0") {
+    q === "1" ? localStorage.setItem("wb.preview", "1") : localStorage.removeItem("wb.preview");
+    const u = new URL(location.href); u.searchParams.delete("wbpreview"); history.replaceState(null, "", u);
+  }
+} catch { }
 function wbEnabled() {
   if (!isCoach()) return false;
   if (WORKOUT_BUILDER_ON) return true;
