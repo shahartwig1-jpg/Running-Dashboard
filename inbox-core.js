@@ -2,7 +2,9 @@
 // between the scheduled Claude session and the database. The session reads the athlete's text or
 // photo and proposes { item, questions, byFeel, note }; nothing is stored unless it passes here.
 // db: { query(sql, params) -> { rows } } (pg or PGlite).
-const WS = require("./workout-schema");
+// Node (tests) loads workout-schema with require; the inbox-processor Edge Function (Deno) imports a copy
+// of this file after workout-schema.js, which sets globalThis.WorkoutSchema.
+const WS = typeof module === "object" && module.exports ? require("./workout-schema") : globalThis.WorkoutSchema;
 
 // A date column may arrive as "YYYY-MM-DD" (PostgREST) or as a local-midnight Date (pg drivers).
 const ymd = d => d instanceof Date
@@ -65,4 +67,6 @@ function toBuilderItem(row) {
   return item;
 }
 
-module.exports = { checkResult, claim, submit, release, toBuilderItem };
+const api = { checkResult, claim, submit, release, toBuilderItem, ymd };
+if (typeof module === "object" && module.exports) module.exports = api;
+else globalThis.InboxCore = api;
