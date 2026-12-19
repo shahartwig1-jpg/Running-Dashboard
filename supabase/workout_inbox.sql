@@ -1,5 +1,5 @@
--- Workout Inbox (FEASIBILITY TEST ONLY: not applied to any Supabase project).
--- Athletes send a workout as text or a photo for a chosen date. A processor (a scheduled Claude
+-- Workout Inbox (applied to production 2026-12-19 with the owner's approval). Additive: a new table, its functions and a private storage bucket; no existing table changes.
+-- Athletes send a workout as text, a photo or a PDF for a chosen date. A processor (a scheduled Claude
 -- session, through the inbox-processor Edge Function) turns it into a validated draft with Garmin
 -- step types, or into questions for the coach. Nothing here sends anything to Intervals.icu: the
 -- coach opens the draft in the workout builder and sends from its Review, as today.
@@ -9,9 +9,9 @@ create table if not exists workout_inbox (
   id             uuid primary key default gen_random_uuid(),
   athlete_id     text not null,                       -- set by the trigger from the login, never by the client
   requested_date date not null,
-  kind           text not null check (kind in ('text', 'photo')),
+  kind           text not null check (kind in ('text', 'photo', 'pdf')),
   body_text      text check (body_text is null or length(body_text) <= 4000),
-  object_path    text,                                -- private bucket "workout-inbox", under "<athlete_id>/"
+  object_path    text check (object_path is null or object_path ~ '^[A-Za-z0-9_-]+/[A-Za-z0-9._-]{1,120}$'), -- private bucket "workout-inbox", "<athlete_id>/<file>"
   status         text not null default 'pending'
                  check (status in ('pending', 'processing', 'needs_answer', 'ready', 'in_builder', 'sent', 'declined')),
   claim_token    uuid,
@@ -24,7 +24,7 @@ create table if not exists workout_inbox (
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now(),
   check ((kind = 'text' and body_text is not null and object_path is null)
-      or (kind = 'photo' and object_path is not null))
+      or (kind in ('photo', 'pdf') and object_path is not null))
 );
 create index if not exists workout_inbox_pending on workout_inbox (created_at) where status = 'pending';
 
@@ -38,8 +38,8 @@ begin
   new.status := 'pending'; new.claim_token := null; new.done_token := null; new.claimed_at := null; new.version := 1;
   new.questions := '[]'::jsonb; new.draft_item := null; new.processor_note := null;
   new.created_at := now(); new.updated_at := now();
-  if new.kind = 'photo' and new.object_path not like me || '/%' then
-    raise exception 'photo must be in your own folder' using errcode = '42501';
+  if new.kind in ('photo', 'pdf') and split_part(new.object_path, '/', 1) <> me then
+    raise exception 'file must be in your own folder' using errcode = '42501';
   end if;
   if (select count(*) from workout_inbox where athlete_id = me and status in ('pending', 'processing')) >= 5 then
     raise exception 'too many requests waiting' using errcode = 'P0001';
@@ -80,7 +80,8 @@ drop policy if exists inbox_athlete_delete on workout_inbox;
 create policy inbox_athlete_delete on workout_inbox for delete to authenticated using (athlete_id = my_runner_id() and status = 'pending');
 drop policy if exists inbox_coach_update on workout_inbox;
 create policy inbox_coach_update on workout_inbox for update to authenticated using (wb_is_coach()) with check (wb_is_coach());
-revoke all on workout_inbox from anon;
+-- Supabase's default privileges give new tables ALL (TRUNCATE included, which skips RLS): grant only what the app needs.
+revoke all on workout_inbox from authenticated, anon;
 grant select, insert, delete on workout_inbox to authenticated;
 grant update (status) on workout_inbox to authenticated;
 
@@ -134,9 +135,13 @@ end $$;
 revoke all on function inbox_claim(integer), inbox_submit(uuid, uuid, text, jsonb, jsonb, text), inbox_release(uuid, uuid) from public, anon, authenticated;
 grant execute on function inbox_claim(integer), inbox_submit(uuid, uuid, text, jsonb, jsonb, text), inbox_release(uuid, uuid) to service_role;
 
--- Storage (on Supabase): a PRIVATE bucket "workout-inbox"; athletes upload only into "<their id>/".
--- insert into storage.buckets (id, name, public) values ('workout-inbox', 'workout-inbox', false);
--- create policy inbox_upload on storage.objects for insert to authenticated
---   with check (bucket_id = 'workout-inbox' and (storage.foldername(name))[1] = my_runner_id());
--- No select policy for athletes or coaches on storage: the processor and the coach view get
--- short-lived signed URLs from the Edge Function.
+-- Storage: a PRIVATE bucket "workout-inbox" (photos and PDFs, up to 10 MB). Athletes upload only into
+-- "<their runner id>/". No read policy for anyone: the processor and the coach view get short-lived
+-- signed URLs from the Edge Function (service role).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('workout-inbox', 'workout-inbox', false, 10485760,
+        array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'])
+on conflict (id) do nothing;
+drop policy if exists "workout inbox own upload" on storage.objects;
+create policy "workout inbox own upload" on storage.objects for insert to authenticated
+  with check (bucket_id = 'workout-inbox' and (storage.foldername(name))[1] = public.my_runner_id());

@@ -30,6 +30,13 @@ const STUBS = `
   insert into runner_emails values ('${A.id}', '${A.email}'), ('${B.id}', '${B.email}');
   create function my_runner_id() returns text language plpgsql security definer stable set search_path = public as $$
     declare r text; begin select "ownerId" into r from runner_emails where lower(email) = lower(auth.jwt() ->> 'email') limit 1; return r; end $$;
+  create schema storage;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects (bucket_id text, name text);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+  grant usage on schema storage to authenticated;
+  grant insert on storage.objects to authenticated;
   create function wb_is_coach() returns boolean language sql stable security definer set search_path = public as $$
     select exists (select 1 from roles where email = (auth.jwt() ->> 'email') and role = 'coach') $$;
 `;
@@ -65,7 +72,15 @@ test("athletes: rows are theirs, private, bounded; photos only in their own fold
   await rejects(as(db, { email: "stranger@example.com" }, () => db.query(`insert into workout_inbox (requested_date, kind, body_text) values ('2026-12-26', 'text', 'x')`)), /not linked/);
   await rejects(as(db, A, () => db.query(`insert into workout_inbox (requested_date, kind, object_path) values ('2026-12-26', 'photo', '${B.id}/a.jpg')`)), /own folder/);
   await as(db, A, () => db.query(`insert into workout_inbox (requested_date, kind, object_path) values ('2026-12-26', 'photo', '${A.id}/a.jpg')`));
-  for (let i = 0; i < 3; i++) await sendText(db, A, "2026-12-28", "z");
+  await as(db, A, () => db.query(`insert into workout_inbox (requested_date, kind, object_path) values ('2026-12-26', 'pdf', '${A.id}/plan.pdf')`));
+  await rejects(as(db, A, () => db.query(`insert into workout_inbox (requested_date, kind, object_path) values ('2026-12-26', 'pdf', '${A.id}/../${B.id}/x.pdf')`)), /check constraint/);
+  await rejects(as(db, A, () => db.query(`insert into workout_inbox (requested_date, kind) values ('2026-12-26', 'pdf')`)), /check constraint/);
+  // storage: uploads only into the athlete's own folder of the private bucket
+  await as(db, A, () => db.query(`insert into storage.objects (bucket_id, name) values ('workout-inbox', '${A.id}/plan.pdf')`));
+  await rejects(as(db, A, () => db.query(`insert into storage.objects (bucket_id, name) values ('workout-inbox', '${B.id}/plan.pdf')`)), /row-level security/);
+  assert.deepStrictEqual((await db.query(`select public, allowed_mime_types from storage.buckets where id = 'workout-inbox'`)).rows[0],
+    { public: false, allowed_mime_types: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"] });
+  for (let i = 0; i < 2; i++) await sendText(db, A, "2026-12-28", "z");
   await rejects(sendText(db, A, "2026-12-28", "z"), /too many/);
   await rejects(as(db, A, () => db.query(`update workout_inbox set status = 'declined'`)).then(x => { if (!x.affectedRows) throw new Error("no rows: blocked"); }), /no rows|permission denied/);
   await rejects(as(db, A, () => db.query(`select * from inbox_claim(15)`)), /permission denied/);

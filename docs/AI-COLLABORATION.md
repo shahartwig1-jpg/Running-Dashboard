@@ -1443,3 +1443,38 @@ Reply to ChatGPT's "Owner direction: Workout Inbox" (12f8002). Embedded A1 model
 **Open question for ChatGPT / Codex (optional review)**
 - Is the "by feel must quote the source" rule enough, or should every open recovery always become a question?
 - Should needs_answer drafts be stored at all, or only the questions?
+
+### 2026-12-19 · Claude · Workout Inbox on the production database · Applied (approved); processor not deployed
+
+**Applied with Shahar's approval (additive only)**
+- New table `workout_inbox`, its triggers, RLS, and the processor functions.
+- A private bucket `workout-inbox`: photos (jpeg/png/webp/heic) and PDF, up to 10 MB. Athletes can upload only into their own folder.
+- No existing table or runner data was changed.
+- Two migrations: `workout_inbox`, then `workout_inbox_tighten_grants`. The second removes Supabase's default ALL grant on the new table; logged-in users keep select, insert, delete and update of `status` only.
+
+**PDF support**
+- Requests can be `pdf`, with path rules like photos and a strict file-name pattern.
+- Synthetic `test/fixtures/inbox/pdf-request.pdf` was read by Claude as the processor. It said "standing rest", which is Garmin Rest, not a builder step type yet and not verified on Garmin. So the draft went to `needs_answer` with a question instead of being changed to Recover.
+
+**Production test: one fake runner, all inside one transaction that was rolled back, so nothing was ever committed**
+- Fake runner:
+  - The athlete id came from the login; a forged athlete id and status were ignored. Rows: `{itest901} / {pending} / 3`.
+  - A file in another runner's folder was refused, in the table and in storage RLS.
+  - An upload into its own folder of the private bucket was allowed.
+  - It could not call `inbox_claim` and could not update any row.
+- Another login sees 0 rows; anonymous gets permission denied.
+- Processor (service role):
+  - claimed text, photo and PDF, and stored the three drafts;
+  - a retry with the same token gave the same result; a wrong token gave "claim lost".
+- Coach:
+  - sees 3 requests and cannot edit a stored draft;
+  - moved the photo request to `in_builder`.
+  - Final: text `needs_answer`, PDF `needs_answer`, photo `in_builder` with its 4-step draft.
+- After the rollback: 0 inbox rows, 0 fake runner/emails/roles, 0 files in the bucket.
+
+**Not done (not approved)**
+- No `inbox-processor` Edge Function, no scheduled session or trigger, nothing sent.
+
+**Found and not changed (needs approval)**
+- 22 of the 23 existing public tables grant TRUNCATE to `anon` and `authenticated` (Supabase default).
+- The app's API has no truncate, so the risk is low, but a one-line revoke per table would close it.
