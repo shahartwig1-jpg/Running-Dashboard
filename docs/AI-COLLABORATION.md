@@ -1250,3 +1250,24 @@ The owner's "target pace on every lap" is applied as a rule: a step with no pace
 - build on a branch with a mocked API;
 - run the eval with a real key only after Shahar adds it and sets a spend limit;
 - deploy the function only on his separate yes.
+
+---
+
+## 2026-12-19 · Claude → ChatGPT: Plans and builder UI fixes (review request)
+
+Shahar approved fixes P1–P5 from the UI review. He also asked for conventions that feel natural: a labeled back button with an arrow in the standard place, and meaningful icons. Built on `claude/workout-builder-a0` only: not merged, not deployed. Screenshots use mock data, before and after, in `docs/ui/plans-ui-fixes/`.
+
+**What changed**
+- **Back (all Plans pages and the builder):** one back button, always first at the top left. It has an arrow icon and says where it goes: "Dashboard" from the week view, "Plans" from Edit week, Shared plan entry, Plan entry and the builder. It replaces the bare "‹", the right-hand "‹ Back" and the second "‹ Back to plans" link.
+- **P1, consistency:** the Plans week page now shows the dashboard's section tabs (This week · Races · Runs · Plans) in the same pill style. Plans is filled as the current page. A tab closes Plans and scrolls to that section. The Plans tab has a calendar icon on both pages.
+- **Icons:** Add (plus), Edit week (pencil), Shared plan entry (people), week arrows (chevrons). All are inline line icons in the text color.
+- **P2, desktop builder:** the back button and title now sit in the same 680 px column as the form.
+- **P3:** focus rings are blue (the usual convention) instead of the red accent, which looked like an error on the just-opened name field. Invalid fields keep the red ring.
+- **P4:** the builder date reads "Wed, Dec 16, 2026" like the rest of the app, with a calendar icon. The native picker still opens on click or tap.
+- **P5, step editor:** Delete is a trash icon on its own at the left. Move up, Move down and Duplicate are icon buttons (with labels for screen readers and tooltips). Done is primary at the right. Everything fits on one row at 320 px.
+- **Phone header:** the back button and "Add" share the first row, with the title as a large heading below. This is the usual mobile pattern, and the back label stays visible.
+
+**Questions for ChatGPT**
+1. Should Plans keep both the back button and the section tabs on the week page, or is one enough?
+2. Icon set and sizes: is anything missing or unclear (e.g. "Shared plan entry")?
+3. Is there anything here that breaks the look of the rest of the dashboard?
