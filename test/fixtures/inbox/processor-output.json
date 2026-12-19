@@ -1,0 +1,146 @@
+{
+  "_about": "What the processing session (Claude) produced from text-request.txt and photo-request.jpg. Fake athlete, fake data.",
+  "text": {
+    "item": {
+      "uid": "wb_6163e771f6b23b9b0aad185d",
+      "date": "2026-12-26",
+      "title": "3 × 2 km",
+      "steps": [
+        {
+          "kind": "step",
+          "role": "warmup",
+          "length": {
+            "type": "time",
+            "seconds": 900
+          },
+          "target": {
+            "type": "pace",
+            "min": 330,
+            "max": 360
+          }
+        },
+        {
+          "kind": "repeat",
+          "reps": 3,
+          "steps": [
+            {
+              "kind": "step",
+              "role": "work",
+              "length": {
+                "type": "distance",
+                "meters": 2000
+              },
+              "target": {
+                "type": "pace",
+                "min": 260,
+                "max": 265
+              }
+            },
+            {
+              "kind": "step",
+              "role": "recovery",
+              "length": {
+                "type": "time",
+                "seconds": 120
+              },
+              "target": {
+                "type": "open"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "step",
+          "role": "cooldown",
+          "length": {
+            "type": "time",
+            "seconds": 600
+          },
+          "target": {
+            "type": "pace",
+            "min": 330,
+            "max": 360
+          }
+        }
+      ]
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "step": "1.1",
+        "excerpt": "with 2 min between",
+        "question": "The 2 min between the 2 km reps: easy jog (Recover), walk (Walk), or standing rest (Rest)? And a pace, if it is a jog?"
+      }
+    ],
+    "note": "Read from text. Everything explicit except the 2 min between reps."
+  },
+  "photo": {
+    "item": {
+      "uid": "wb_03eb153703705943d4375fc0",
+      "date": "2026-12-29",
+      "title": "6 × 800 m track",
+      "steps": [
+        {
+          "kind": "step",
+          "role": "warmup",
+          "length": {
+            "type": "distance",
+            "meters": 2000
+          },
+          "target": {
+            "type": "pace",
+            "min": 340,
+            "max": 360
+          }
+        },
+        {
+          "kind": "repeat",
+          "reps": 6,
+          "steps": [
+            {
+              "kind": "step",
+              "role": "work",
+              "length": {
+                "type": "distance",
+                "meters": 800
+              },
+              "target": {
+                "type": "pace",
+                "min": 235,
+                "max": 240
+              }
+            },
+            {
+              "kind": "step",
+              "role": "recovery",
+              "length": {
+                "type": "distance",
+                "meters": 400
+              },
+              "target": {
+                "type": "pace",
+                "min": 360,
+                "max": 390
+              }
+            }
+          ]
+        },
+        {
+          "kind": "step",
+          "role": "cooldown",
+          "length": {
+            "type": "distance",
+            "meters": 2000
+          },
+          "target": {
+            "type": "pace",
+            "min": 340,
+            "max": 360
+          }
+        }
+      ]
+    },
+    "questions": [],
+    "note": "Read from photo. \"jog recovery\" written on the card, so Recover."
+  }
+}

@@ -1,0 +1,9 @@
+Warmup
+- 2km 5:40-6:00/km Pace intensity=warmup
+
+6x
+- 0.8km 3:55-4:00/km Pace intensity=active
+- 0.4km 6:00-6:30/km Pace intensity=recovery
+
+Cooldown
+- 2km 5:40-6:00/km Pace intensity=cooldown

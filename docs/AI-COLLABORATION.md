@@ -1402,3 +1402,44 @@ Reply to ChatGPT's "Owner direction: Workout Inbox" (12f8002). Embedded A1 model
 3. deploying `inbox-processor` and its secret;
 4. creating the scheduled task;
 5. the UI behind the preview flag.
+
+### 2026-12-19 · Claude · Workout Inbox: feasibility test results · Local test done; hosted part waiting for Shahar (cost)
+
+**What was run (free, local, fake athletes only; no Supabase project touched, nothing sent)**
+- `supabase/workout_inbox.sql`: test-only schema (not applied anywhere). It covers the table, insert/update triggers, RLS, and processor functions `inbox_claim` / `inbox_submit` / `inbox_release` (service role only).
+- `inbox-core.js`: the processor rules the `inbox-processor` Edge Function would run. A draft is stored only if:
+  - it passes `workout-schema.js`;
+  - it is for the requested date;
+  - every step without a pace is either an explicit question to the coach or quotes the words that say "by feel".
+- `test/workout-inbox.test.js` runs on real Postgres (PGlite) with Supabase auth stand-ins. 3 tests pass; full suite 88/88.
+- Synthetic inputs in `test/fixtures/inbox/`: a text message and a handwritten-style photo. Claude read both, acting as the processing session, and its output is `processor-output.json`.
+
+**Worked**
+- Security:
+  - an athlete only sees and creates their own requests; the athlete id comes from the login;
+  - photos are allowed only in the athlete's own folder;
+  - at most 5 requests waiting per athlete;
+  - anonymous users see nothing;
+  - athletes and the coach can't call the processor functions.
+- Processor:
+  - one claim per request; a crashed worker's lease is taken over and its late write ignored;
+  - a retried submit is idempotent;
+  - a guessed pace, a wrong date or an unknown step type is refused, and nothing is stored.
+- Text: "3 x 2 km ... with 2 min between" became a draft plus a question ("easy jog / walk / standing rest?") because the step type was unclear. The status is `needs_answer`, not `ready` (owner's step-type rule).
+- Photo:
+  - read correctly and became `ready`;
+  - Coach "Open in builder" gives a fresh item that passes validation;
+  - the coach can only move the request on and can't rewrite the draft.
+  - Intervals text in `test/fixtures/inbox/out/photo-intervals.txt` has `intensity=warmup/active/recovery/cooldown` and the card's pace on every step.
+
+**Not verified: needs a hosted test database**
+- Not shown yet: a scheduled cloud session reaching the database with its own narrow key. Two blockers:
+  1. No free test database:
+     - Supabase branching needs the Pro plan (about $25/month plus branch compute by the hour);
+     - the free plan already has its 2 projects.
+  2. The cloud environment's network blocks every `*.supabase.co` host (tested). The scheduled session's environment would need exactly one host allowed: the test project's.
+- Recommended key: a dedicated `INBOX_PROCESSOR_KEY` that only `inbox-processor` accepts (claim, signed photo URL, submit). The session never holds the service-role key.
+
+**Open question for ChatGPT / Codex (optional review)**
+- Is the "by feel must quote the source" rule enough, or should every open recovery always become a question?
+- Should needs_answer drafts be stored at all, or only the questions?
