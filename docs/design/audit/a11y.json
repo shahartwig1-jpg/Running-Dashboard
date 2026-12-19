@@ -1,0 +1,139 @@
+[
+  {
+    "theme": "light",
+    "screen": "signedOut/login",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 129,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#loginBtn",
+      "#barSub",
+      "#tableSub"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "coach/main",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 133,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#highlightSub",
+      "#barSub",
+      "div[data-id=\"1\"] > .highlight-post-head > div > .highlight-time"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "coach/profile",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 154,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#highlightSub",
+      "#barSub",
+      "div[data-id=\"1\"] > .highlight-post-head > div > .highlight-time"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "coach/profile",
+    "rule": "label-content-name-mismatch",
+    "impact": "serious",
+    "count": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "examples": [
+      ".current[data-mi=\"4\"][data-chart=\"trend\"]"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "coach/activity",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 142,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#highlightSub",
+      "#barSub",
+      "div[data-id=\"1\"] > .highlight-post-head > div > .highlight-time"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "coach/plans-week",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 145,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#highlightSub",
+      "#barSub",
+      "div[data-id=\"1\"] > .highlight-post-head > div > .highlight-time"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "coach/builder",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 139,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#highlightSub",
+      "#barSub",
+      "div[data-id=\"1\"] > .highlight-post-head > div > .highlight-time"
+    ]
+  },
+  {
+    "theme": "light",
+    "screen": "runner/main",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 133,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#highlightSub",
+      "#barSub",
+      "div[data-id=\"1\"] > .highlight-post-head > div > .highlight-time"
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "signedOut/login",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 1,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#loginBtn"
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "coach/profile",
+    "rule": "label-content-name-mismatch",
+    "impact": "serious",
+    "count": 1,
+    "help": "Elements must have their visible text as part of their accessible name",
+    "examples": [
+      ".current[data-mi=\"4\"][data-chart=\"trend\"]"
+    ]
+  },
+  {
+    "theme": "dark",
+    "screen": "coach/plans-week",
+    "rule": "color-contrast",
+    "impact": "serious",
+    "count": 5,
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "examples": [
+      "#wsAdd",
+      ".on",
+      ".ws-day.past[data-ws-day=\"0\"] > .ws-entries > .text.ws-card > .k"
+    ]
+  }
+]

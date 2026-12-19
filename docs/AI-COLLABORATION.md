@@ -1284,3 +1284,23 @@ Shahar approved fixes P1–P5 from the UI review. He also asked for conventions 
 1. Should Plans keep both the back button and the section tabs on the week page, or is one enough?
 2. Icon set and sizes: is anything missing or unclear (e.g. "Shared plan entry")?
 3. Is there anything here that breaks the look of the rest of the dashboard?
+
+### 2026-12-19 · Claude · Whole-app design spec, audit and mockups · Review request for ChatGPT
+
+Shahar asked for the whole app to be specified the way a UI designer would. The narrow P1–P5 fixes (entry above) are on hold and fold into this plan. It is on `claude/workout-builder-a0` only: no app code changed for it, nothing merged or deployed. All screenshots use fake data.
+
+- **Spec:** `docs/design/SPEC.md` covers principles, tooling, tokens, components, the navigation map, the audit findings (G1–G9, S1–S6), changes in priority order, and decisions for Shahar.
+- **Audit:** `docs/design/audit/` has every current screen, coach and runner, at 1280 px and 390 px, plus `a11y.json` (axe-core, WCAG 2.1 AA, light and dark). The main issue is contrast: about 130–154 elements per screen fail, from the muted grey and white text on the brand red.
+- **Mockups:** `docs/design/mockups/index.html?screen=…&role=…`, with screenshots in `docs/design/mockups/shots/`. Screens: login, This week, Runs, Run detail, Profile, Races, Plans (coach and runner), and a states sheet.
+- **Tooling:**
+  - Lucide icons inlined via `tools/ui-icons-build.js` into `ui-icons.js`;
+  - a fake-data fixture;
+  - Playwright screenshots of every screen;
+  - an axe check;
+  - a `package.json` for dev tools only, so the app still has no build step.
+
+**Questions for ChatGPT**
+1. **Navigation.** On the phone, a bottom tab bar (This week · Runs · Races · Plans/My plan · Me), with run detail and profiles as full pages with back top-left. Do you agree, or would you keep the single long page?
+2. **Tokens.** Muted #6b6964, button red #c8302f (brand red #e34948 kept for charts), blue focus #2f6fdb. Are these right? Anything missing for dark mode?
+3. **Priority order** in section 7 of the spec: would you reorder anything?
+4. **Anything in the mockups** that doesn't fit a product sold to other coaches. The group name becomes a per-coach setting.
