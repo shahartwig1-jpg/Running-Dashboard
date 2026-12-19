@@ -124,7 +124,60 @@
   /* Views: the page shows one section at a time; [data-views] lists the views an element belongs to. */
   body[data-view="week"] .wrap > [data-views]:not([data-views~="week"]),
   body[data-view="runs"] .wrap > [data-views]:not([data-views~="runs"]),
-  body[data-view="races"] .wrap > [data-views]:not([data-views~="races"]) { display: none !important; }
+  body[data-view="races"] .wrap > [data-views]:not([data-views~="races"]),
+  body[data-view="plan"] .wrap > [data-views]:not([data-views~="plan"]),
+  body[data-view="me"] .wrap > [data-views]:not([data-views~="me"]) { display: none !important; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* This week: weekly km beside today's plan, next race and the highlight */
+  .week-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 12px; }
+  .week-grid .cards { grid-template-columns: 1fr; margin-bottom: 0; }
+  .week-side { display: grid; gap: 12px; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card-head h2 { margin: 0; }
+  .card-head .grow { flex: 1; }
+  .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--grid); color: var(--text-secondary); white-space: nowrap; }
+  .linkish { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-secondary); background: none; border: 0; padding: 0 4px; min-height: 32px; cursor: pointer; border-radius: 6px; }
+  .linkish:hover { color: var(--text-primary); text-decoration: underline; }
+  .today-list { display: grid; gap: 2px; }
+  .today-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; width: 100%; min-height: 44px; padding: 6px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+  .today-row:hover { background: var(--grid); }
+  .today-row .who { font-size: 12px; color: var(--text-muted); }
+  .today-row .t { font-size: 13px; font-weight: 600; unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .today-empty { font-size: 13px; color: var(--text-muted); padding: 6px 0; }
+  .race-row { display: flex; align-items: center; gap: 12px; }
+  .date-box { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 10px; background: var(--page); border: 1px solid var(--border); flex: 0 0 auto; line-height: 1.1; }
+  .date-box span { font-size: 11px; font-weight: 700; color: var(--accent-strong); text-transform: uppercase; }
+  .date-box b { font-size: 19px; }
+  .race-row .sub { margin: 2px 0 0; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .date-box span, :root:not([data-theme="light"]) .me-signout { color: var(--accent); } }
+  :root[data-theme="dark"] .date-box span, :root[data-theme="dark"] .me-signout { color: var(--accent); }
+  /* My plan (runner, read-only) */
+  .mp-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  .mp-head .view-title { margin: 0; flex: 1 1 auto; }
+  .weeknav { display: flex; align-items: center; gap: 8px; }
+  .weeknav b { font-size: 14px; min-width: 120px; text-align: center; }
+  .week-nav-btn.icon { width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center; }
+  .mp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .mp-day { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px; min-height: 120px; }
+  .mp-day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .mp-day .dh { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; font-size: 13px; }
+  .mp-day .dh span { color: var(--text-muted); font-size: 12px; }
+  .mp-day .dh .pill { height: 20px; margin-inline-start: auto; background: var(--accent-strong); color: #fff; }
+  .mp-note { font-size: 12px; color: var(--text-muted); margin-top: 12px; }
+  @media (max-width: 960px) { .mp-week { grid-template-columns: 1fr; } .mp-day { min-height: 0; } }
+  /* Me */
+  .me-head { display: flex; align-items: center; gap: 16px; margin: 4px 0 16px; }
+  .me-head .view-title { margin: 0; }
+  .me-list { padding: 0; overflow: hidden; }
+  .me-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0 16px; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: var(--text-primary); text-align: start; cursor: pointer; }
+  .me-list button:first-child { border-top: 0; }
+  .me-list button:hover { background: var(--grid); }
+  .me-list .ic:first-child { color: var(--text-secondary); }
+  .me-list .txt { flex: 1; min-width: 0; }
+  .me-list .txt b { display: block; font-size: 15px; font-weight: 600; }
+  .me-list .txt span { font-size: 12px; color: var(--text-muted); }
+  .me-signout { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); font: inherit; font-weight: 600; color: var(--accent-strong); cursor: pointer; }
+  @media (max-width: 860px) { .week-grid { grid-template-columns: 1fr; } .week-side { order: -1; } }
   .view-title { font-size: 24px; font-weight: 750; letter-spacing: -.02em; margin: 4px 0 14px; }
   svg.ic.ii { display: inline-block; vertical-align: -0.15em; margin-inline-end: 4px; }
   h2 svg.ic.ii { color: var(--text-muted); }
@@ -326,6 +379,7 @@
   .feed-name { font-weight: 600; font-size: 13px; }
   .feed-time { font-size: 11px; color: var(--text-muted); }
   .feed-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .feed-item .feed-note { -webkit-line-clamp: 2 !important; margin-top: 4px; }
   .feed-note {
     font-size: 13px; color: var(--text-secondary); white-space: pre-wrap; margin: -2px 0 6px;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
@@ -462,7 +516,12 @@
   .ws-plus { font: inherit; margin: 0 8px 8px; height: 32px; border: 1px dashed var(--grid); border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
   .ws-plus:hover { color: var(--accent); border-color: var(--accent); }
   .ws-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px 9px; background: var(--page); text-align: start; }
-  .ws-card .k { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); font-weight: 650; margin-bottom: 3px; }
+  .ws-card.text { border-inline-start: 3px solid var(--baseline); }
+  .ws-card.wo { border-inline-start: 3px solid var(--accent); }
+  .ws-card.wo > .t { display: flex; align-items: center; gap: 6px; }
+  .ws-card.wo > .t svg { color: var(--accent-strong); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ws-card.wo > .t svg { color: var(--accent); } }
+  :root[data-theme="dark"] .ws-card.wo > .t svg { color: var(--accent); }
   .ws-card .t { font-weight: 600; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; white-space: pre-wrap; }
   .ws-card.text .t { font-weight: 500; }
   .ws-card .s { font-size: 12px; color: var(--text-secondary); margin-top: 4px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -690,7 +749,17 @@
   .route-map .leaflet-tile { filter: grayscale(1) brightness(1.06) contrast(0.9); }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .route-map .leaflet-tile { filter: grayscale(1) invert(1) brightness(0.95) contrast(0.85); } }
   :root[data-theme="dark"] .route-map .leaflet-tile { filter: grayscale(1) invert(1) brightness(0.95) contrast(0.85); }
-  .feed-map { flex: 0 0 42%; height: 170px; margin: 0; }
+  .feed-thumb { flex: 0 0 auto; width: 112px; display: flex; flex-direction: column; gap: 6px; }
+  .feed-thumb .feed-map { width: 112px; height: 112px; margin: 0; border-radius: 10px; }
+  .feed-thumb .photo-wrap { margin: 0; }
+  .feed-thumb .photo-wrap img { width: 112px; height: 112px; max-height: none; object-fit: cover; border-radius: 10px; }
+  .feed-item.has-photo .feed-map { display: none; }
+  .feed-item:not(.has-photo):not(:has(.feed-map:not([hidden]))) .feed-thumb { display: none; }
+  .feed-nums { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--text-muted); margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
+  .feed-nums b { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+  .feed-item .fm-group { margin: 2px 0 0; }
+  .feed-item .feed-title { margin-bottom: 2px; font-size: 15px; }
+  @media (max-width: 600px) { .feed-nums { gap: 2px 10px; } .feed-thumb, .feed-thumb .feed-map, .feed-thumb .photo-wrap img { width: 76px; } .feed-thumb .feed-map, .feed-thumb .photo-wrap img { height: 76px; } }
   .feed-map, .feed-map * { pointer-events: none !important; }
   .idle-note { font-size: 12px; color: var(--text-muted); margin-top: 10px; }
   .bar-track:empty { border-bottom: 1px dashed var(--grid); height: 9px; } /* a 0 km / no-data row keeps its place with an empty track */
@@ -844,12 +913,28 @@
     </div>
   </div>
 
-  <div class="card" id="highlightCard" data-views="week">
-    <h2><svg class="ic ii" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></svg>Weekly group highlight</h2>
+
+  <div class="week-grid" data-views="week">
+    <div class="week-main">
+  <div class="cards" id="cardsRow">
+    <div class="card" id="barCard">
+      <div class="card-head" style="margin-bottom:2px"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg><h2>Weekly kilometers</h2></div>
+      <div class="sub" id="barSub"></div>
+      <div id="barChart"></div>
+    </div>
+  </div>
+    </div>
+    <div class="week-side">
+      <div class="card" id="todayCard"></div>
+      <div class="card" id="nextRaceCard" style="display:none"></div>
+  <div class="card" id="highlightCard">
+    <h2><svg class="ic ii" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></svg>Group highlight</h2>
     <div class="sub" id="highlightSub"></div>
     <div id="highlightPending"></div>
     <div id="highlightApproved"></div>
     <div id="highlightSubmit"></div>
+  </div>
+    </div>
   </div>
 
   <div class="card" id="groupCard" data-views="week" style="display:none; margin-bottom:20px;">
@@ -863,13 +948,9 @@
     <div id="groupBody"></div>
   </div>
 
-  <div class="cards" id="cardsRow" data-views="week">
-    <div class="card" id="barCard">
-      <h2>Weekly kilometers per Angel</h2>
-      <div class="sub" id="barSub"></div>
-      <div id="barChart"></div>
-    </div>
-  </div>
+
+  <section id="myPlanView" data-views="plan" aria-label="My plan"></section>
+  <section id="meView" data-views="me" aria-label="Me"></section>
 
   <div class="card" id="racesCard" data-views="races">
     <div style="display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -1406,8 +1487,8 @@ function fmtHoursMin(hours) {
 // (run detail, runner profile, Plans) open in #overlay and get a browser-history entry, so the
 // phone's back gesture and the page's "← back" button do the same thing.
 const ii = (n, s = 16) => icon(n, s).replace('class="ic"', 'class="ic ii"'); // an icon inside text
-const VIEWS = ["week", "runs", "races"];
-const VIEW_LABEL = { week: "This week", runs: "Runs", races: "Races" };
+const VIEWS = ["week", "runs", "races", "plan", "me"];
+const VIEW_LABEL = { week: "This week", runs: "Runs", races: "Races", plan: "My plan", me: "Me" };
 let curView = "week";
 let leaveGuard = null;   // a Plans page with unsaved typing sets this; it is asked before that page is left
 let restoring = false;   // true while a page is reopened from the browser history
@@ -1458,12 +1539,12 @@ addEventListener("popstate", e => {
 function shellTabs() {
   const t = [["week", "house", "This week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
   if (getSession()?.access_token && isCoach()) t.push(["plans", "calendar-days", "Plans"]);
+  else if (myRunner()) t.push(["plan", "calendar-days", "My plan"]);
   return t;
 }
 function activeTab() {
   const st = history.state?.s;
   if (overlayOpen() && st?.k === "plans") return "plans";
-  if (overlayOpen() && st?.k === "profile" && st.back === "" && st.id === myRunner()) return "me";
   return curView;
 }
 function renderShell() {
@@ -1471,7 +1552,7 @@ function renderShell() {
   const btn = ([k, ic, l], size, cls) => `<button type="button" class="${cls}${k === act ? " on" : ""}" data-tab="${k}"${k === act ? ' aria-current="page"' : ""}>${icon(ic, size)}<span>${l}</span></button>`;
   const tabs = shellTabs();
   document.getElementById("tabs").innerHTML = tabs.map(t => btn(t, 16, "tab")).join("");
-  document.getElementById("bottomnav").innerHTML = [...tabs, ...(me ? [["me", "user", "Me"]] : [])].map(t => btn(t, 22, "")).join("");
+  document.getElementById("bottomnav").innerHTML = [...tabs, ...(getSession()?.access_token ? [["me", "user", "Me"]] : [])].map(t => btn(t, 22, "")).join("");
   const r = me ? runnerById(me) : null;
   document.getElementById("acctBtn").innerHTML = r ? `<span class="avatar-initial" aria-hidden="true">${esc((r.name || "?").trim().charAt(0).toUpperCase())}</span>` : icon("user", 22);
   const who = document.getElementById("acctWho");
@@ -1483,14 +1564,6 @@ function onTab(e) {
   if (!b) return;
   const k = b.dataset.tab;
   if (k === "plans") { if (okToLeave()) { leaveGuard = null; openPlans(b); } return; }
-  if (k === "me") {
-    const me = myRunner();
-    if (!me || !okToLeave()) return;
-    leaveGuard = null; topLevelNext = true;
-    try { openProfile(me); } finally { topLevelNext = false; }
-    document.getElementById("sheet").scrollTop = 0;
-    return;
-  }
   go(k);
 }
 document.getElementById("tabs").addEventListener("click", onTab);
@@ -1508,6 +1581,96 @@ document.addEventListener("click", e => { if (!acctMenu.hidden && !e.target.clos
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !acctMenu.hidden) { closeAcctMenu(); acctBtn.focus(); } });
 document.getElementById("myProfileBtn").innerHTML = `${icon("user")}My profile`;
 document.getElementById("signOutBtn").innerHTML = `${icon("log-out")}Sign out`;
+
+// Buttons that open a view ("All races", "My plan" on the Me page).
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+
+// This week, side column: today's plan and the next race.
+function renderToday() {
+  const el = document.getElementById("todayCard");
+  const wd = israelWeekday(), key = planWeek(0).key;
+  const textFor = id => { const t = ((PLAN_HISTORY[id] || {})[key] || [])[wd]; return t && String(t).trim() ? String(t).trim() : ""; };
+  const focus = selectedRunnerId || (!isCoach() ? myRunner() : null);
+  const head = (title) => `<div class="card-head">${icon("calendar-days", 18)}<h2 class="grow">${title}</h2><span class="pill">${WEEKDAY_EN[wd]}, ${esc(fmtDateEn(planWeek(0).day(wd)))}</span></div>`;
+  if (focus) {
+    const r = runnerById(focus), t = textFor(focus);
+    const title = focus === myRunner() ? "Today's plan" : `Today · ${esc(r?.name || "")}`;
+    el.innerHTML = head(title) + (t ? wsCard(isRestText(t) && t.length < 20 ? { kind: "rest", text: t } : { kind: "text", text: t }) : `<div class="today-empty">No plan for today.</div>`);
+    return;
+  }
+  const rows = RUNNERS.map(r => [r, textFor(r.id)]).filter(([, t]) => t);
+  el.innerHTML = head("Today's plans") + (rows.length
+    ? `<div class="today-list">${rows.slice(0, 6).map(([r, t]) => `<button type="button" class="today-row" data-profile="${esc(r.id)}">${runnerAvatarHtml(r, true)}<span><span class="who">${esc(r.name)}</span><span class="t" style="display:block">${esc(t)}</span></span></button>`).join("")}</div>`
+    : `<div class="today-empty">No plans for today.</div>`);
+}
+function renderNextRace() {
+  const el = document.getElementById("nextRaceCard");
+  const todayStr = new Date(TODAY.getTime() - TODAY.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const r = RACES.filter(x => x.date >= todayStr).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!r) { el.style.display = "none"; el.innerHTML = ""; return; }
+  const d = new Date(r.date + "T00:00:00");
+  const n = (r.race_rsvps || []).length;
+  el.style.display = "";
+  el.innerHTML = `<div class="card-head">${icon("flag", 18)}<h2 class="grow">Next race</h2><button type="button" class="linkish" data-go="races">All races</button></div>
+    <div class="race-row"><div class="date-box" aria-hidden="true"><span>${d.toLocaleDateString("en-US", { month: "short" })}</span><b>${d.getDate()}</b></div>
+    <div><b>${esc(r.name)}</b><p class="sub">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${r.location ? ` · ${esc(r.location)}` : ""}${n ? ` · ${n} going` : ""}</p></div></div>`;
+}
+
+// My plan: the signed-in runner's week, read-only (plan_history; RLS lets every signed-in user read it).
+let myPlanOffset = 0;
+function renderMyPlan() {
+  const el = document.getElementById("myPlanView");
+  const me = myRunner();
+  if (!me) { el.innerHTML = `<h1 class="view-title">My plan</h1><div class="card"><p class="sub">This account isn't linked to a runner yet, so there's no plan to show.</p></div>`; return; }
+  const pw = planWeek(myPlanOffset), days = (PLAN_HISTORY[me] || {})[pw.key] || [];
+  const todayIdx = myPlanOffset === 0 ? israelWeekday() : -1;
+  el.innerHTML = `<div class="mp-head"><h1 class="view-title">My plan</h1>
+      <div class="weeknav"><button type="button" class="week-nav-btn icon" data-mp="-1" aria-label="Previous week">${icon("chevron-left", 20)}</button>
+      <b aria-live="polite">${esc(fmtDateEn(pw.start))} – ${esc(fmtDateEn(pw.end))}</b>
+      <button type="button" class="week-nav-btn icon" data-mp="1" aria-label="Next week">${icon("chevron-right", 20)}</button></div></div>
+    <div class="mp-week">${[0, 1, 2, 3, 4, 5, 6].map(i => {
+      const t = days[i] && String(days[i]).trim();
+      return `<div class="mp-day${i === todayIdx ? " today" : ""}"><div class="dh"><b>${WEEKDAY_EN[i]}</b><span>${esc(fmtDateEn(pw.day(i)))}</span>${i === todayIdx ? `<span class="pill">Today</span>` : ""}</div>
+        ${t ? wsCard(isRestText(t) && t.length < 20 ? { kind: "rest", text: t } : { kind: "text", text: t }) : `<div class="today-empty">No plan</div>`}</div>`;
+    }).join("")}</div>
+    <p class="mp-note">Your coach writes this plan. Structured workouts are sent to Intervals.icu, which passes them on to Garmin Connect.</p>`;
+}
+document.getElementById("myPlanView").addEventListener("click", e => {
+  const b = e.target.closest("[data-mp]");
+  if (!b) return;
+  myPlanOffset += Number(b.dataset.mp);
+  renderMyPlan();
+  document.querySelector(`#myPlanView [data-mp="${b.dataset.mp}"]`)?.focus();
+});
+
+// Me: the account page on phones (the same things as the account menu).
+function renderMe() {
+  const el = document.getElementById("meView");
+  if (!getSession()?.access_token) { el.innerHTML = `<h1 class="view-title">Me</h1><div class="card"><p class="sub">Sign in to see your profile and plan.</p></div>`; return; }
+  const me = myRunner(), r = me ? runnerById(me) : null;
+  const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  const item = (k, ic, t, sub) => `<button type="button" data-me="${k}">${icon(ic, 20)}<span class="txt"><b>${t}</b>${sub ? `<span>${sub}</span>` : ""}</span>${icon("chevron-right", 18)}</button>`;
+  const notify = document.getElementById("notifyBtn");
+  el.innerHTML = `<div class="me-head">${r ? runnerAvatarHtml(r, "xl") : `<span class="avatar-initial" aria-hidden="true">${icon("user", 28)}</span>`}
+      <div><h1 class="view-title">${esc(r?.name || "Me")}</h1><p class="sub">${isCoach() ? "Coach" : "Runner"}</p></div></div>
+    <div class="card me-list">
+      ${r ? item("profile", "user", "My profile", "Runs, records and weekly kilometers") : ""}
+      ${r && !isCoach() ? item("plan", "calendar-days", "My plan", "This week's training") : ""}
+      ${notify && !notify.hidden && notify.style.display !== "none" ? item("notify", "bell", "Notifications", esc(notify.textContent.trim())) : ""}
+      ${item("theme", dark ? "sun" : "moon", "Theme", dark ? "Dark" : "Light")}
+    </div>
+    <button type="button" class="me-signout" data-me="signout">${icon("log-out", 18)}Sign out</button>`;
+}
+document.getElementById("meView").addEventListener("click", e => {
+  const b = e.target.closest("[data-me]");
+  if (!b) return;
+  const k = b.dataset.me;
+  if (k === "profile") openProfile(myRunner());
+  else if (k === "plan") go("plan");
+  else if (k === "notify") document.getElementById("notifyBtn").click();
+  else if (k === "theme") { document.getElementById("themeToggle").click(); renderMe(); document.querySelector('#meView [data-me="theme"]')?.focus(); }
+  else if (k === "signout") document.getElementById("signOutBtn").click();
+});
 
 history.replaceState({ ...(history.state || {}), v: viewFromUrl() }, "");
 shownState = history.state;
@@ -1792,11 +1955,11 @@ function wsDay(ownerId, ymd, text) {
 }
 function wsCard(e) {
   if (e.kind === "rest") return `<div class="ws-card rest"><div class="t">${esc(e.text)}</div></div>`;
-  if (e.kind === "text") return `<div class="ws-card text"><div class="k">Plan entry</div><div class="t">${esc(e.text)}</div></div>`;
+  if (e.kind === "text") return `<div class="ws-card text"><span class="vh">Plan entry: </span><div class="t">${esc(e.text)}</div></div>`;
   const it = e.item, [cls, label] = WS_STATUS[e.status];
   let steps = "", tot = "";
   try { if (!WS.blockingErrors(it).length) { steps = wsStepsText(it); tot = wsTotals(it); } } catch { }
-  return `<div class="ws-card wo"><div class="k">Structured workout</div><div class="t">${esc((it.title || "").trim() || "Untitled workout")}</div>
+  return `<div class="ws-card wo"><div class="t">${icon("watch", 14)}<span class="vh">Structured workout: </span><span>${esc((it.title || "").trim() || "Untitled workout")}</span></div>
     ${steps ? `<div class="s">${esc(steps)}</div>` : ""}${tot ? `<div class="m">${esc(tot)}</div>` : ""}<span class="ws-st ${cls}">${label}</span></div>`;
 }
 
@@ -1946,7 +2109,7 @@ function renderPlansWorkspace() {
     detail = `<div class="ws-detail" id="wsDetail"><h3>${esc(label(ws.day))} · ${esc(runner?.name || "")}</h3>
       <div class="sub">${ws.day === todayIdx ? "Today · " : ""}${d.entries.length ? `${d.entries.length} entr${d.entries.length === 1 ? "y" : "ies"}` : "No plan"}</div>
       ${d.entries.length ? `<div class="grid">${d.entries.map(e => e.kind === "wo"
-        ? `<div class="ws-card wo"><div class="k">Structured workout</div><div class="t">${esc((e.item.title || "").trim() || "Untitled workout")}</div>${(() => { try { return WS.blockingErrors(e.item).length ? "" : wbStepList(e.item) + `<div class="m">${esc(wsTotals(e.item))}</div>`; } catch { return ""; } })()}<span class="ws-st ${WS_STATUS[e.status][0]}">${WS_STATUS[e.status][1]}</span></div>`
+        ? `<div class="ws-card wo"><div class="t">${icon("watch", 14)}<span class="vh">Structured workout: </span><span>${esc((e.item.title || "").trim() || "Untitled workout")}</span></div>${(() => { try { return WS.blockingErrors(e.item).length ? "" : wbStepList(e.item) + `<div class="m">${esc(wsTotals(e.item))}</div>`; } catch { return ""; } })()}<span class="ws-st ${WS_STATUS[e.status][0]}">${WS_STATUS[e.status][1]}</span></div>`
         : wsCard(e)).join("")}</div>` : ""}
       ${wos.some(e => !e.local && e.status !== "draft" && e.status !== "sent") ? `<div class="msg">Open this workout on the device it was sent from, or check it in Intervals.icu.</div>` : ""}
       <div class="acts">${draft ? `<button class="ws-btn primary" type="button" id="wsOpenWo">${draft.status === "draft" ? "Continue draft" : "Open workout"}</button>` : ""}
@@ -2779,33 +2942,23 @@ function renderFeed() {
   el.innerHTML = acts.map(a => {
     const r = runnerById(a.ownerId);
     const m = sportMetrics(a);
+    const nums = [[m.main[0], m.main[1]], ...m.grid.map(g => [g.value, g.unit || ""])].filter(([v]) => v !== "-" && v !== "" && v != null);
     return `<div class="feed-item" data-activity-id="${esc(a.activityId)}">
       ${runnerAvatarHtml(r, false, true)}
       <div class="feed-main">
-        <div class="feed-head">
-          <span class="feed-name" data-profile="${esc(r.id)}">${esc(r.name)}</span>
-          <span class="feed-time">${fmtDate(a.startTimeInSeconds)}</span>
-        </div>
         <div class="feed-title">${sportTagHtml(a)}${esc(a.activityName) || SPORT_LABEL[sportOf(a)]}${recordBadgeHtml(a.activityId)}</div>
+        <div class="feed-head"><span class="feed-name" data-profile="${esc(r.id)}">${esc(r.name)}</span><span class="feed-time">${fmtDate(a.startTimeInSeconds)}</span></div>
+        ${groupTagHtml(a)}
         ${NOTES[a.activityId] ? `<div class="feed-note">${esc(NOTES[a.activityId])}</div>` : ""}
-        <div class="feed-body">
-          <div class="route-map feed-map" data-feed-map="${esc(a.activityId)}" hidden></div>
-          <div class="feed-metrics">
-            <div class="fm-main"><b>${m.main[0]}</b>${m.main[1] ? `<span>${m.main[1]}</span>` : ""}</div>
-            <div class="fm-grid">
-              ${m.grid.map(g => `<div class="fm"><small>${g.label}</small><b>${g.value}${g.unit ? `<i>${g.unit}</i>` : ""}</b></div>`).join("")}
-            </div>
-            <div class="fm-foot">${groupTagHtml(a)}${a.deviceName ? `<span class="device">${esc(a.deviceName)}</span>` : ""}</div>
-          </div>
-        </div>
-        <div class="photo-wrap" data-photo-wrap-for="${esc(a.activityId)}" style="display:none">
-          <button class="photo-toggle-btn" type="button">Minimize</button>
-          <img class="feed-photo" data-photo-for="${esc(a.activityId)}">
-        </div>
+        <div class="feed-nums">${nums.map(([v, u]) => `<span><b>${v}</b>${u ? ` ${u}` : ""}</span>`).join("")}</div>
         <div class="feed-engagement">
           <button type="button" class="feed-like" data-like-for="${esc(a.activityId)}" title="Give kudos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg><span data-kudos-for="${esc(a.activityId)}">–</span></button>
           <span class="feed-comments" data-comments-for="${esc(a.activityId)}">${ii("message-circle", 14)}<span class="n">–</span></span>
         </div>
+      </div>
+      <div class="feed-thumb">
+        <div class="photo-wrap" data-photo-wrap-for="${esc(a.activityId)}" style="display:none"><img class="feed-photo" data-photo-for="${esc(a.activityId)}" alt=""></div>
+        <div class="route-map feed-map" data-feed-map="${esc(a.activityId)}" hidden></div>
       </div>
     </div>`;
   }).join("");
@@ -2902,7 +3055,7 @@ async function loadFeedEngagement(activityIds) {
       seen.add(p.activityId);
       const img = document.querySelector(`img[data-photo-for="${p.activityId}"]`);
       const wrap = document.querySelector(`[data-photo-wrap-for="${p.activityId}"]`);
-      if (img && wrap) { img.src = p.url; wrap.style.display = ""; }
+      if (img && wrap) { img.src = p.url; wrap.style.display = ""; wrap.closest(".feed-item")?.classList.add("has-photo"); }
     });
   } catch { } // activity_photos table may not exist yet — fine, feed just shows no photos
 }
@@ -4090,7 +4243,7 @@ document.body.addEventListener("click", e => {
   btn.textContent = minimized ? "Expand" : "Minimize";
 }, true);
 
-function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderShell(); }
+function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
 
 document.getElementById("runnerFilters").addEventListener("click", e => {
   const btn = e.target.closest("button[data-runner]");

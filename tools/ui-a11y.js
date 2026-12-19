@@ -18,7 +18,8 @@ const SCREENS = [
   ["coach", "races", async p => { await p.click('[data-tab="races"]:visible'); await p.waitForTimeout(300); }],
   ["coach", "account-menu", async p => { await p.click("#acctBtn"); await p.waitForTimeout(200); }],
   ["runner", "main", async () => {}],
-  ["runner", "me", async p => { await p.click('[data-tab="me"]:visible'); await p.waitForTimeout(500); }],
+  ["runner", "me", async p => { await p.evaluate(() => go("me")); await p.waitForTimeout(500); }],
+  ["runner", "my-plan", async p => { await p.click('[data-tab="plan"]:visible'); await p.waitForTimeout(300); }],
 ];
 
 (async () => {

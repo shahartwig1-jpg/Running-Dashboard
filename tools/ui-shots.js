@@ -36,6 +36,8 @@ const SCREENS = {
     ["main", async p => {}, { fullPage: true }],
     ["runs", async p => { await p.click('[data-tab="runs"]:visible'); await p.waitForTimeout(300); }, { fullPage: true }],
     ["my-profile", async p => { await p.click("#acctBtn"); await p.click("#myProfileBtn"); await p.waitForTimeout(500); }],
+    ["my-plan", async p => { await p.click('[data-tab="plan"]:visible'); await p.waitForTimeout(300); }, { fullPage: true }],
+    ["me", async p => { await p.evaluate(() => go("me")); await p.waitForTimeout(300); }],
     ["activity", async p => { await p.click('[data-tab="runs"]:visible'); await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
   ],
 };
