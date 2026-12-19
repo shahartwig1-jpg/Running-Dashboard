@@ -243,6 +243,12 @@ S.plans = () => `${appbar()}<main class="page">
   <div class="sub" style="margin-top:var(--s3);display:flex;gap:var(--s4);flex-wrap:wrap"><span style="display:inline-flex;gap:6px;align-items:center">${I("watch", 14)} Structured workout (sent to Intervals.icu for Garmin Connect)</span><span>Grey: plan note (text only)</span></div>
 </main>${bottomnav()}`;
 
+S.me = () => `${appbar()}<main class="page" style="max-width:720px">
+  <div class="pagehead" style="gap:var(--s4)">${av("Dana K.", "xl")}<div><h1>Dana K.</h1><div class="sub">Runner · Angels running group</div></div></div>
+  <section class="card" style="padding:0">${[["user", "My profile", "Stats, weekly km, personal bests"], ["calendar-days", "My plan", "This week's training"], ["bell", "Notifications", "On"], ["moon", "Theme", "Automatic"]].map(([ic, t, sub], i) => `<button style="display:flex;align-items:center;gap:var(--s3);width:100%;min-height:60px;padding:0 var(--s4);border:0;${i ? "border-top:1px solid var(--line);" : ""}background:none;text-align:left;cursor:pointer"><span style="color:var(--text-2)">${I(ic, 20)}</span><span style="flex:1"><b style="display:block;font-size:var(--t-md)">${t}</b><span class="sub">${sub}</span></span><span style="color:var(--muted)">${I("chevron-right")}</span></button>`).join("")}</section>
+  <button class="btn" style="width:100%;margin-top:var(--s4);color:var(--accent-strong)">${I("log-out", 18)}Sign out</button>
+</main>${bottomnav()}`;
+
 S.states = () => `${appbar()}<main class="page" style="max-width:720px">
   <div class="pagehead"><h1>States</h1></div>
   <div class="label">Empty</div><div class="card empty">${I("activity", 28)}<b>No runs this week yet</b><span>Runs appear here a few minutes after the watch syncs.</span></div>

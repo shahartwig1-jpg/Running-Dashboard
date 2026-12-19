@@ -137,31 +137,55 @@ From the screenshots in `docs/design/audit/` and the axe report `a11y.json`. Glo
 | S5 | Run detail | No link between the run and that day's plan. "Share sticker" sits above the data. |
 | S6 | Plans / builder | Covered by P1–P5 (on hold). The remaining look issue: uppercase PLAN ENTRY and STRUCTURED WORKOUT labels on every card. The mockup uses a left color edge and a watch icon instead. |
 
-## 7. Changes, in priority order
+## 7. Build order (proposed, for Shahar's approval)
 
-Each step goes on a branch with before/after screenshots and the axe report, and waits for Shahar's yes before merging.
+Each step is a commit on a `claude/` branch with before and after screenshots (`tools/ui-shots.js`) and the axe report (`tools/ui-a11y.js`). Steps merge to master in four batches, each only with Shahar's yes. Steps 1–9 need no database change; step 10 needs one, with its own approval.
 
-1. **Tokens and contrast.** New muted and button colors, blue focus ring, dark-theme pass. Fixes G1.
-   - Lowest risk, largest accessibility gain.
-2. **App shell.**
-   - Header with logo, name and group, plus the avatar menu replacing the hero chips. The hero shrinks to a slim band or is removed (S2).
-   - Desktop tabs and the phone bottom bar (G5).
-   - The developer text is removed (G3).
-3. **Icons.** Lucide everywhere; no emoji in the interface (G4). The share sticker can keep its artwork.
-4. **Sub-pages.** Run detail and profiles become pages with a back button (G5).
-   - The run detail shows "Coach's plan for this day" above the laps (S5).
-5. **Formats and Hebrew.** One date and time helper (24-hour), and `dir="auto"` on all user text (G7, G8).
-6. **Runs feed.** Compact rows (S1) with a runner filter.
-7. **My plan for runners** (S3). Read-only week view using the same cards as the coach's Plans.
-   - Needs no database change: runners can already read their own plan rows. To be confirmed when built.
-8. **Plans.** Fold P1–P5 into the new shell; replace the uppercase labels with a color edge and icon (S6).
-9. **States pass.** Empty, loading and error states on every list (S4).
-10. **Login.** Same brand and light theme as the app (G2, G9).
+**Batch A: foundations (low risk, no layout change)**
+1. **Tokens and contrast.** Muted text, button red, blue focus ring, green, and a dark-theme pass. Fixes G1.
+2. **Shared helpers.**
+   - `ui-icons.js` loaded.
+   - One date and time helper: "Sat, Dec 19", 24-hour "06:45" (G7).
+   - `dir="auto"` on all user text: names, plan text, notes, comments (G8).
 
-## 8. Decisions for Shahar
+**Batch B: the app shell**
 
-1. **Product name:** "RunDash", with the group name ("Angels running group") as a subtitle? For selling to coaches, the group name becomes a per-coach setting.
-2. **Phone navigation:** bottom tab bar (recommended), or keep one long page with jump pills?
-3. **Hero photo:** remove it, or keep it as a slim band?
-4. **Runner "My plan" tab:** yes or no?
-5. **Time format:** 24-hour (recommended)?
+3. **Header.**
+   - "RunDash" with the group name as a subtitle, the notification bell, and an avatar menu with My profile, Theme, Notifications and Sign out.
+   - The hero photo, the "Real data · Supabase" badge and the developer footer are removed (G2, G3, S2).
+4. **Navigation.**
+   - Desktop: top tabs.
+   - Phone: a bottom tab bar with This week · Runs · Races · Plans (coach) or My plan (runner) · Me.
+   - The long page splits into these views, and the browser back button works between them (G5).
+5. **Sub-pages.**
+   - Run detail and runner profiles become pages with "← back" top-left instead of side sheets with Close ✕ (G5).
+   - The run detail shows "Coach's plan for this day" (S5).
+6. **Icons.** Lucide icons everywhere; no emoji in the interface. The share sticker keeps its artwork (G4).
+
+**Batch C: screens**
+
+7. **Runs feed.** Compact rows with a runner filter (S1). **This week** gets the mockup's cards: group km, today's plan, next race, highlight.
+8. **My plan (runner, read-only).**
+   - The runner's own week, using the same cards as the coach's Plans (S3).
+   - Runners can already read plan rows today, so no database change is expected. To be confirmed by a read-only check before building.
+9. **Plans in the new shell.**
+   - P1–P5 folded in.
+   - The uppercase card labels are replaced with a colored edge and a watch icon (S6).
+   - **Me** page: profile, body and fitness, settings.
+
+**Batch D: polish**
+
+10. **States.** Empty, loading and error states on every list (S4), plus the chart toggle label fix.
+11. **Login.**
+    - The same light brand as the app (G2, G9).
+    - The login and new-account copy say "RunDash".
+
+**Not in this plan:** the Workout Inbox. It is a separate proposal (see `docs/AI-COLLABORATION.md`) and has its own approvals.
+
+## 8. Decisions (Shahar, 2026-12-19)
+
+1. **Product name:** RunDash, with the group name as a subtitle. The group name becomes a per-coach setting later.
+2. **Phone navigation:** bottom tab bar.
+3. **Hero photo:** removed.
+4. **Runners get a "My plan" tab** (read-only).
+5. **Time format:** 24-hour.
