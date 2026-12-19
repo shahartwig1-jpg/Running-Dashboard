@@ -102,3 +102,19 @@ test("release and bad input", async () => {
 test("the function never talks to Intervals.icu", () => {
   for (const f of ["index.ts", "processor-core.mjs"]) assert.doesNotMatch(fs.readFileSync(path.join(DIR, f), "utf8"), /https?:\/\/[^"'\s]*intervals\.icu/i, f);
 });
+
+test("submit: a stored draft tells the coach (by id only); a decline or a failed push doesn't change the answer", async () => {
+  const photo = fixtures.photo;
+  const pinged = [];
+  const f = fakes({ row: { requested_date: photo.item?.date ?? "2026-12-21" } });
+  f.deps.notify = async id => { pinged.push(id); };
+  assert.strictEqual((await core.handle(f.deps, post({ action: "submit", id: ID, claim_token: TOKEN, result: photo }))).status, 200);
+  assert.deepStrictEqual(pinged, [ID]);
+  const g = fakes();
+  g.deps.notify = async id => { pinged.push(id); };
+  await core.handle(g.deps, post({ action: "submit", id: ID, claim_token: TOKEN, result: { declined: true, note: "Not a workout" } }));
+  assert.deepStrictEqual(pinged, [ID]);
+  const h = fakes({ row: { requested_date: photo.item?.date ?? "2026-12-21" } });
+  h.deps.notify = async () => { throw new Error("push down"); };
+  assert.strictEqual((await core.handle(h.deps, post({ action: "submit", id: ID, claim_token: TOKEN, result: photo }))).status, 200);
+});

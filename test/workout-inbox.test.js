@@ -95,11 +95,8 @@ test("processor: one claim per row, invalid drafts are refused, retries are safe
   assert.strictEqual(row.status, "processing");
   assert.strictEqual(await svc(() => core.claim(db)), null, "a second worker gets nothing");
 
-  // guessing a pace for the 2 min between reps (no question, no "by feel" quote) is refused
-  const guess = { item: OUT.text.item, questions: [] };
-  const bad = await svc(() => core.submit(db, row, guess));
-  assert.strictEqual(bad.ok, false);
-  assert.match(bad.errors.join(" "), /step 1\.1 \(recovery\) has no pace/);
+  // owner's defaults (2026-12-19): an easy part with no pace is a plain Recover step, no question needed
+  assert.deepStrictEqual(core.checkResult(row, { item: OUT.text.item, questions: [] }).errors, []);
   // a wrong date or an invalid step is refused too
   const wrongDate = await svc(() => core.submit(db, row, { ...OUT.text, item: { ...OUT.text.item, date: "2026-12-27" } }));
   assert.match(wrongDate.errors.join(" "), /not the requested date/);

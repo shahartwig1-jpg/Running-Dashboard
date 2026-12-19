@@ -130,3 +130,22 @@ test("read-back: a recovery step that came back without the Recover type is repo
   const untyped = { steps: [{ reps: 2, steps: [{ duration: 240, pace: { start: 252, end: 258, units: "secs/km" } }, { duration: 60 }] }] };
   assert.deepStrictEqual(WS.compareWithDoc(w, untyped), ["steps.0.1: step type recovery came back as plain"]);
 });
+
+test("walk: only when asked; goes out as a Recover step labelled Walk", () => {
+  const WS = require("../workout-schema.js");
+  const it = { uid: "wb_walktest01", date: "2026-12-21", title: "Run walk", steps: [
+    { kind: "repeat", reps: 2, steps: [
+      { kind: "step", role: "work", length: { type: "distance", meters: 1000 }, target: { type: "pace", min: 297, max: 303 } },
+      { kind: "step", role: "walk", length: { type: "time", seconds: 60 }, target: { type: "open" } },
+      { kind: "step", role: "recovery", length: { type: "time", seconds: 60 }, target: { type: "open" } },
+    ] },
+  ] };
+  assert.deepStrictEqual(WS.validateItem(it), []);
+  const text = WS.toIntervalsText(it);
+  assert.match(text, /^- Walk 1m intensity=recovery$/m);
+  assert.match(text, /^- 1m intensity=recovery$/m, "a plain easy part is not labelled Walk");
+  assert.deepStrictEqual(WS.compareWithDoc(it, { steps: [{ reps: 2, steps: [
+    { distance: 1000, pace: { start: 297, end: 303, units: "secs/km" } },
+    { duration: 60, intensity: "recovery" }, { duration: 60, intensity: "recovery" },
+  ] }] }), []);
+});

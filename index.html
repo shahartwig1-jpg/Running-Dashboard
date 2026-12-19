@@ -164,6 +164,31 @@
   .mp-day .dh span { color: var(--text-muted); font-size: 12px; }
   .mp-day .dh .pill { height: 20px; margin-inline-start: auto; background: var(--accent-strong); color: #fff; }
   .mp-note { font-size: 12px; color: var(--text-muted); margin-top: 12px; }
+  /* Workout inbox: the runner sends a workout; the coach approves it before it goes to Intervals.icu. */
+  .ib-send, .ib-mine { margin-top: 16px; }
+  .ib-form { display: grid; gap: 12px; }
+  .ib-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+  .ib-form input[type=date], .ib-form textarea { font: inherit; font-size: 15px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 44px; width: 100%; box-sizing: border-box; }
+  .ib-form textarea { min-height: 96px; resize: vertical; }
+  .ib-form input[type=file] { font: inherit; font-size: 13px; min-height: 44px; }
+  .ib-form .hint { font-weight: 400; font-size: 12px; color: var(--text-muted); }
+  .ib-actions .wb-btn { display: inline-flex; align-items: center; gap: 6px; }
+  .ib-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ib-status { font-size: 13px; color: var(--text-secondary); }
+  .ib-status.bad { color: var(--accent); }
+  .ib-rows { display: grid; gap: 8px; }
+  .ib-row { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 8px; font-size: 13px; }
+  .ib-row:first-child { border-top: 0; padding-top: 0; }
+  .ib-row .grow { flex: 1 1 180px; min-width: 0; }
+  .ib-row .t { color: var(--text-secondary); overflow-wrap: anywhere; }
+  .ib-banner { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; font-size: 14px; background: var(--surface-1); border: 1px solid var(--border); border-inline-start: 4px solid var(--accent-strong); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+  .ib-banner b { flex: 1 1 200px; }
+  .ib-list { display: grid; gap: 12px; margin-bottom: 16px; }
+  .ib-card h3 { font-size: 14px; font-weight: 600; margin: 4px 0; }
+  .ib-card .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+  .ib-card .sum { font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; margin: 4px 0 8px; }
+  .ib-card details { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+  .ib-card details p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
   @media (max-width: 960px) { .mp-week { grid-template-columns: 1fr; } .mp-day { min-height: 0; } }
   /* Me */
   .me-head { display: flex; align-items: center; gap: 16px; margin: 4px 0 16px; }
@@ -888,6 +913,7 @@
 </div></header>
 
 <div class="wrap">
+  <div id="inboxCoach" data-views="week" hidden></div>
   <div id="notifyPrompt" class="notify-prompt" hidden>
     <span>Get a notification when someone gives kudos or comments on your run.</span>
     <span class="notify-prompt-actions"><button id="notifyPromptOn" class="week-nav-btn" type="button">Turn on</button><button id="notifyPromptLater" class="week-nav-btn" type="button">Not now</button></span>
@@ -1033,6 +1059,7 @@ let RUNNERS = DEMO_RUNNERS;
 let TODAY = new Date(2026, 6, 15, 12, 0, 0); // demo reference date
 let WEEKS = [];
 let ACTIVITIES = [];     // runs only: every running number on the page (weekly km, graphs, records, group sessions) uses this
+let INBOX = [];          // workout_inbox rows: a runner sees their own, the coach sees all (supabase/workout_inbox.sql)
 let NOTES = {};          // activityId -> the description its runner wrote (run_notes, see supabase/run_descriptions.sql)
 let COVERS = {};         // activityId -> url of the photo its runner picked for the feed card (run_notes.coverPhotoUrl)
 let ALL_ACTIVITIES = []; // runs plus rides, swims and strength sessions: the feed and the detail panel use this
@@ -1624,6 +1651,7 @@ function renderMyPlan() {
   if (!me) { el.innerHTML = `<h1 class="view-title">My plan</h1><div class="card"><p class="sub">This account isn't linked to a runner yet, so there's no plan to show.</p></div>`; return; }
   const pw = planWeek(myPlanOffset), days = (PLAN_HISTORY[me] || {})[pw.key] || [];
   const todayIdx = myPlanOffset === 0 ? israelWeekday() : -1;
+  const keep = document.getElementById("ibText") ? { date: document.getElementById("ibDate").value, text: document.getElementById("ibText").value } : null;
   el.innerHTML = `<div class="mp-head"><h1 class="view-title">My plan</h1>
       <div class="weeknav"><button type="button" class="week-nav-btn icon" data-mp="-1" aria-label="Previous week">${icon("chevron-left", 20)}</button>
       <b aria-live="polite">${esc(fmtDateEn(pw.start))} – ${esc(fmtDateEn(pw.end))}</b>
@@ -1633,15 +1661,223 @@ function renderMyPlan() {
       return `<div class="mp-day${i === todayIdx ? " today" : ""}"><div class="dh"><b>${WEEKDAY_EN[i]}</b><span>${esc(fmtDateEn(pw.day(i)))}</span>${i === todayIdx ? `<span class="pill">Today</span>` : ""}</div>
         ${t ? wsCard(isRestText(t) && t.length < 20 ? { kind: "rest", text: t } : { kind: "text", text: t }) : `<div class="today-empty">No plan</div>`}</div>`;
     }).join("")}</div>
-    <p class="mp-note">Your coach writes this plan. Structured workouts are sent to Intervals.icu, which passes them on to Garmin Connect.</p>`;
+    <p class="mp-note">Your coach writes this plan. Structured workouts are sent to Intervals.icu, which passes them on to Garmin Connect.</p>
+    ${inboxRunnerHtml(me)}`;
+  if (keep) { document.getElementById("ibDate").value = keep.date; document.getElementById("ibText").value = keep.text; }
 }
 document.getElementById("myPlanView").addEventListener("click", e => {
+  const c = e.target.closest("[data-ib-cancel]");
+  if (c) { inboxCancel(c.dataset.ibCancel, c); return; }
   const b = e.target.closest("[data-mp]");
   if (!b) return;
   myPlanOffset += Number(b.dataset.mp);
   renderMyPlan();
   document.querySelector(`#myPlanView [data-mp="${b.dataset.mp}"]`)?.focus();
 });
+
+// Workout inbox (supabase/workout_inbox.sql). A runner sends a workout as text, a photo or a PDF; the scheduled
+// processor turns it into a draft with the owner's defaults; the coach approves it here and sends it with the
+// workout builder. Nothing reaches Intervals.icu without the coach's Send.
+const INBOX_SELECT = "workout_inbox?select=id,athlete_id,requested_date,kind,body_text,status,draft_item,processor_note,created_at&order=created_at.desc&limit=100";
+const INBOX_BUCKET = "workout-inbox";
+const INBOX_MAX_BYTES = 10 * 1024 * 1024;
+const INBOX_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
+const INBOX_WAITING = ["ready", "needs_answer"];              // the banner counts these
+const INBOX_COACH_LIST = ["ready", "needs_answer", "in_builder"];
+const INBOX_RUNNER_STATUS = { pending: "Waiting", processing: "Being read", needs_answer: "With your coach", ready: "With your coach", in_builder: "With your coach", sent: "Sent to Intervals.icu", declined: "Not sent" };
+const ibDay = ymd => `${WEEKDAY_EN[PD.weekdayOf(ymd)]}, ${fmtDateEn(PD.labelDate(ymd))}`;
+async function ibToken() {
+  let s = getSession();
+  if (sessionExpiresSoon(s)) s = await refreshSession();
+  if (!s?.access_token) throw new Error("signed out");
+  return s.access_token;
+}
+
+function inboxRunnerHtml(me) {
+  if (!getSession()?.access_token) return "";
+  const today = PD.israelYMD(new Date());
+  const mine = INBOX.filter(r => r.athlete_id === me).slice(0, 10);
+  return `<section class="card ib-send" aria-labelledby="ibSendH">
+      <h2 id="ibSendH">Send a workout to your coach</h2>
+      <p class="sub">Type it or attach a photo or PDF. Your coach checks it before it goes to your Intervals.icu calendar.</p>
+      <form class="ib-form" id="ibForm" novalidate>
+        <label>Date<input type="date" id="ibDate" value="${PD.addDays(today, 1)}" min="${today}" required></label>
+        <label>Workout<span class="hint">For example: 15' warm-up, 5×1 km at 4:10 with 2' easy, cool-down</span>
+          <textarea id="ibText" maxlength="4000" dir="auto"></textarea></label>
+        <label>Photo or PDF (optional)<span class="hint">Up to 10 MB</span>
+          <input type="file" id="ibFile" accept="${INBOX_TYPES.join(",")},.heic,.heif"></label>
+        <div class="ib-actions"><button type="submit" class="wb-btn primary" id="ibSend">${icon("send", 16)} Send to coach</button>
+          <span class="ib-status" id="ibStatus" role="status" aria-live="polite"></span></div>
+      </form>
+    </section>
+    ${mine.length ? `<section class="card ib-mine" aria-labelledby="ibMineH"><h2 id="ibMineH">Your requests</h2>
+      <div class="ib-rows">${mine.map(r => `<div class="ib-row"><span class="grow"><b>${esc(ibDay(r.requested_date))}</b>
+          <span class="t" style="display:block">${esc(r.draft_item?.title || (r.body_text || "").slice(0, 80) || (r.kind === "pdf" ? "PDF" : "Photo"))}</span></span>
+        <span class="pill">${esc(INBOX_RUNNER_STATUS[r.status] || r.status)}</span>
+        ${r.status === "pending" ? `<button type="button" class="wb-btn" data-ib-cancel="${esc(r.id)}">Cancel</button>` : ""}</div>`).join("")}</div></section>` : ""}`;
+}
+
+document.getElementById("myPlanView").addEventListener("submit", async e => {
+  if (e.target.id !== "ibForm") return;
+  e.preventDefault();
+  const me = myRunner(), status = document.getElementById("ibStatus"), btn = document.getElementById("ibSend");
+  const date = document.getElementById("ibDate").value, text = document.getElementById("ibText").value.trim();
+  const file = document.getElementById("ibFile").files[0] || null;
+  const say = (msg, bad) => { status.textContent = msg; status.classList.toggle("bad", !!bad); };
+  if (!me) return say("This account isn't linked to a runner.", true);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < PD.israelYMD(new Date())) return say("Pick today or a later date.", true);
+  if (!text && !file) return say("Write the workout or attach a photo or PDF.", true);
+  if (file && !INBOX_TYPES.includes(file.type) && !/\.(heic|heif)$/i.test(file.name)) return say("Attach a photo (JPEG, PNG, WebP, HEIC) or a PDF.", true);
+  if (file && file.size > INBOX_MAX_BYTES) return say("That file is over 10 MB.", true);
+  btn.disabled = true; say("Sending…");
+  try {
+    const token = await ibToken();
+    const row = { requested_date: date, kind: "text", body_text: text || null };
+    if (file) {
+      const isPdf = file.type === "application/pdf";
+      const ext = isPdf ? "pdf" : ((file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg");
+      const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const up = await fetch(`${SUPABASE_URL}/storage/v1/object/${INBOX_BUCKET}/${path}`, {
+        method: "POST",
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Content-Type": file.type || "image/heic" },
+        body: file,
+      });
+      if (!up.ok) throw new Error("upload");
+      Object.assign(row, { kind: isPdf ? "pdf" : "photo", object_path: path });
+    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/workout_inbox`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" },
+      body: JSON.stringify(row),
+    });
+    if (!res.ok) throw new Error((await res.text().catch(() => "")).includes("too many requests") ? "busy" : "insert");
+    const [saved] = await res.json();
+    if (saved) INBOX.unshift(saved);
+    document.getElementById("ibText").value = "";
+    renderMyPlan();
+    document.getElementById("ibStatus").textContent = "Sent. Your coach will check it before it goes to your calendar.";
+    document.getElementById("ibSend").focus();
+  } catch (err) {
+    btn.disabled = false;
+    say(err.message === "busy" ? "You already have 5 workouts waiting. Try again once your coach has handled them."
+      : err.message === "upload" ? "The file didn't upload. Try again, or type the workout instead." : "Not sent. Try again.", true);
+  }
+});
+
+async function inboxCancel(id, btn) {
+  btn.disabled = true;
+  try {
+    await supaDelete(`workout_inbox?id=eq.${encodeURIComponent(id)}&status=eq.pending`, await ibToken());
+    INBOX = INBOX.filter(r => r.id !== id);
+    renderMyPlan();
+    document.getElementById("ibSendH")?.focus?.();
+  } catch { btn.disabled = false; }
+}
+
+// Coach: the banner and the list under it.
+let ibCoachOpen = false;
+function renderInboxCoach() {
+  const el = document.getElementById("inboxCoach");
+  const rows = isCoach() ? INBOX.filter(r => INBOX_COACH_LIST.includes(r.status)) : [];
+  const waiting = rows.filter(r => INBOX_WAITING.includes(r.status)).length;
+  el.hidden = !rows.length;
+  if (!rows.length) { el.innerHTML = ""; ibCoachOpen = false; return; }
+  const wbOn = wbEnabled();
+  el.innerHTML = `<div class="ib-banner" role="status">${icon("bell", 18)}
+      <b>${waiting ? `${waiting} workout${waiting === 1 ? "" : "s"} waiting for your approval` : `${rows.length} workout${rows.length === 1 ? "" : "s"} open in the builder`}</b>
+      <button type="button" class="wb-btn" id="ibToggle" aria-expanded="${ibCoachOpen}" aria-controls="ibList">${ibCoachOpen ? "Hide" : "Review"}</button></div>
+    <div class="ib-list" id="ibList"${ibCoachOpen ? "" : " hidden"}>${rows.map(r => {
+      const runner = runnerById(r.athlete_id), item = r.draft_item;
+      let summary = "";
+      try { summary = item ? WS.toPlanText(item) : ""; } catch { }
+      return `<article class="card ib-card" aria-label="${esc(runner?.name || "Runner")}, ${esc(ibDay(r.requested_date))}">
+        <div class="meta"><b>${esc(runner?.name || "Runner")}</b><span>${esc(ibDay(r.requested_date))}</span>
+          <span class="pill">${r.status === "in_builder" ? "In the builder" : r.status === "needs_answer" ? "Needs a look" : "Ready"}</span></div>
+        <h3>${esc(item?.title || "No draft")}</h3>
+        ${summary ? `<p class="sum">${esc(summary)}</p>` : ""}
+        ${r.processor_note ? `<p class="sum">${esc(r.processor_note)}</p>` : ""}
+        ${r.body_text ? `<details><summary>What the runner wrote</summary><p dir="auto">${esc(r.body_text)}</p></details>` : ""}
+        ${r.kind !== "text" ? `<p class="sum">${r.kind === "pdf" ? "Sent as a PDF" : "Sent as a photo"}.</p>` : ""}
+        <div class="ib-actions">
+          ${item && wbOn ? `<button type="button" class="wb-btn primary" data-ib-review="${esc(r.id)}">Review &amp; send</button>` : ""}
+          <button type="button" class="wb-btn" data-ib-decline="${esc(r.id)}">Decline</button>
+          ${item && !wbOn ? `<span class="ib-status">Turn on the workout builder to send it.</span>` : ""}
+          <span class="ib-status" role="status" aria-live="polite"></span></div>
+      </article>`;
+    }).join("")}</div>`;
+}
+document.getElementById("inboxCoach").addEventListener("click", async e => {
+  const t = e.target.closest("#ibToggle");
+  if (t) { ibCoachOpen = !ibCoachOpen; renderInboxCoach(); document.getElementById("ibToggle")?.focus(); return; }
+  const rv = e.target.closest("[data-ib-review]"), dc = e.target.closest("[data-ib-decline]");
+  const b = rv || dc;
+  if (!b) return;
+  const row = INBOX.find(r => r.id === (rv ? rv.dataset.ibReview : dc.dataset.ibDecline));
+  const status = b.closest(".ib-actions").querySelector("[role=status]");
+  if (!row) return;
+  if (dc) {
+    if (!confirm(`Decline this workout? It won't be sent to ${runnerById(row.athlete_id)?.name || "the runner"}'s calendar.`)) return;
+    b.disabled = true;
+    try {
+      await supaPatch(`workout_inbox?id=eq.${encodeURIComponent(row.id)}`, { status: "declined" }, await ibToken());
+      row.status = "declined";
+      renderInboxCoach();
+      document.getElementById("ibToggle")?.focus();
+    } catch { b.disabled = false; status.textContent = "Not saved. Try again."; }
+    return;
+  }
+  inboxReview(row, b, status);
+});
+
+// uid of the builder item <-> inbox row, so a send of that item marks the request as sent.
+const IB_LINK = uid => `inbox.link.${uid}`;
+async function inboxReview(row, btn, status) {
+  const date = String(row.requested_date).slice(0, 10);
+  const saved = wbLoad(row.athlete_id, date);
+  let linked = false;
+  try { linked = !!saved?.item && localStorage.getItem(IB_LINK(saved.item.uid)) === row.id; } catch { }
+  if (saved && wbLocked({ attempt: saved.attempt })) { status.textContent = "A send for that day is still being checked. Open it from Plans."; return; }
+  let item = null;
+  if (!linked) {
+    try {
+      item = JSON.parse(JSON.stringify(row.draft_item));
+      item.uid = WS.newUid();
+      if (WS.blockingErrors(item).length) throw new Error("invalid");
+    } catch { status.textContent = "This draft can't be opened. Decline it and ask the runner to send it again."; return; }
+    if (saved?.item && WS.blockingErrors(saved.item).length === 0 && saved.item.steps?.length
+        && !confirm("You already have a workout in the builder for that day. Replace it with this request?")) return;
+  }
+  btn.disabled = true;
+  try {
+    if (row.status !== "in_builder") {
+      await supaPatch(`workout_inbox?id=eq.${encodeURIComponent(row.id)}`, { status: "in_builder" }, await ibToken());
+      row.status = "in_builder";
+    }
+  } catch { btn.disabled = false; status.textContent = "Couldn't open it. Try again."; return; }
+  if (item) {
+    try { localStorage.setItem(IB_LINK(item.uid), row.id); } catch { }
+    wb = { ...wbFresh(row.athlete_id, date), item };
+    wbStore();
+  }
+  renderInboxCoach();
+  openPlans(document.getElementById("ibToggle") || btn);
+  plansRunnerId = row.athlete_id;
+  plansWeekOffset = Math.round((Date.parse(PD.sundayOf(date)) - Date.parse(planWeek(0).sunday)) / (7 * 86400000));
+  openWorkoutBuilder(row.athlete_id, date);
+}
+
+async function inboxMarkSent(uid) {
+  let id = null;
+  try { id = localStorage.getItem(IB_LINK(uid)); } catch { }
+  if (!id) return;
+  try {
+    await supaPatch(`workout_inbox?id=eq.${encodeURIComponent(id)}`, { status: "sent" }, await ibToken());
+    try { localStorage.removeItem(IB_LINK(uid)); } catch { }
+    const row = INBOX.find(r => r.id === id);
+    if (row) row.status = "sent";
+    renderInboxCoach();
+  } catch { /* stays "In the builder"; the coach can decline it from the list */ }
+}
 
 // Me: the account page on phones (the same things as the account menu).
 function renderMe() {
@@ -2189,8 +2425,8 @@ function wbEnabled() {
 const WORKOUT_PUBLISH_FUNCTION = "workout-publish";
 const WS = window.WorkoutSchema;
 // Garmin Connect's step types. work and steady stay distinct roles (A1 semantics) but both are a Run step on Garmin.
-const WB_ROLE_LABEL = { warmup: "Warm Up", work: "Run", recovery: "Recover", steady: "Run", cooldown: "Cool Down" };
-const WB_ROLE_OPTION = { warmup: "Warm Up", work: "Run", recovery: "Recover", steady: "Run · steady", cooldown: "Cool Down" };
+const WB_ROLE_LABEL = { warmup: "Warm Up", work: "Run", recovery: "Recover", walk: "Walk", steady: "Run", cooldown: "Cool Down" };
+const WB_ROLE_OPTION = { warmup: "Warm Up", work: "Run", recovery: "Recover", walk: "Walk (sent as Recover)", steady: "Run · steady", cooldown: "Cool Down" };
 const WB_BY_FEEL_NOTE = "Steps marked By feel have no pace target.";
 
 // One builder at a time: wb is the open one. Every async step (save, preflight, send) works on
@@ -2818,6 +3054,7 @@ async function wbSend(op, collision) {
     PLAN_HISTORY[op.runnerId][out.plan.weekStart][out.plan.weekday] = out.plan.text;
     notifyPush({ type: "plan", ownerIds: [op.runnerId] });
   }
+  if (out.kind === "accepted") inboxMarkSent(op.uid);
   if (!wbSame(op)) return; // another workout is open now: this one's outcome is stored for it
   wb.attempt = attempt; wb.phase = "review"; wb.result = out;
   if (!wbVisible()) return;
@@ -4642,7 +4879,7 @@ async function loadFromSupabase(accessToken) {
   const cutoffSec = Math.floor(Date.now() / 1000) - 90 * 86400;
   const cutoffDate = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
 
-  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw] = await Promise.all([
+  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw] = await Promise.all([
     supaGet(`runners?select=id,name,device&order=id`, accessToken),
     supaGet(`activities?select=*&startTimeInSeconds=gte.${cutoffSec}&order=startTimeInSeconds.desc`, accessToken),
     supaGet(`sleep?select=*&date=gte.${cutoffDate}`, accessToken),
@@ -4661,6 +4898,7 @@ async function loadFromSupabase(accessToken) {
     supaGet(`runner_fitness?select=*`, accessToken).catch(() => []), // runner_stats.sql not run yet -> no fitness rows, nothing breaks
     supaGet(`runner_body?select=*`, accessToken).catch(() => []), // only your own row (or all, for a coach) comes back
     supaGet(`run_notes?select=activityId,text,coverPhotoUrl&updatedAt=gte.${cutoffDate}`, accessToken).catch(() => []), // run_descriptions.sql not run yet -> no descriptions
+    supaGet(INBOX_SELECT, accessToken).catch(() => []), // workout_inbox.sql not run yet -> no inbox
   ]);
 
   RUNNERS = runnersRaw.map((r, i) => ({ ...r, slot: (i % 12) + 1 }));
@@ -4674,6 +4912,7 @@ async function loadFromSupabase(accessToken) {
   COVERS = Object.fromEntries((Array.isArray(notesRaw) ? notesRaw : []).filter(n => n.coverPhotoUrl).map(n => [n.activityId, n.coverPhotoUrl]));
   BODY = Object.fromEntries((Array.isArray(bodyRaw) ? bodyRaw : []).map(p => [p.ownerId, p]));
   MY_RUNNER_ID = typeof myRunnerId === "string" ? myRunnerId : null;
+  INBOX = Array.isArray(inboxRaw) ? inboxRaw : [];
   // Only overwrite the hardcoded fallback once roles.sql has actually been run and seeded —
   // an empty/missing table must never turn into "nobody is a coach".
   const coachesFromDb = rolesRaw.filter(r => r.role === "coach").map(r => r.email.toLowerCase());
@@ -4696,6 +4935,7 @@ async function loadFromSupabase(accessToken) {
   document.getElementById("acctSep").hidden = false;
   renderShell();
   updateNotifyBtn();
+  renderInboxCoach();
 }
 
 function showLogin(errorMsg) {

@@ -6,6 +6,7 @@
 // Secret (Dashboard -> Edge Functions -> Secrets), entered by the owner, never logged:
 //   INBOX_PROCESSOR_KEY   a long random string; the caller sends it in the x-inbox-key header.
 //                         Missing or short = every call is refused.
+//   SYNC_SECRET           (already set for notify-push) lets this function ask notify-push to tell the coach.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically and never leave the function.
 
 import "./workout-schema.js";
@@ -43,6 +44,16 @@ const deps = {
     return `${SUPABASE_URL}/storage/v1${r.signedURL}`;
   },
   checkResult: (row: unknown, result: unknown) => IC.checkResult(row, result),
+  // Push to the coach's phone through notify-push (deployed as "rapid-task"), which looks the row up itself (only its id is sent).
+  notify: async (id: string) => {
+    const secret = (Deno.env.get("SYNC_SECRET") ?? "").trim().replace(/^["']|["']$/g, "").replace(/=+$/, "");
+    if (!secret) return;
+    await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
+      method: "POST", signal: AbortSignal.timeout(5000),
+      headers: { "Content-Type": "application/json", "x-sync-secret": secret },
+      body: JSON.stringify({ type: "inbox_ready", id }),
+    });
+  },
 };
 
 Deno.serve(async (req: Request) => {

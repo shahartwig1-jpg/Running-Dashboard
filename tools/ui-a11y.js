@@ -10,6 +10,7 @@ const BASE = process.env.UI_BASE || "http://localhost:8371/";
 const SCREENS = [
   ["signedOut", "login", async () => {}],
   ["coach", "main", async () => {}],
+  ["coach", "inbox", async p => { await p.click("#ibToggle"); await p.waitForTimeout(200); }],
   ["coach", "profile", async p => { await p.locator("[data-profile]:visible").first().click(); await p.waitForTimeout(500); }],
   ["coach", "activity", async p => { await p.click('[data-tab="runs"]:visible'); await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
   ["coach", "plans-week", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); }],

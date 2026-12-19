@@ -58,7 +58,25 @@ function fixture(now = new Date()) {
       paceSecPerKm: dist.map((_, i) => Math.round(a.movingSeconds / (a.distanceInMeters / 1000) + 12 * Math.sin(i / 7))),
     } };
   };
-  return { runners, activities, plan_history, races, sleep, records, detail };
+  // Workout inbox: requests from fake runners, one with a draft the processor made, one in the builder, one still waiting.
+  const ymdIn = n => new Date(now.getTime() + n * 86400000 + 3 * 3600000).toISOString().slice(0, 10);
+  const st = (role, length, target = { type: "open" }) => ({ kind: "step", role, length, target });
+  const workout_inbox = [
+    { id: "11111111-1111-4111-8111-111111111111", athlete_id: "r2", requested_date: ymdIn(1), kind: "text", status: "ready", created_at: now.toISOString(),
+      body_text: "15' warm-up, 5x1 km at 4:10 with 2' easy, cool-down", processor_note: null,
+      draft_item: { uid: "wb_aaaaaaaaaaaaaaaaaaaaaaaa", date: ymdIn(1), title: "5 × 1 km", steps: [
+        st("warmup", { type: "time", seconds: 900 }),
+        { kind: "repeat", reps: 5, steps: [st("work", { type: "distance", meters: 1000 }, { type: "pace", min: 247, max: 253 }), st("recovery", { type: "time", seconds: 120 })] },
+        st("cooldown", { type: "time", seconds: 1800 })] } },
+    { id: "22222222-2222-4222-8222-222222222222", athlete_id: "r3", requested_date: ymdIn(2), kind: "photo", status: "ready", created_at: now.toISOString(),
+      body_text: null, processor_note: "Read from a photo of a training sheet.",
+      draft_item: { uid: "wb_bbbbbbbbbbbbbbbbbbbbbbbb", date: ymdIn(2), title: "Easy 8 km", steps: [st("work", { type: "distance", meters: 8000 })] } },
+    { id: "33333333-3333-4333-8333-333333333333", athlete_id: "r1", requested_date: ymdIn(3), kind: "text", status: "pending", created_at: now.toISOString(),
+      body_text: "Long run 18 km easy", processor_note: null, draft_item: null },
+    { id: "44444444-4444-4444-8444-444444444444", athlete_id: "r1", requested_date: ymdIn(-2), kind: "text", status: "sent", created_at: now.toISOString(),
+      body_text: "6x800", processor_note: null, draft_item: { uid: "wb_cccccccccccccccccccccccc", date: ymdIn(-2), title: "6 × 800 m", steps: [st("work", { type: "distance", meters: 800 })] } },
+  ];
+  return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox };
 }
 
 // Install the fake backend on a Playwright browser context. role: "coach" | "runner" | "signedOut".
@@ -74,6 +92,13 @@ async function installFixture(ctx, { role = "coach", now } = {}) {
     const url = route.request().url();
     const json = body => route.fulfill({ json: body });
     if (url.startsWith("http://localhost:")) return route.continue();
+    if (url.includes("/rest/v1/workout_inbox")) {
+      const m = route.request().method();
+      if (m === "GET") return json(role === "runner" ? F.workout_inbox.filter(r => r.athlete_id === "r1") : F.workout_inbox);
+      if (m === "POST") return json([{ ...JSON.parse(route.request().postData() || "{}"), id: "55555555-5555-4555-8555-555555555555", athlete_id: "r1", status: "pending", created_at: new Date().toISOString() }]);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (url.includes("/storage/v1/object/workout-inbox/")) return json({ Key: "ok" });
     if (url.includes("/rest/v1/runners")) return json(F.runners);
     if (url.includes("/rest/v1/roles")) return json([{ email: "coach@example.com", role: "coach" }]);
     if (url.includes("/rest/v1/activities")) return json(F.activities);

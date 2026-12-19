@@ -7,7 +7,7 @@
 // supabase/functions/workout-publish/ and test/workout-schema.test.js).
 //
 // Item:   { uid, date: "YYYY-MM-DD", title, steps: [Step | Repeat] }
-// Step:   { kind: "step", role: "warmup"|"work"|"recovery"|"steady"|"cooldown",
+// Step:   { kind: "step", role: "warmup"|"work"|"recovery"|"walk"|"steady"|"cooldown",
 //           length: { type: "time", seconds } | { type: "distance", meters } | { type: "open" },
 //           target: { type: "pace", min, max } (seconds per km, min = faster) | { type: "open" } }
 // Repeat: { kind: "repeat", reps, steps: [Step] }   (one level, as Intervals.icu shows it)
@@ -18,7 +18,9 @@
 (function (root) {
   "use strict";
 
-  const ROLES = ["warmup", "work", "recovery", "steady", "cooldown"];
+  // "walk" only when the workout says walk. Intervals.icu has no Garmin Walk step, so it goes out as a
+  // Recover step labelled "Walk" (owner's choice, 2026-12-19; not yet checked on the watch).
+  const ROLES = ["warmup", "work", "recovery", "walk", "steady", "cooldown"];
   const LIMITS = {
     seconds: [5, 6 * 3600],      // a step from 5 s to 6 h
     meters: [50, 100000],        // 50 m to 100 km
@@ -156,8 +158,8 @@
   }
   // Every step carries its Garmin step type explicitly (owner's rule, CLAUDE.md): without it Intervals.icu
   // sent easy minutes between reps to Garmin as plain work steps. work/steady -> Run, recovery -> Recover.
-  const INTENSITY = { warmup: "warmup", work: "active", steady: "active", recovery: "recovery", cooldown: "cooldown" };
-  const intervalsStep = s => `- ${intervalsLength(s.length)}${intervalsTarget(s.target)} intensity=${INTENSITY[s.role]}`;
+  const INTENSITY = { warmup: "warmup", work: "active", steady: "active", recovery: "recovery", walk: "recovery", cooldown: "cooldown" };
+  const intervalsStep = s => `- ${s.role === "walk" ? "Walk " : ""}${intervalsLength(s.length)}${intervalsTarget(s.target)} intensity=${INTENSITY[s.role]}`;
 
   // The Intervals.icu workout text. Warm-up / cool-down steps go under "Warmup" / "Cooldown"
   // headings (that is what marks them as warm-up / cool-down steps on the watch), a repeat
@@ -189,7 +191,7 @@
     const L = s.length, T = s.target;
     const len = L.type === "time" ? fmtClock(L.seconds) : L.type === "distance" ? `${fmtKm(L.meters)} km` : "open";
     const tgt = T.type === "pace" ? (T.min === T.max ? ` @${fmtPace(T.min)}` : ` @${fmtPace(T.min)}-${fmtPace(T.max)}`)
-      : s.role === "recovery" || s.role === "steady" ? " easy" : "";
+      : s.role === "walk" ? " walk" : s.role === "recovery" || s.role === "steady" ? " easy" : "";
     const pre = s.role === "warmup" ? "WU " : s.role === "cooldown" ? "CD " : "";
     return pre + len + tgt;
   }
@@ -237,7 +239,7 @@
     const lenKey = L => !L ? "none" : L.type === "time" ? `time ${L.seconds}` : L.type === "distance" ? `distance ${L.meters}` : L.type === "open" ? "open" : `unknown ${L.type}`;
     const tgtKey = T => !T ? "none" : T.type === "pace" ? `pace ${T.min}-${T.max}` : T.type === "open" ? "open" : `unknown ${T.type}`;
     const same = (a, b, path) => {
-      const ar = a.role === "warmup" || a.role === "cooldown" || a.role === "recovery" ? a.role : null;
+      const ar = a.role === "walk" ? "recovery" : a.role === "warmup" || a.role === "cooldown" || a.role === "recovery" ? a.role : null;
       if (ar !== b.role) diffs.push(`${path}: step type ${ar || "plain"} came back as ${b.role || "plain"}`);
       if (lenKey(a.length) !== lenKey(b.length)) diffs.push(`${path}: length ${lenKey(a.length)} came back as ${lenKey(b.length)}`);
       if (tgtKey(a.target) !== tgtKey(b.target)) diffs.push(`${path}: target ${tgtKey(a.target)} came back as ${tgtKey(b.target)}`);
