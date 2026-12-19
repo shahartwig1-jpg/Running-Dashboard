@@ -27,6 +27,8 @@ const SCREENS = {
     ["plans-add", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); }],
     ["plans-edit-week", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsEditWeek"); }],
     ["builder", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot"); }],
+    ["inbox", async p => { await p.click("#ibToggle"); await p.waitForTimeout(200); }, { fullPage: true }],
+    ["inbox-review", async p => { await p.click("#ibToggle"); await p.locator("[data-ib-review]").first().click(); await p.waitForSelector("#wbRoot"); await p.waitForTimeout(300); }],
     ["builder-review", async p => {
       await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot");
       await p.fill("#wbTitle", "Tempo 8 km"); await p.click("#wbReview"); await p.waitForTimeout(600);

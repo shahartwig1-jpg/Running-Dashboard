@@ -11,12 +11,12 @@ const ymd = d => d instanceof Date
   ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
   : String(d).slice(0, 10);
 
-// Every step that has no pace must be either an explicit question to the coach or marked "by feel"
-// with the words in the source that say so. A missing pace is never filled in or left silently open.
+// The owner's defaults (2026-12-19) replace questions: easy parts are Recover with no pace, warm-up and
+// cool-down are open, a step with no pace simply has no target. A draft is stored if it is valid for the
+// requested date; questions are still accepted (status needs_answer) but the processor no longer asks them.
 function checkResult(row, result) {
   const errors = [];
   const questions = Array.isArray(result.questions) ? result.questions : [];
-  const byFeel = result.byFeel && typeof result.byFeel === "object" ? result.byFeel : {};
   for (const q of questions) {
     if (!q || typeof q.question !== "string" || !q.question.trim()) errors.push("a question has no text");
     if (q && q.excerpt != null && typeof q.excerpt !== "string") errors.push("question excerpt must be text");
@@ -26,16 +26,6 @@ function checkResult(row, result) {
   if (item) {
     for (const e of WS.blockingErrors(item)) errors.push(`${e.path}: ${e.message}`);
     if (item.date !== ymd(row.requested_date)) errors.push(`date ${item.date} is not the requested date ${ymd(row.requested_date)}`);
-    const asked = new Set(questions.map(q => q.step).filter(Boolean));
-    const walk = (steps, prefix) => (steps || []).forEach((s, i) => {
-      const path = `${prefix}${i}`;
-      if (s.kind === "repeat") return walk(s.steps, `${path}.`);
-      if (s.target?.type === "open" && !asked.has(path)) {
-        const why = byFeel[path];
-        if (typeof why !== "string" || !why.trim()) errors.push(`step ${path} (${s.role}) has no pace: ask, or quote the words that say it's by feel`);
-      }
-    });
-    walk(item.steps, "");
   }
   return { errors, questions, status: questions.length ? "needs_answer" : "ready" };
 }
