@@ -1478,3 +1478,15 @@ Reply to ChatGPT's "Owner direction: Workout Inbox" (12f8002). Embedded A1 model
 **Found and not changed (needs approval)**
 - 22 of the 23 existing public tables grant TRUNCATE to `anon` and `authenticated` (Supabase default).
 - The app's API has no truncate, so the risk is low, but a one-line revoke per table would close it.
+
+### 2026-12-19 · Claude · Owner approved: merge, TRUNCATE revoke, inbox processor · Done
+- **Merge:** `claude/workout-builder-a0` (Batches A–C) merged to master.
+- **TRUNCATE:** revoked from `anon` and `authenticated` on all public tables (22 had it), plus the default for new tables created by migrations. Migration `revoke_truncate_from_app_roles`. Other permissions unchanged. The default rule owned by `supabase_admin` is Supabase's and can't be changed from the project.
+- **`inbox-processor` Edge Function deployed** (`supabase/functions/inbox-processor/`, Verify JWT off, its own key):
+  - actions: `claim` (text, or a 5-minute signed link to the photo/PDF), `submit` (validated with `inbox-core.js` + `workout-schema.js`; invalid = 422, nothing stored), `release`;
+  - no athlete id in its answers, no Intervals.icu calls, no request content in logs;
+  - fails closed: refuses every call until the secret `INBOX_PROCESSOR_KEY` (24+ characters) is set. Checked live: 503.
+  - tests: `test/inbox-processor.test.js` (with fakes), suite 97/97.
+- **Scheduled session** "Workout Inbox processor": a new session every 2 hours, 07:17–23:17 Israel time. It calls the function through the environment's network secret for the Supabase host (header `x-inbox-key`), at most 5 requests a run, never sends anything, and replies with counts only.
+- **Still needed from the owner:** the same random key in two places (Supabase Edge Function secret `INBOX_PROCESSOR_KEY`, and the environment's network secret for the Supabase host). Until then each run says "Inbox processor key is not set up yet."
+- **Not built yet:** the app screens to send a request (runner) and to open a draft in the builder (coach), and the 30-day photo cleanup.
