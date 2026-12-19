@@ -400,6 +400,9 @@ async function main() {
       const ev = await call(ath.key, "GET", `/athlete/${ath.id}/events/${a2}`);
       console.log(`${ev.id}  ${ev.start_date_local}  ${ev.name}`);
       report(ev);
+      // Raw fields of labelled steps (e.g. "Press lap"), to see how Intervals stored them. No athlete data in a step.
+      const walk = st => (st || []).forEach(x => { if (x.steps) walk(x.steps); else if (x.text) console.log("raw step:", JSON.stringify(x)); });
+      walk(ev.workout_doc && ev.workout_doc.steps);
     }
     return;
   }
