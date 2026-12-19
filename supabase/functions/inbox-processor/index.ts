@@ -44,11 +44,11 @@ const deps = {
     return `${SUPABASE_URL}/storage/v1${r.signedURL}`;
   },
   checkResult: (row: unknown, result: unknown) => IC.checkResult(row, result),
-  // Push to the coach's phone through notify-push, which looks the row up itself (only its id is sent).
+  // Push to the coach's phone through notify-push (deployed as "rapid-task"), which looks the row up itself (only its id is sent).
   notify: async (id: string) => {
     const secret = (Deno.env.get("SYNC_SECRET") ?? "").trim().replace(/^["']|["']$/g, "").replace(/=+$/, "");
     if (!secret) return;
-    await fetch(`${SUPABASE_URL}/functions/v1/notify-push`, {
+    await fetch(`${SUPABASE_URL}/functions/v1/rapid-task`, {
       method: "POST", signal: AbortSignal.timeout(5000),
       headers: { "Content-Type": "application/json", "x-sync-secret": secret },
       body: JSON.stringify({ type: "inbox_ready", id }),
