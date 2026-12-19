@@ -25,4 +25,4 @@ Tempo 1 km
 - 0.3km intensity=recovery
 
 Cooldown
-- Press lap intensity=cooldown
+- Press lap 10m intensity=cooldown
