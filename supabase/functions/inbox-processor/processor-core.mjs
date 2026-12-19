@@ -1,5 +1,5 @@
 // inbox-processor request handling, kept apart from Deno so Node tests can run it with fakes.
-// deps: { key, rpc(name, args), getRow(id), signUrl(path, seconds), checkResult(row, result) }
+// deps: { key, rpc(name, args), getRow(id), signUrl(path, seconds), checkResult(row, result), notify?(id) }
 // The processor (a scheduled Claude session) can only: claim the oldest request, read its text or a
 // 5-minute link to its file, store a validated draft or questions, or hand the request back.
 // It never sends anything to Intervals.icu; the coach does that from the workout builder.
@@ -61,7 +61,10 @@ export async function handle(deps, { method, headerKey, body }) {
     try {
       const saved = await deps.rpc("inbox_submit", { p_id: id, p_token: token, p_status: status, p_draft: item, p_questions: questions, p_note: note });
       const s = Array.isArray(saved) ? saved[0] : saved;
-      return out(200, { ok: true, status: s?.status ?? status });
+      const final = s?.status ?? status;
+      // Tell the coach a workout is waiting. Best effort: a failed push never fails the submit.
+      if ((final === "ready" || final === "needs_answer") && deps.notify) { try { await deps.notify(id); } catch { /* no push */ } }
+      return out(200, { ok: true, status: final });
     } catch (e) {
       if (/claim lost/.test(String(e?.message))) return out(409, { error: "claim lost" });
       throw e;

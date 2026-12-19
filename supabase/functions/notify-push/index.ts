@@ -159,6 +159,23 @@ Deno.serve(async req => {
       return json({ sent, removed });
     }
 
+    // The inbox processor (supabase/functions/inbox-processor) after it stored a draft: tell the coaches a
+    // workout is waiting for approval. Only the row id comes in; everything else is read from the database.
+    if (body.type === "inbox_ready") {
+      if (!SYNC_SECRET || req.headers.get("x-sync-secret") !== SYNC_SECRET) return json({ error: "unauthorized" }, 401);
+      const id = String(body.id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "bad id" }, 400);
+      const rows = await sb(`workout_inbox?id=eq.${id}&select=athlete_id,requested_date,status`) as { athlete_id: string; requested_date: string; status: string }[];
+      const row = rows?.[0];
+      if (!row || !["ready", "needs_answer"].includes(row.status)) return json({ sent: 0, note: "not waiting" });
+      const r = await sb(`runners?select=name&id=eq.${encodeURIComponent(row.athlete_id)}&limit=1`).catch(() => []) as { name: string }[];
+      const name = clip(r?.[0]?.name, 30) || "A runner";
+      const subs = await subscriptionsFor(await coachEmails());
+      if (subs.length === 0) return json({ sent: 0, note: "no subscribed devices" });
+      const payload = JSON.stringify({ title: "Eyal's Angels 👼", body: `📥 ${name} sent a workout for ${clip(row.requested_date, 10)}: waiting for your approval`, tag: `inbox-${id}`, url: SITE_URL });
+      return json(await sendToSubs(subs, payload));
+    }
+
     const user = await getUser((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""));
     if (!user?.email) return json({ error: "not logged in" }, 401);
     const actorEmail = String(user.email).toLowerCase();
