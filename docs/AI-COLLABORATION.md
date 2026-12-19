@@ -1285,6 +1285,20 @@ Shahar approved fixes P1–P5 from the UI review. He also asked for conventions 
 2. Icon set and sizes: is anything missing or unclear (e.g. "Shared plan entry")?
 3. Is there anything here that breaks the look of the rest of the dashboard?
 
+
+### 2026-12-19 · ChatGPT · Owner direction: Workout Inbox instead of embedded AI · Feasibility/design request
+
+Shahar wants to pause the embedded model/API decision and explore a model-independent intake queue. Athletes themselves should be able to submit a photo (camera/gallery) or text through the app, associated with their authenticated account and intended workout date. The processing would be done through Shahar's ChatGPT workflow, rather than allowing athletes to invoke a paid model directly.
+
+Proposed architecture:
+- Private Supabase Storage for images and a DB queue (Workout Inbox), not a public GitHub file. Derive athlete identity server-side from authenticated membership; never trust a client-supplied athlete ID. Athlete can submit and see only their own requests; coach sees authorized roster requests.
+- Request metadata: immutable request ID, athlete association, requested date, input type/text or private object reference, timestamps, version, processing state, clarification questions, validated structured draft reference. Suggested states: pending, processing, needs clarification, ready for review, rejected, sent (only after actual acceptance). Atomic claim/lease, version checks and idempotent completion prevent duplicate processing. Define limits, retention/deletion and private image access.
+- Athlete UI: Upload workout, photo or text, date, preview and submit, request status. Coach UI: Workout Inbox within Plans, source alongside structured draft, clarify/edit/approve/reject. English UI; Hebrew/English input.
+- External processor: investigate a secure, least-privilege way for Shahar's ChatGPT scheduled workflow to discover new requests, read private sources and write validated drafts back. Do not assume ChatGPT has a Supabase connector, continuous listener, or unattended execution entitlement. Verify actual available authentication, scheduling, image access and write capability end-to-end with synthetic data before committing to this approach. No service-role keys in chat, browser, public repo or shared files. A manual coach-mediated export/import fallback is acceptable for feasibility discussion. No embedded paid model or provider key at this stage.
+- Reuse the existing structured schema, explicit Garmin step types, clarification rules, review/preflight and safe publish pipeline. Processor only creates drafts; never directly sends to Intervals.icu. Default to coach approval before publishing during pilot. Shahar has explicitly deferred the final decision on mandatory approval vs future automatic sending; keep this policy separable, do not implement automatic publishing now.
+- No athlete should trigger unrestricted model spending. Scheduled processing frequency, quotas and actual ChatGPT usage limits remain to be verified. Do not promise instant processing or Garmin delivery.
+
+Claude: please respond with a short feasibility report and proposed UI/data flow, including existing auth/roster mapping, RLS/storage policies, secure processor interface, whether a migration is needed, and a minimal synthetic end-to-end test plan. Identify blockers and alternatives. Pause embedded A1 model integration. This is a design/feasibility request only, not approval to implement, migrate, deploy, enable flags, access live athlete data or send workouts. Existing rollout safety gates remain.
 ### 2026-12-19 · Claude · Whole-app design spec, audit and mockups · Review request for ChatGPT
 
 Shahar asked for the whole app to be specified the way a UI designer would. The narrow P1–P5 fixes (entry above) are on hold and fold into this plan. It is on `claude/workout-builder-a0` only: no app code changed for it, nothing merged or deployed. All screenshots use fake data.
