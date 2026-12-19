@@ -2410,7 +2410,7 @@ function renderPlansWorkspace() {
 // Off until the function and supabase/workout_builder.sql are live and approved: then set
 // WORKOUT_BUILDER_ON. Before that, a coach can preview it on their own device with
 // localStorage.setItem("wb.preview", "1") — sending still needs the deployed function.
-const WORKOUT_BUILDER_ON = false;
+const WORKOUT_BUILDER_ON = true; // on for coaches (owner approved 2026-12-19); wbEnabled() still returns false for anyone who isn't a coach
 // A coach's phone has no console: opening the site once with ?wbpreview=1 (or =0) turns the preview on (off) for
 // that device. Still coach-only here, and the Edge Function only sends for runners on its server-side pilot list.
 try {
