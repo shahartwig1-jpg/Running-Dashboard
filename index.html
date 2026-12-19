@@ -12,16 +12,19 @@
 <title>Running Group Dashboard — Demo</title>
 <style>
   :root {
+    --barh: 64px; --navh: 60px;
     color-scheme: light;
     --page:           #f9f9f7;
     --surface-1:      #fcfcfb;
     --text-primary:   #0b0b0b;
     --text-secondary: #52514e;
-    --text-muted:     #898781;
+    --text-muted:     #6b6964;   /* 5.1:1 on --page (WCAG AA); was #898781, 3.4:1 */
     --grid:           #e1e0d9;
     --baseline:       #c3c2b7;
     --border:         rgba(11,11,11,0.10);
-    --accent: #e34948;
+    --accent: #e34948;          /* brand red: charts, highlights, today. Not for white text. */
+    --accent-strong: #c8302f;   /* filled buttons and chips with white text: 5.4:1 */
+    --focus: #2f6fdb;           /* focus ring: blue, so a focused field never reads as an error */
     --avatar-bg: #2b2b29;
     --avatar-fg: #ffffff;
     --good:           #006300;
@@ -41,8 +44,8 @@
       --baseline:       #383835;
       --border:         rgba(255,255,255,0.10);
       --accent: #e66767;
-    --avatar-bg: #3a3a38;
-    --avatar-fg: #ffffff;
+      --accent-strong: #c8302f;
+      --focus: #7aa7ff;
       --avatar-bg: #3a3a38;
       --avatar-fg: #ffffff;
       --good:           #0ca30c;
@@ -62,6 +65,8 @@
     --baseline:       #383835;
     --border:         rgba(255,255,255,0.10);
     --accent: #e66767;
+    --accent-strong: #c8302f;
+    --focus: #7aa7ff;
     --avatar-bg: #3a3a38;
     --avatar-fg: #ffffff;
     --good:           #0ca30c;
@@ -71,6 +76,12 @@
   }
 
   * { box-sizing: border-box; margin: 0; }
+  /* One focus ring everywhere (keyboard only). Invalid builder fields keep a red ring. */
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* Hebrew and English user text: each paragraph takes the direction of its first letter. */
+  .feed-name, .feed-title, .runner-name, .profile-name, .highlight-author, .highlight-text, .run-note, .plan-text, .comment-text,
+  .wb-note, .ws-card .t, .ws-entries, .sheet-head h3, .sheet-sub, .t-title, textarea, input:not([type]), input[type="text"] { unicode-bidi: plaintext; }
+  textarea, input:not([type]), input[type="text"] { text-align: start; }
   body {
     background:
       radial-gradient(1000px 520px at 8% -12%, var(--bg-glow-1), transparent 60%),
@@ -81,50 +92,115 @@
     background-attachment: fixed, fixed, fixed, fixed;
     color: var(--text-primary);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    padding: 24px 20px 48px;
+    padding: 0 0 48px;
     min-height: 100vh;
   }
-  .wrap { max-width: 1100px; margin: 0 auto; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 20px 0; }
 
-  /* Team photo banner — colors here are fixed (not theme vars): text always sits on a
-     dark photo regardless of light/dark mode, so it must always be light.
-     Cropped (cover), positioned to keep every face + a bit of body — the two people
-     crouching in front are lower in the frame than the standing row, so this needs to
-     be tall enough to reach them; tune the 54% if the framing needs to shift. */
-  .hero { position: relative; height: 360px; border-radius: 14px; overflow: hidden; margin-bottom: 20px;
-    /* The photo stays gitignored (real faces, repo is public): it lives in public-read Supabase Storage
-       (site-assets/team-2026.jpg, 1450x1200, cropped around the faces) and only its link is committed.
-       The y-positions keep every face in frame at each header height. */
-    background: url("https://vyvfrnkxvsjinzflrnig.supabase.co/storage/v1/object/public/site-assets/team-2026.jpg") center 15% / cover no-repeat; }
-  .hero::after {
-    content: "";
-    position: absolute; inset: 0; z-index: 2;
-    background: linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.32) 48%, rgba(0,0,0,0.05) 100%);
+  /* App shell: app bar (brand, desktop tabs, account menu) and, on phones, a bottom tab bar. */
+  .appbar { position: sticky; top: 0; z-index: 25; background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .appbar .in { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; gap: 16px; padding: 0 20px; height: var(--barh); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 17px; letter-spacing: -.01em; color: var(--text-primary); margin: 0; }
+  .brand .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent-strong); color: #fff; display: grid; place-items: center; flex: 0 0 auto; }
+  .brand small { display: block; font-size: 12px; font-weight: 500; color: var(--text-muted); letter-spacing: 0; }
+  .tabs { display: flex; gap: 2px; margin-inline-start: 12px; }
+  .tab { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 999px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .tab:hover { background: var(--grid); color: var(--text-primary); }
+  .tab.on, .tab.on:hover { background: var(--text-primary); color: var(--page); }
+  .appbar .grow { flex: 1; }
+  .acct { position: relative; }
+  .acct-btn { width: 44px; height: 44px; border-radius: 999px; border: 0; background: none; display: grid; place-items: center; cursor: pointer; padding: 0; color: var(--text-secondary); }
+  .acct-btn:hover { background: var(--grid); }
+  .acct-btn .avatar-initial { width: 34px; height: 34px; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-fg); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .acct-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); min-width: 220px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 6px; z-index: 30; }
+  .acct-menu[hidden], .acct-menu [hidden] { display: none !important; }
+  .acct-menu .who { padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; font-size: 13px; }
+  .acct-menu .who small { display: block; color: var(--text-muted); font-size: 12px; }
+  .acct-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text-primary); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+  .acct-menu button:hover, .acct-menu button:focus-visible { background: var(--grid); }
+  .acct-menu button:disabled { opacity: .6; cursor: default; }
+  .acct-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .bottomnav { display: none; }
+  /* Views: the page shows one section at a time; [data-views] lists the views an element belongs to. */
+  body[data-view="week"] .wrap > [data-views]:not([data-views~="week"]),
+  body[data-view="runs"] .wrap > [data-views]:not([data-views~="runs"]),
+  body[data-view="races"] .wrap > [data-views]:not([data-views~="races"]),
+  body[data-view="plan"] .wrap > [data-views]:not([data-views~="plan"]),
+  body[data-view="me"] .wrap > [data-views]:not([data-views~="me"]) { display: none !important; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* This week: weekly km beside today's plan, next race and the highlight */
+  .week-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px; align-items: start; margin-bottom: 12px; }
+  .week-grid .cards { grid-template-columns: 1fr; margin-bottom: 0; }
+  .week-side { display: grid; gap: 12px; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card-head h2 { margin: 0; }
+  .card-head .grow { flex: 1; }
+  .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--grid); color: var(--text-secondary); white-space: nowrap; }
+  .linkish { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-secondary); background: none; border: 0; padding: 0 4px; min-height: 32px; cursor: pointer; border-radius: 6px; }
+  .linkish:hover { color: var(--text-primary); text-decoration: underline; }
+  .today-list { display: grid; gap: 2px; }
+  .today-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; width: 100%; min-height: 44px; padding: 6px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+  .today-row:hover { background: var(--grid); }
+  .today-row .who { font-size: 12px; color: var(--text-muted); }
+  .today-row .t { font-size: 13px; font-weight: 600; unicode-bidi: plaintext; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .today-empty { font-size: 13px; color: var(--text-muted); padding: 6px 0; }
+  .race-row { display: flex; align-items: center; gap: 12px; }
+  .date-box { display: grid; place-items: center; width: 48px; height: 52px; border-radius: 10px; background: var(--page); border: 1px solid var(--border); flex: 0 0 auto; line-height: 1.1; }
+  .date-box span { font-size: 11px; font-weight: 700; color: var(--accent-strong); text-transform: uppercase; }
+  .date-box b { font-size: 19px; }
+  .race-row .sub { margin: 2px 0 0; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .date-box span, :root:not([data-theme="light"]) .me-signout { color: var(--accent); } }
+  :root[data-theme="dark"] .date-box span, :root[data-theme="dark"] .me-signout { color: var(--accent); }
+  /* My plan (runner, read-only) */
+  .mp-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+  .mp-head .view-title { margin: 0; flex: 1 1 auto; }
+  .weeknav { display: flex; align-items: center; gap: 8px; }
+  .weeknav b { font-size: 14px; min-width: 120px; text-align: center; }
+  .week-nav-btn.icon { width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center; }
+  .mp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .mp-day { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px; min-height: 120px; }
+  .mp-day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .mp-day .dh { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; font-size: 13px; }
+  .mp-day .dh span { color: var(--text-muted); font-size: 12px; }
+  .mp-day .dh .pill { height: 20px; margin-inline-start: auto; background: var(--accent-strong); color: #fff; }
+  .mp-note { font-size: 12px; color: var(--text-muted); margin-top: 12px; }
+  @media (max-width: 960px) { .mp-week { grid-template-columns: 1fr; } .mp-day { min-height: 0; } }
+  /* Me */
+  .me-head { display: flex; align-items: center; gap: 16px; margin: 4px 0 16px; }
+  .me-head .view-title { margin: 0; }
+  .me-list { padding: 0; overflow: hidden; }
+  .me-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0 16px; border: 0; border-top: 1px solid var(--border); background: none; font: inherit; color: var(--text-primary); text-align: start; cursor: pointer; }
+  .me-list button:first-child { border-top: 0; }
+  .me-list button:hover { background: var(--grid); }
+  .me-list .ic:first-child { color: var(--text-secondary); }
+  .me-list .txt { flex: 1; min-width: 0; }
+  .me-list .txt b { display: block; font-size: 15px; font-weight: 600; }
+  .me-list .txt span { font-size: 12px; color: var(--text-muted); }
+  .me-signout { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); font: inherit; font-weight: 600; color: var(--accent-strong); cursor: pointer; }
+  @media (max-width: 860px) { .week-grid { grid-template-columns: 1fr; } .week-side { order: -1; } }
+  .view-title { font-size: 24px; font-weight: 750; letter-spacing: -.02em; margin: 4px 0 14px; }
+  svg.ic.ii { display: inline-block; vertical-align: -0.15em; margin-inline-end: 4px; }
+  h2 svg.ic.ii { color: var(--text-muted); }
+  .rank { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 700; background: var(--grid); color: var(--text-primary); }
+  .rank.r1 { background: #f2c94c; color: #3b2f00; } .rank.r2 { background: #d5d8dc; color: #23272b; } .rank.r3 { background: #e0a370; color: #3a1d05; }
+  .back-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 8px; margin: -6px 0 6px -8px; border: 0; background: none; border-radius: 8px; color: var(--text-secondary); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .back-btn:hover { background: var(--grid); color: var(--text-primary); }
+  .plan-for-day { border: 1px solid var(--border); border-inline-start: 3px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin: 0 0 14px; background: var(--page); }
+  .plan-for-day .k { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 2px; }
+  .plan-for-day .plan-text { font-size: 14px; color: var(--text-primary); white-space: pre-line; }
+  @media (max-width: 720px) {
+    :root { --barh: 56px; }
+    .appbar .in { padding: 0 16px; }
+    .tabs { display: none; }
+    .bottomnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--surface-1); border-top: 1px solid var(--border); padding: 4px 4px env(safe-area-inset-bottom); height: calc(var(--navh) + env(safe-area-inset-bottom)); }
+    .bottomnav button { flex: 1; min-width: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; font-size: 11px; font-weight: 650; color: var(--text-muted); cursor: pointer; }
+    .bottomnav button.on { color: var(--accent-strong); }
+    body { padding-bottom: calc(var(--navh) + 24px + env(safe-area-inset-bottom)); }
   }
-  .hero-content { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 20px; }
-  @media (max-width: 860px) { .hero { height: 220px; background-position: center 22%; } }
-  @media (max-width: 600px) { .hero { height: 230px; background-position: center 12%; } .hero h1 { font-size: 18px; white-space: nowrap; } header { gap: 6px 10px; } }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bottomnav button.on { color: var(--accent); } }
+  :root[data-theme="dark"] .bottomnav button.on { color: var(--accent); }
 
-  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 16px; margin-bottom: 4px; }
-  h1 { font-size: 22px; font-weight: 700; }
-  .hero h1 { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.5); }
-  .demo-badge {
-    font-size: 12px; color: var(--text-secondary);
-    border: 1px solid var(--border); border-radius: 999px;
-    padding: 3px 10px; background: var(--surface-1);
-  }
-  .hero .demo-badge { color: #fff; border-color: rgba(255,255,255,0.4); background: rgba(255,255,255,0.14); }
-  .hero #themeToggle, .hero #signOutBtn, .hero #notifyBtn, .hero #myProfileBtn, .hero #plansBtn { color: #fff; border-color: rgba(255,255,255,0.4); background: rgba(255,255,255,0.14); }
-  .hero #themeToggle:hover, .hero #signOutBtn:hover, .hero #notifyBtn:hover, .hero #myProfileBtn:hover, .hero #plansBtn:hover { background: rgba(255,255,255,0.24); }
-  .subtitle { font-size: 13px; color: var(--text-muted); margin-bottom: 18px; }
-  .hero .subtitle { color: rgba(255,255,255,0.88); margin-bottom: 0; text-shadow: 0 1px 3px rgba(0,0,0,0.5); }
-
-  .jump-nav { position: sticky; top: 0; z-index: 8; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 14px; padding: 8px 4px;
-    background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--grid); }
-  .jump-nav::-webkit-scrollbar { display: none; }
-  .jump-nav button { flex: 0 0 auto; font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-secondary); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 5px 13px; cursor: pointer; }
-  .jump-nav button:hover { color: var(--accent); border-color: var(--accent); }
-  #cardsRow, #groupCard, #racesCard, #feedCard, #highlightCard { scroll-margin-top: 56px; }
+  #cardsRow, #groupCard, #racesCard, #feedCard, #highlightCard { scroll-margin-top: calc(var(--barh) + 12px); }
   .filters { display: flex; gap: 8px; margin-bottom: 18px; }
   .filters button {
     font: inherit; font-size: 13px; cursor: pointer;
@@ -171,6 +247,7 @@
   .card .sub { font-size: 12px; color: var(--text-muted); margin-bottom: 14px; }
 
   /* Horizontal bar chart (HTML) */
+  button.bar-name { font-family: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: start; min-height: 32px; border-radius: 6px; }
   .bar-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: default; }
   .bar-name { flex: 0 0 118px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
   .chip { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
@@ -208,7 +285,21 @@
   .wb-who { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .wb label.wb-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
   .wb input, .wb select { font: inherit; font-size: 16px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 44px; box-sizing: border-box; width: 100%; }
-  .wb input:focus-visible, .wb select:focus-visible, .wb button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* Focus is blue, the usual convention: the red accent would read as an error on a field that's just focused. */
+  .wb input:focus-visible, .wb select:focus-visible, .wb button:focus-visible, .ws-back:focus-visible, .ws-btn:focus-visible, .ws-plus:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .wb input:focus, .wb select:focus { border-color: var(--focus); }
+  .wb input.bad:focus-visible { outline-color: var(--accent); }
+  svg.ic { flex: 0 0 auto; display: block; }
+  /* Date field: shows "Wed, Dec 16, 2026" like the rest of the app; the native picker sits on top, invisible. */
+  .wb .wb-date { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 10px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font-size: 16px; }
+  .wb .wb-date svg { color: var(--text-secondary); }
+  .wb .wb-date input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; padding: 0; border: 0; }
+  .wb .wb-date:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
+  /* Step editor actions: Delete on its own at the start, reorder icons and Done at the end. */
+  .wb .wb-edit-tools { align-items: center; }
+  .wb .wb-edit-tools .grow { flex: 1; }
+  .wb-btn.ic-btn { width: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .wb-btn.ic-btn.danger { color: var(--accent); }
   .wb-summary { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
   .wb-summary b { color: var(--text-primary); font-size: 16px; font-variant-numeric: tabular-nums; }
   .wb { --attn: #8a5300; }
@@ -242,7 +333,10 @@
   .wb-step.err { border-color: var(--accent); }
   .wb-step-head { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; text-align: start; color: var(--text-primary); background: none; border: none; padding: 10px 12px; min-height: 48px; cursor: pointer; }
   .wb-chip { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; color: var(--text-secondary); border: 1px solid var(--border); }
-  .wb-chip.work { color: var(--accent); border-color: var(--accent); }
+  .wb-chip.work { color: var(--accent-strong); border-color: var(--accent-strong); }
+  /* Red text on dark backgrounds needs the lighter red. */
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wb-chip.work { color: var(--accent); border-color: var(--accent); } }
+  :root[data-theme="dark"] .wb-chip.work { color: var(--accent); border-color: var(--accent); }
   .wb-step-main { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
   .wb-step-sub { font-size: 12px; color: var(--text-muted); }
   .wb-repeat { border: 1px solid var(--baseline); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -254,7 +348,7 @@
   .wb-btn { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; min-height: 44px; cursor: pointer; }
   .wb-btn:hover:not(:disabled) { border-color: var(--baseline); }
   .wb-btn:disabled { opacity: .45; cursor: default; }
-  .wb-btn.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .wb-btn.primary { color: #fff; background: var(--accent-strong); border-color: var(--accent-strong); }
   .wb-btn.danger { color: var(--accent); }
   .wb-msg { font-size: 12px; color: var(--accent); }
   .wb-warn { font-size: 12px; color: var(--text-secondary); }
@@ -285,6 +379,7 @@
   .feed-name { font-weight: 600; font-size: 13px; }
   .feed-time { font-size: 11px; color: var(--text-muted); }
   .feed-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .feed-item .feed-note { -webkit-line-clamp: 2 !important; margin-top: 4px; }
   .feed-note {
     font-size: 13px; color: var(--text-secondary); white-space: pre-wrap; margin: -2px 0 6px;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
@@ -369,7 +464,7 @@
   .mi-bar.na .mi-track { align-items: center; justify-content: center; font-size: 13px; }
   .mi-lab { font-size: 11px; text-align: center; white-space: nowrap; }
   .mi-bar[aria-pressed="true"] .mi-lab { color: var(--text-primary); font-weight: 600; }
-  .mi-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mi-bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mi-readout { font-size: 13px; margin-top: 8px; min-height: 18px; color: var(--text-secondary); }
   .mi-readout b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
   .plans-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 12px 0 8px; }
@@ -378,7 +473,6 @@
     color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; min-height: 44px; }
   .group-line .gl-meta { color: var(--text-muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .group-line:hover { border-color: var(--baseline); }
-  @media (max-width: 600px) { .hero.compact { height: 150px; } }
 
 
   /* Plans workspace (coach, builder preview on): the sheet becomes a full-screen page. */
@@ -388,12 +482,16 @@
   #overlay.ws .sheet > * { max-width: 1200px; margin-inline: auto; }
   #overlay.ws .wb { max-width: 680px; }
   #overlay.ws .sheet > .sheet-head { max-width: 1200px; }
+  #overlay.ws .sheet > .wb-head { max-width: 680px; }
+  /* Back: always first, top left, with an arrow and a label (where it goes). */
+  .ws-back { font: inherit; font-size: 14px; font-weight: 600; min-height: 40px; padding: 0 12px 0 8px; margin-left: -8px; border: 0; border-radius: 10px; background: transparent; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+  .ws-back:hover { color: var(--text-primary); background: var(--surface-1); }
   .ws-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .ws-top h2 { font-size: 22px; font-weight: 650; margin: 0 6px 0 0; }
   .ws-top .grow, .ws-week .grow { flex: 1; }
   .ws-btn { font: inherit; font-size: 14px; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .ws-btn:hover { border-color: var(--baseline); }
-  .ws-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .ws-btn.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; font-weight: 600; }
   .ws-btn.ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
   .ws-btn.icon { width: 40px; justify-content: center; padding: 0; }
   .ws-btn:disabled { opacity: .5; cursor: default; }
@@ -409,15 +507,21 @@
   .ws-ch b { font-size: 13px; }
   .ws-ch .d { margin-inline-start: auto; font-size: 12px; color: var(--text-muted); }
   .ws-col.past .ws-ch b { color: var(--text-muted); }
-  .ws-col.past .ws-entries, .ws-day.past .ws-entries { opacity: .72; }
+  /* Past days: a quieter header only; fading the entries would drop their text below AA contrast. */
+  .ws-day.past .ah b { color: var(--text-muted); }
   .ws-col.today, .ws-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
   .ws-col.picked, .ws-day.picked { background: var(--page); }
-  .ws-chip { font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; background: var(--accent); color: #fff; }
+  .ws-chip { font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; background: var(--accent-strong); color: #fff; }
   .ws-entries { padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
   .ws-plus { font: inherit; margin: 0 8px 8px; height: 32px; border: 1px dashed var(--grid); border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
   .ws-plus:hover { color: var(--accent); border-color: var(--accent); }
   .ws-card { border: 1px solid var(--border); border-radius: 10px; padding: 8px 9px; background: var(--page); text-align: start; }
-  .ws-card .k { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); font-weight: 650; margin-bottom: 3px; }
+  .ws-card.text { border-inline-start: 3px solid var(--baseline); }
+  .ws-card.wo { border-inline-start: 3px solid var(--accent); }
+  .ws-card.wo > .t { display: flex; align-items: center; gap: 6px; }
+  .ws-card.wo > .t svg { color: var(--accent-strong); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ws-card.wo > .t svg { color: var(--accent); } }
+  :root[data-theme="dark"] .ws-card.wo > .t svg { color: var(--accent); }
   .ws-card .t { font-weight: 600; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; white-space: pre-wrap; }
   .ws-card.text .t { font-weight: 500; }
   .ws-card .s { font-size: 12px; color: var(--text-secondary); margin-top: 4px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -469,31 +573,33 @@
   @media (max-width: 1050px) { .ws-cal { display: none; } .ws-agenda { display: flex; } .ws-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) {
     #overlay.ws .sheet { padding: 14px 20px 20px; }
-    .ws-top h2 { font-size: 18px; flex: 1; }
+    .ws-top h2 { font-size: 20px; order: 2; flex: 1 0 100%; }
+    .ws-top .ws-pop-wrap { order: 1; margin-left: auto; }
     .ws-top .ws-sel { order: 5; width: 100%; min-width: 0; }
     .ws-top .grow { display: none; }
     .ws-week .ws-range { flex: 1 0 calc(100% - 96px); text-align: center; margin: 0; }
     .ws-top h2 { white-space: nowrap; }
-    .ws-top .lbl { display: none; }
     .ws-week .ws-range small { display: block; margin: 0; }
     .ws-week .secondary { flex: 1 1 40%; justify-content: center; order: 5; }
     .ws-week .grow { display: none; }
-    .ws-pop { position: fixed; inset: auto 10px 10px 10px; width: auto; top: auto; box-shadow: 0 -8px 40px rgba(0,0,0,.25); }
+    .ws-pop { position: fixed; inset: auto 10px calc(var(--navh) + 10px + env(safe-area-inset-bottom)) 10px; width: auto; top: auto; box-shadow: 0 -8px 40px rgba(0,0,0,.25); }
     .ws-edit { grid-template-columns: 1fr; }
     .ws-edit textarea { min-height: 64px; }
     .ws-detail { padding: 14px; }
     .ws-detail .grid { grid-template-columns: 1fr; }
   }
   /* Detail overlay */
+  /* Sub-pages (run detail, runner profile, Plans): a page under the app bar, with its own scroll. */
   #overlay {
-    position: fixed; inset: 0; z-index: 20; display: none;
-    background: rgba(11,11,11,0.45);
+    position: fixed; inset: var(--barh) 0 0 0; z-index: 20; display: none;
+    background: var(--page);
   }
   #overlay .sheet {
-    position: absolute; inset-inline-end: 0; top: 0; bottom: 0; width: min(560px, 100%);
-    background: var(--surface-1); border-inline-start: 1px solid var(--border);
-    padding: 20px; overflow-y: auto;
+    position: absolute; inset: 0; width: 100%;
+    background: var(--page);
+    padding: 20px max(20px, calc((100% - 820px) / 2)) 48px; overflow-y: auto;
   }
+  @media (max-width: 720px) { #overlay { bottom: calc(var(--navh) + env(safe-area-inset-bottom)); } }
   #overlay .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
   #overlay h3 { font-size: 17px; font-weight: 700; }
   #overlay .sheet-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 16px; }
@@ -575,7 +681,7 @@
   }
   .comment-send-btn {
     flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: none;
-    background: var(--accent); color: #fff; cursor: pointer; font-size: 15px;
+    background: var(--accent-strong); color: #fff; cursor: pointer; font-size: 15px;
     display: flex; align-items: center; justify-content: center;
   }
   .comment-send-btn:hover { opacity: 0.9; }
@@ -643,7 +749,17 @@
   .route-map .leaflet-tile { filter: grayscale(1) brightness(1.06) contrast(0.9); }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .route-map .leaflet-tile { filter: grayscale(1) invert(1) brightness(0.95) contrast(0.85); } }
   :root[data-theme="dark"] .route-map .leaflet-tile { filter: grayscale(1) invert(1) brightness(0.95) contrast(0.85); }
-  .feed-map { flex: 0 0 42%; height: 170px; margin: 0; }
+  .feed-thumb { flex: 0 0 auto; width: 112px; display: flex; flex-direction: column; gap: 6px; }
+  .feed-thumb .feed-map { width: 112px; height: 112px; margin: 0; border-radius: 10px; }
+  .feed-thumb .photo-wrap { margin: 0; }
+  .feed-thumb .photo-wrap img { width: 112px; height: 112px; max-height: none; object-fit: cover; border-radius: 10px; }
+  .feed-item.has-photo .feed-map { display: none; }
+  .feed-item:not(.has-photo):not(:has(.feed-map:not([hidden]))) .feed-thumb { display: none; }
+  .feed-nums { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--text-muted); margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
+  .feed-nums b { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+  .feed-item .fm-group { margin: 2px 0 0; }
+  .feed-item .feed-title { margin-bottom: 2px; font-size: 15px; }
+  @media (max-width: 600px) { .feed-nums { gap: 2px 10px; } .feed-thumb, .feed-thumb .feed-map, .feed-thumb .photo-wrap img { width: 76px; } .feed-thumb .feed-map, .feed-thumb .photo-wrap img { height: 76px; } }
   .feed-map, .feed-map * { pointer-events: none !important; }
   .idle-note { font-size: 12px; color: var(--text-muted); margin-top: 10px; }
   .bar-track:empty { border-bottom: 1px dashed var(--grid); height: 9px; } /* a 0 km / no-data row keeps its place with an empty track */
@@ -665,8 +781,6 @@
   #tooltip .t-row { display: flex; align-items: center; gap: 6px; padding: 1px 0; color: var(--text-secondary); }
   #tooltip .t-row b { color: var(--text-primary); font-weight: 600; margin-inline-start: auto; padding-inline-start: 10px; }
 
-  footer { margin-top: 22px; font-size: 12px; color: var(--text-muted); line-height: 1.6; }
-  footer code { font-family: Consolas, monospace; font-size: 11px; }
 
   /* Login gate — only used on the public deploy; localhost keeps reading data.json directly */
   #loginScreen, #resetScreen {
@@ -705,23 +819,10 @@
   }
   #loginScreen button, #resetScreen button {
     width: 100%; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-    padding: 10px 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; margin-top: 4px;
+    padding: 10px 12px; border: none; border-radius: 8px; background: var(--accent-strong); color: #fff; margin-top: 4px;
   }
   #loginScreen button:disabled, #resetScreen button:disabled { opacity: 0.6; cursor: default; }
   #loginScreen .error, #resetScreen .error { color: var(--accent); font-size: 12px; margin-top: 8px; min-height: 16px; }
-  #signOutBtn {
-    font: inherit; font-size: 12px; cursor: pointer; color: var(--text-muted);
-    background: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
-  }
-  #notifyBtn {
-    font: inherit; font-size: 12px; cursor: pointer; color: var(--text-muted);
-    background: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
-  }
-  #notifyBtn:disabled { opacity: 0.6; cursor: default; }
-  #themeToggle {
-    font: inherit; font-size: 14px; cursor: pointer; color: var(--text-muted); line-height: 1;
-    background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 9px;
-  }
 </style>
 </head>
 <body>
@@ -769,57 +870,77 @@
   </div>
 </div>
 
-<div class="wrap">
-  <div class="hero">
-    <div class="hero-content">
-      <header>
-        <h1>🏃 Running Group Dashboard</h1>
-        <span class="demo-badge" id="badge">Demo data</span>
-        <button id="myProfileBtn" class="week-nav-btn" type="button" style="display:none">👤 My profile</button>
-        <button id="plansBtn" class="week-nav-btn" type="button" style="display:none">📝 Plans</button>
-        <button id="themeToggle" type="button" title="Toggle dark mode">🌙</button>
-        <button id="notifyBtn" type="button" style="display:none">🔔 Notify me</button>
-        <button id="signOutBtn" type="button" style="display:none">Sign out</button>
-      </header>
-      <div class="subtitle" id="subtitle">Five runners · demo data simulating what will arrive once watches are really connected</div>
+<header class="appbar"><div class="in">
+  <h1 class="brand"><span class="logo"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0" /><path d="M16 17h4" /><path d="M4 13h4" /></svg></span><span>RunDash<small>Angels running group</small></span></h1>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+  <span class="grow"></span>
+  <div class="acct">
+    <button class="acct-btn" id="acctBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu" aria-label="Account and settings"></button>
+    <div class="acct-menu" id="acctMenu" hidden>
+      <div class="who" id="acctWho" hidden></div>
+      <button id="myProfileBtn" type="button" hidden></button>
+      <button id="themeToggle" type="button"></button>
+      <button id="notifyBtn" type="button" hidden></button>
+      <hr id="acctSep" hidden>
+      <button id="signOutBtn" type="button" hidden></button>
     </div>
   </div>
+</div></header>
 
+<div class="wrap">
   <div id="notifyPrompt" class="notify-prompt" hidden>
     <span>Get a notification when someone gives kudos or comments on your run.</span>
     <span class="notify-prompt-actions"><button id="notifyPromptOn" class="week-nav-btn" type="button">Turn on</button><button id="notifyPromptLater" class="week-nav-btn" type="button">Not now</button></span>
   </div>
 
-  <section id="homeTop" class="home-top" aria-label="Latest">
+  <h2 class="view-title" data-views="week" id="viewTitleWeek">This week</h2>
+  <h2 class="view-title" data-views="runs">Runs</h2>
+  <h2 class="view-title" data-views="races">Races</h2>
+
+  <section id="homeTop" class="home-top" aria-label="Latest" data-views="week">
     <button type="button" class="group-line" id="groupLine" hidden></button>
     <div class="fresh-note" id="groupFresh" hidden></div>
   </section>
 
-  <nav id="jumpNav" class="jump-nav" aria-label="Jump to a section"></nav>
+  <div class="filters" role="group" aria-label="Showing" id="runnerFilters" data-views="week runs"></div>
+  <div id="profileLink" style="margin:2px 0 6px;" data-views="week runs"></div>
 
-  <div class="filters" role="group" aria-label="Showing" id="runnerFilters"></div>
-  <div id="profileLink" style="margin:2px 0 6px;"></div>
-
-  <div id="weekNavRow" style="display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:14px 0 6px;">
+  <div id="weekNavRow" data-views="week" style="display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:14px 0 6px;">
     <div class="sub" id="weekRangeSub"></div>
     <div style="display:flex; gap:6px;">
-      <button id="weekPrev" class="week-nav-btn" type="button">‹ Previous week</button>
-      <button id="weekNext" class="week-nav-btn" type="button">Next week ›</button>
+      <button id="weekPrev" class="week-nav-btn" type="button"><svg class="ic ii" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" /></svg>Previous week</button>
+      <button id="weekNext" class="week-nav-btn" type="button">Next week<svg class="ic ii" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6" /></svg></button>
     </div>
   </div>
 
+
+  <div class="week-grid" data-views="week">
+    <div class="week-main">
+  <div class="cards" id="cardsRow">
+    <div class="card" id="barCard">
+      <div class="card-head" style="margin-bottom:2px"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg><h2>Weekly kilometers</h2></div>
+      <div class="sub" id="barSub"></div>
+      <div id="barChart"></div>
+    </div>
+  </div>
+    </div>
+    <div class="week-side">
+      <div class="card" id="todayCard"></div>
+      <div class="card" id="nextRaceCard" style="display:none"></div>
   <div class="card" id="highlightCard">
-    <h2>🎉 Weekly group highlight</h2>
+    <h2><svg class="ic ii" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></svg>Group highlight</h2>
     <div class="sub" id="highlightSub"></div>
     <div id="highlightPending"></div>
     <div id="highlightApproved"></div>
     <div id="highlightSubmit"></div>
   </div>
+    </div>
+  </div>
 
-  <div class="card" id="groupCard" style="display:none; margin-bottom:20px;">
+  <div class="card" id="groupCard" data-views="week" style="display:none; margin-bottom:20px;">
     <div class="gs-head">
       <div>
-        <h2>🤝 Group sessions</h2>
+        <h2><svg class="ic ii" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" /></svg>Group sessions</h2>
         <div class="sub" id="groupSub"></div>
       </div>
       <button id="groupToggle" class="week-nav-btn" type="button">Hide</button>
@@ -827,35 +948,28 @@
     <div id="groupBody"></div>
   </div>
 
-  <div class="cards" id="cardsRow">
-    <div class="card" id="barCard">
-      <h2>Weekly kilometers per Angel</h2>
-      <div class="sub" id="barSub"></div>
-      <div id="barChart"></div>
-    </div>
-  </div>
 
-  <div class="card" id="racesCard">
+  <section id="myPlanView" data-views="plan" aria-label="My plan"></section>
+  <section id="meView" data-views="me" aria-label="Me"></section>
+
+  <div class="card" id="racesCard" data-views="races">
     <div style="display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-      <h2>🏁 Upcoming races</h2>
+      <h2><svg class="ic ii" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></svg>Upcoming races</h2>
       <button id="raceAddBtn" class="week-nav-btn" type="button" style="display:none;">+ Add race</button>
     </div>
     <div id="raceAddForm"></div>
     <div id="racesList"></div>
   </div>
 
-  <div class="card" id="feedCard">
+  <div class="card" id="feedCard" data-views="runs">
     <h2>Recent activities</h2>
     <div class="sub" id="tableSub"></div>
     <div id="feedList"></div>
     <button id="feedLoadMore" class="week-nav-btn" type="button" style="display:none; margin-top:10px;">Show more runs</button>
   </div>
 
-  <footer>
-    The dashboard shows real data when the file <code>data.json</code> exists (created by <code>node fetch-data.js</code>,
-    which pulls from Intervals.icu the activities that arrived from watches), and falls back to demo data otherwise.
-  </footer>
 </div>
+<nav class="bottomnav" id="bottomnav" aria-label="Sections"></nav>
 
 <div id="tooltip"></div>
 
@@ -865,6 +979,7 @@
 
 <script src="plan-dates.js"></script>
 <script src="workout-schema.js"></script>
+<script src="ui-icons.js"></script>
 <script>
 "use strict";
 
@@ -904,6 +1019,12 @@ function planWeek(offset) {
   const sunday = PD.addDays(PD.sundayOf(PD.israelYMD(TODAY)), offset * 7);
   return { sunday, key: PD.planWeekKey(sunday), start: PD.labelDate(sunday), end: PD.labelDate(PD.addDays(sunday, 6)), day: i => PD.labelDate(PD.addDays(sunday, i)) };
 }
+// The coach's plan line for the day of a run (plan_history, as the runner sees it), or null.
+function planForActivity(a) {
+  const ymd = PD.activityYMD(a.startTimeInSeconds);
+  const t = ((PLAN_HISTORY[a.ownerId] || {})[PD.planWeekKey(PD.sundayOf(ymd))] || [])[PD.weekdayOf(ymd)];
+  return t && String(t).trim() ? String(t).trim() : null;
+}
 const israelWeekday = () => PD.weekdayOf(PD.israelYMD(TODAY)); // 0 = Sunday, today in Israel
 const zeroConfirmed = PD.zeroConfirmed; // when a week with no runs is a real 0 (see plan-dates.js)
 
@@ -918,7 +1039,7 @@ let ALL_ACTIVITIES = []; // runs plus rides, swims and strength sessions: the fe
 let SLEEP = [];
 let STEPS = []; // daily_steps rows: { ownerId, date, steps } (empty until supabase/daily_steps.sql is run and a sync has filled it)
 let PLAN_HISTORY = {}; // ownerId -> { weekStartISO -> array of 7 day strings (Sun -> Sat) }
-// Coach Plans panel (header "📝 Plans"): its own runner/week/edit state, so it never changes what the home page shows.
+// Coach Plans page (the Plans tab): its own runner/week/edit state, so it never changes what the home page shows.
 let plansRunnerId = null; // the runner whose week is shown; SHARED = the several-runners shared-workout tool
 const SHARED = "__shared";
 let plansWeekOffset = 0;  // 0 = this week (Israel time), plans can be written ahead, so future weeks are allowed
@@ -997,7 +1118,7 @@ const fmtDur = sec => {
 const runnerById = id => RUNNERS.find(r => r.id === id);
 const WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; // index = Date#getDay(), always Sun -> Sat, left to right
 const fmtDateEn = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const fmtDate = ts => new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...WALL }); // activity start times only
+const fmtDate = ts => new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...WALL }); // activity start times only
 // Everything users can type (comments, highlights, race names, activity names...) goes through esc() before it is put into
 // the page as HTML — otherwise text like <img onerror=...> would run in other members' browsers.
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1066,8 +1187,8 @@ function sportMetrics(a) {
   if (sport === "strength" || sport === "other" || !d) return { main: [fmtDur(t), ""], grid: [hr] };
   return { main: [fmtKm(d / 1000), "km"], grid: [time, { label: "PACE", value: fmtPace(mt / (d / 1000)), unit: "/km" }, hr] };
 }
-const SPORT_EMOJI = { ride: "🚴", swim: "🏊" };
-const sportTagHtml = a => SPORT_EMOJI[sportOf(a)] ? `<span class="sport-emoji" title="${SPORT_LABEL[sportOf(a)]}">${SPORT_EMOJI[sportOf(a)]}</span>` : sportOf(a) === "run" || (a.activityName || "").trim().toLowerCase() === SPORT_LABEL[sportOf(a)].toLowerCase() ? "" : `<span class="sport-tag">${SPORT_LABEL[sportOf(a)]}</span>`; // no tag when the name already says it
+const SPORT_ICON = { ride: "bike", swim: "waves" };
+const sportTagHtml = a => SPORT_ICON[sportOf(a)] ? `<span class="sport-emoji" title="${SPORT_LABEL[sportOf(a)]}" role="img" aria-label="${SPORT_LABEL[sportOf(a)]}">${ii(SPORT_ICON[sportOf(a)], 18)}</span>` : sportOf(a) === "run" || (a.activityName || "").trim().toLowerCase() === SPORT_LABEL[sportOf(a)].toLowerCase() ? "" : `<span class="sport-tag">${SPORT_LABEL[sportOf(a)]}</span>`; // no tag when the name already says it
 
 function matchesRunner(a) {
   return selectedRunnerId === null || a.ownerId === selectedRunnerId;
@@ -1110,7 +1231,7 @@ function renderHighlights() {
   const photoGallery = h => (h.weekly_highlight_photos || []).length
     ? `<div class="photo-gallery">${h.weekly_highlight_photos.map(p => `
         <div class="photo-wrap"><button class="photo-toggle-btn" type="button">Minimize</button><img src="${esc(safeUrl(p.url))}" alt="Photo by ${esc(authorLabel(p.authorName))}"></div>`).join("")}</div>` : "";
-  const fmtWhen = iso => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const fmtWhen = iso => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   const pendingEl = document.getElementById("highlightPending");
   pendingEl.innerHTML = pending.map(h => `
@@ -1172,7 +1293,7 @@ function renderHighlights() {
     <textarea id="highlightText" class="plan-edit-input" rows="3"
       style="width:100%; margin-top:8px; box-sizing:border-box; resize:vertical; font-family:inherit;"
       placeholder="What happened this week? Tell the group..."></textarea>
-    <label class="add-photo-btn" style="margin-top:8px; display:inline-block;">📷 Add photos<input type="file" id="highlightPhotoInput" accept="image/*" multiple style="display:none"></label>
+    <label class="add-photo-btn" style="margin-top:8px; display:inline-block;">${ii("camera")}Add photos<input type="file" id="highlightPhotoInput" accept="image/*" multiple style="display:none"></label>
     <div id="highlightPhotoPreview" style="font-size:11px; color:var(--text-muted); margin-top:4px;"></div>
     <div class="plan-edit-actions">
       <button id="highlightSubmitBtn" class="week-nav-btn" type="button">Submit for approval</button>
@@ -1341,7 +1462,7 @@ function renderBars() {
   const valText = p => p.known ? `${fmtKm(p.kmSum)} km` : "no data";
   el.innerHTML = per.map(p => `
     <div class="bar-row${p.known ? "" : " no-data"}" data-id="${p.r.id}" aria-label="${esc(p.r.name)}: ${valText(p)}${p.known ? `, ${p.n} run${p.n === 1 ? "" : "s"}` : ""}">
-      <div class="bar-name">${runnerAvatarHtml(p.r, "sm")}${esc(p.r.name)}</div>
+      <button type="button" class="bar-name" data-profile="${esc(p.r.id)}">${runnerAvatarHtml(p.r, "sm")}<span class="runner-name">${esc(p.r.name)}</span></button>
       <div class="bar-track">${p.kmSum > 0 ? `<div class="bar-fill" style="width:${(p.kmSum / max * 100).toFixed(1)}%;background:${colorOf(p.r)}"></div>` : ""}</div>
       <div class="bar-val">${valText(p)}</div>
     </div>`).join("");
@@ -1361,6 +1482,200 @@ function fmtHoursMin(hours) {
 }
 
 
+// ---------------------------------------------------------------- App shell (Batch B)
+// Views (This week · Runs · Races) are parts of this page, chosen by ?view=. Pages on top of them
+// (run detail, runner profile, Plans) open in #overlay and get a browser-history entry, so the
+// phone's back gesture and the page's "← back" button do the same thing.
+const ii = (n, s = 16) => icon(n, s).replace('class="ic"', 'class="ic ii"'); // an icon inside text
+const VIEWS = ["week", "runs", "races", "plan", "me"];
+const VIEW_LABEL = { week: "This week", runs: "Runs", races: "Races", plan: "My plan", me: "Me" };
+let curView = "week";
+let leaveGuard = null;   // a Plans page with unsaved typing sets this; it is asked before that page is left
+let restoring = false;   // true while a page is reopened from the browser history
+let topLevelNext = false; // the next page opened is a tab of its own (Me), so it has no back button
+let shownState = null;   // the history entry on screen, to restore it when leaving is cancelled
+const overlayOpen = () => document.getElementById("overlay").style.display === "block";
+const viewFromUrl = () => { const v = new URLSearchParams(location.search).get("view"); return VIEWS.includes(v) ? v : "week"; };
+const urlFor = v => location.pathname + (v === "week" ? "" : "?view=" + v);
+function pushEntry(st) { history.pushState(st, "", urlFor(st.v)); shownState = st; }
+const subName = st => st.k === "profile" ? (runnerById(st.id)?.name || "Profile") : st.k === "activity" ? "Run" : "Plans";
+const sameSub = (st, k, id) => !!st && st.k === k && String(st.id) === String(id ?? "");
+
+// The label of a page's back button: where it goes. "" = no back button (a tab's own page).
+function subBackLabel(k, id) {
+  if (k === "plans" || topLevelNext) return "";
+  const st = history.state?.s;
+  if (sameSub(st, k, id)) return st.back;            // the same page drawn again, or reopened from history
+  if (overlayOpen() && st) return subName(st);       // opened from another page
+  return VIEW_LABEL[curView];
+}
+function subOpened(k, id, back = "") {
+  if (!restoring && !sameSub(history.state?.s, k, id)) pushEntry({ v: curView, s: { k, id: String(id ?? ""), back } });
+  renderShell();
+}
+function showView(v) { curView = v; document.body.dataset.view = v; renderShell(); }
+function okToLeave() { return !(overlayOpen() && leaveGuard && !leaveGuard()); }
+function go(v) {
+  if (!okToLeave()) return;
+  if (overlayOpen()) { focusBeforeSheet = null; hideOverlay(); }
+  if (v !== curView || history.state?.s) pushEntry({ v });
+  showView(v);
+  window.scrollTo(0, 0);
+}
+addEventListener("popstate", e => {
+  const st = e.state || { v: viewFromUrl() };
+  if (!okToLeave()) { if (shownState) pushEntry(shownState); return; }
+  shownState = st;
+  showView(st.v);
+  if (!st.s) { if (overlayOpen()) hideOverlay(); return; }
+  restoring = true;
+  try {
+    if (st.s.k === "profile") openProfile(st.s.id);
+    else if (st.s.k === "activity") openDetail(st.s.id);
+    else if (st.s.k === "plans") openPlans(null);
+  } finally { restoring = false; }
+});
+
+function shellTabs() {
+  const t = [["week", "house", "This week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
+  if (getSession()?.access_token && isCoach()) t.push(["plans", "calendar-days", "Plans"]);
+  else if (myRunner()) t.push(["plan", "calendar-days", "My plan"]);
+  return t;
+}
+function activeTab() {
+  const st = history.state?.s;
+  if (overlayOpen() && st?.k === "plans") return "plans";
+  return curView;
+}
+function renderShell() {
+  const act = activeTab(), me = myRunner();
+  const btn = ([k, ic, l], size, cls) => `<button type="button" class="${cls}${k === act ? " on" : ""}" data-tab="${k}"${k === act ? ' aria-current="page"' : ""}>${icon(ic, size)}<span>${l}</span></button>`;
+  const tabs = shellTabs();
+  document.getElementById("tabs").innerHTML = tabs.map(t => btn(t, 16, "tab")).join("");
+  document.getElementById("bottomnav").innerHTML = [...tabs, ...(getSession()?.access_token ? [["me", "user", "Me"]] : [])].map(t => btn(t, 22, "")).join("");
+  const r = me ? runnerById(me) : null;
+  document.getElementById("acctBtn").innerHTML = r ? `<span class="avatar-initial" aria-hidden="true">${esc((r.name || "?").trim().charAt(0).toUpperCase())}</span>` : icon("user", 22);
+  const who = document.getElementById("acctWho");
+  who.hidden = !getSession()?.access_token;
+  who.innerHTML = who.hidden ? "" : `<b>${esc(r?.name || getSession()?.user?.email || "Signed in")}</b><small>${isCoach() ? "Coach" : "Runner"}</small>`;
+}
+function onTab(e) {
+  const b = e.target.closest("[data-tab]");
+  if (!b) return;
+  const k = b.dataset.tab;
+  if (k === "plans") { if (okToLeave()) { leaveGuard = null; openPlans(b); } return; }
+  go(k);
+}
+document.getElementById("tabs").addEventListener("click", onTab);
+document.getElementById("bottomnav").addEventListener("click", onTab);
+
+// Account menu: My profile, theme, notifications, sign out.
+const acctBtn = document.getElementById("acctBtn"), acctMenu = document.getElementById("acctMenu");
+function closeAcctMenu() { acctMenu.hidden = true; acctBtn.setAttribute("aria-expanded", "false"); }
+acctBtn.addEventListener("click", () => {
+  const open = acctMenu.hidden;
+  acctMenu.hidden = !open; acctBtn.setAttribute("aria-expanded", String(open));
+  if (open) [...acctMenu.querySelectorAll("button")].find(b => !b.hidden)?.focus();
+});
+document.addEventListener("click", e => { if (!acctMenu.hidden && !e.target.closest(".acct")) closeAcctMenu(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !acctMenu.hidden) { closeAcctMenu(); acctBtn.focus(); } });
+document.getElementById("myProfileBtn").innerHTML = `${icon("user")}My profile`;
+document.getElementById("signOutBtn").innerHTML = `${icon("log-out")}Sign out`;
+
+// Buttons that open a view ("All races", "My plan" on the Me page).
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+
+// This week, side column: today's plan and the next race.
+function renderToday() {
+  const el = document.getElementById("todayCard");
+  const wd = israelWeekday(), key = planWeek(0).key;
+  const textFor = id => { const t = ((PLAN_HISTORY[id] || {})[key] || [])[wd]; return t && String(t).trim() ? String(t).trim() : ""; };
+  const focus = selectedRunnerId || (!isCoach() ? myRunner() : null);
+  const head = (title) => `<div class="card-head">${icon("calendar-days", 18)}<h2 class="grow">${title}</h2><span class="pill">${WEEKDAY_EN[wd]}, ${esc(fmtDateEn(planWeek(0).day(wd)))}</span></div>`;
+  if (focus) {
+    const r = runnerById(focus), t = textFor(focus);
+    const title = focus === myRunner() ? "Today's plan" : `Today · ${esc(r?.name || "")}`;
+    el.innerHTML = head(title) + (t ? wsCard(isRestText(t) && t.length < 20 ? { kind: "rest", text: t } : { kind: "text", text: t }) : `<div class="today-empty">No plan for today.</div>`);
+    return;
+  }
+  const rows = RUNNERS.map(r => [r, textFor(r.id)]).filter(([, t]) => t);
+  el.innerHTML = head("Today's plans") + (rows.length
+    ? `<div class="today-list">${rows.slice(0, 6).map(([r, t]) => `<button type="button" class="today-row" data-profile="${esc(r.id)}">${runnerAvatarHtml(r, true)}<span><span class="who">${esc(r.name)}</span><span class="t" style="display:block">${esc(t)}</span></span></button>`).join("")}</div>`
+    : `<div class="today-empty">No plans for today.</div>`);
+}
+function renderNextRace() {
+  const el = document.getElementById("nextRaceCard");
+  const todayStr = new Date(TODAY.getTime() - TODAY.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const r = RACES.filter(x => x.date >= todayStr).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!r) { el.style.display = "none"; el.innerHTML = ""; return; }
+  const d = new Date(r.date + "T00:00:00");
+  const n = (r.race_rsvps || []).length;
+  el.style.display = "";
+  el.innerHTML = `<div class="card-head">${icon("flag", 18)}<h2 class="grow">Next race</h2><button type="button" class="linkish" data-go="races">All races</button></div>
+    <div class="race-row"><div class="date-box" aria-hidden="true"><span>${d.toLocaleDateString("en-US", { month: "short" })}</span><b>${d.getDate()}</b></div>
+    <div><b>${esc(r.name)}</b><p class="sub">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${r.location ? ` · ${esc(r.location)}` : ""}${n ? ` · ${n} going` : ""}</p></div></div>`;
+}
+
+// My plan: the signed-in runner's week, read-only (plan_history; RLS lets every signed-in user read it).
+let myPlanOffset = 0;
+function renderMyPlan() {
+  const el = document.getElementById("myPlanView");
+  const me = myRunner();
+  if (!me) { el.innerHTML = `<h1 class="view-title">My plan</h1><div class="card"><p class="sub">This account isn't linked to a runner yet, so there's no plan to show.</p></div>`; return; }
+  const pw = planWeek(myPlanOffset), days = (PLAN_HISTORY[me] || {})[pw.key] || [];
+  const todayIdx = myPlanOffset === 0 ? israelWeekday() : -1;
+  el.innerHTML = `<div class="mp-head"><h1 class="view-title">My plan</h1>
+      <div class="weeknav"><button type="button" class="week-nav-btn icon" data-mp="-1" aria-label="Previous week">${icon("chevron-left", 20)}</button>
+      <b aria-live="polite">${esc(fmtDateEn(pw.start))} – ${esc(fmtDateEn(pw.end))}</b>
+      <button type="button" class="week-nav-btn icon" data-mp="1" aria-label="Next week">${icon("chevron-right", 20)}</button></div></div>
+    <div class="mp-week">${[0, 1, 2, 3, 4, 5, 6].map(i => {
+      const t = days[i] && String(days[i]).trim();
+      return `<div class="mp-day${i === todayIdx ? " today" : ""}"><div class="dh"><b>${WEEKDAY_EN[i]}</b><span>${esc(fmtDateEn(pw.day(i)))}</span>${i === todayIdx ? `<span class="pill">Today</span>` : ""}</div>
+        ${t ? wsCard(isRestText(t) && t.length < 20 ? { kind: "rest", text: t } : { kind: "text", text: t }) : `<div class="today-empty">No plan</div>`}</div>`;
+    }).join("")}</div>
+    <p class="mp-note">Your coach writes this plan. Structured workouts are sent to Intervals.icu, which passes them on to Garmin Connect.</p>`;
+}
+document.getElementById("myPlanView").addEventListener("click", e => {
+  const b = e.target.closest("[data-mp]");
+  if (!b) return;
+  myPlanOffset += Number(b.dataset.mp);
+  renderMyPlan();
+  document.querySelector(`#myPlanView [data-mp="${b.dataset.mp}"]`)?.focus();
+});
+
+// Me: the account page on phones (the same things as the account menu).
+function renderMe() {
+  const el = document.getElementById("meView");
+  if (!getSession()?.access_token) { el.innerHTML = `<h1 class="view-title">Me</h1><div class="card"><p class="sub">Sign in to see your profile and plan.</p></div>`; return; }
+  const me = myRunner(), r = me ? runnerById(me) : null;
+  const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  const item = (k, ic, t, sub) => `<button type="button" data-me="${k}">${icon(ic, 20)}<span class="txt"><b>${t}</b>${sub ? `<span>${sub}</span>` : ""}</span>${icon("chevron-right", 18)}</button>`;
+  const notify = document.getElementById("notifyBtn");
+  el.innerHTML = `<div class="me-head">${r ? runnerAvatarHtml(r, "xl") : `<span class="avatar-initial" aria-hidden="true">${icon("user", 28)}</span>`}
+      <div><h1 class="view-title">${esc(r?.name || "Me")}</h1><p class="sub">${isCoach() ? "Coach" : "Runner"}</p></div></div>
+    <div class="card me-list">
+      ${r ? item("profile", "user", "My profile", "Runs, records and weekly kilometers") : ""}
+      ${r && !isCoach() ? item("plan", "calendar-days", "My plan", "This week's training") : ""}
+      ${notify && !notify.hidden && notify.style.display !== "none" ? item("notify", "bell", "Notifications", esc(notify.textContent.trim())) : ""}
+      ${item("theme", dark ? "sun" : "moon", "Theme", dark ? "Dark" : "Light")}
+    </div>
+    <button type="button" class="me-signout" data-me="signout">${icon("log-out", 18)}Sign out</button>`;
+}
+document.getElementById("meView").addEventListener("click", e => {
+  const b = e.target.closest("[data-me]");
+  if (!b) return;
+  const k = b.dataset.me;
+  if (k === "profile") openProfile(myRunner());
+  else if (k === "plan") go("plan");
+  else if (k === "notify") document.getElementById("notifyBtn").click();
+  else if (k === "theme") { document.getElementById("themeToggle").click(); renderMe(); document.querySelector('#meView [data-me="theme"]')?.focus(); }
+  else if (k === "signout") document.getElementById("signOutBtn").click();
+});
+
+history.replaceState({ ...(history.state || {}), v: viewFromUrl() }, "");
+shownState = history.state;
+curView = viewFromUrl(); document.body.dataset.view = curView;
+
 // The coach's Plans panel (side sheet). Per-runner week grid with Edit, or the shared-workout tool for several runners
 // at once. Coach-only in the UI; the real rule is the RLS policy on plan_history (supabase/roles.sql).
 function openPlans(opener) {
@@ -1374,6 +1689,7 @@ function openPlans(opener) {
   }
   document.getElementById("overlay").style.display = "block";
   renderPlan();
+  subOpened("plans", "");
 }
 
 // Bumped on every render of the Plans panel. A save that finishes after the coach switched runner/week, closed the
@@ -1389,8 +1705,7 @@ function renderPlan() {
   const pw = planWeek(plansWeekOffset);
   const range = `${fmtDateEn(pw.start)} – ${fmtDateEn(pw.end)}` + (plansWeekOffset === 0 ? " (this week)" : "");
   const shared = plansRunnerId === SHARED;
-  sheet.innerHTML = `<div class="sheet-head"><div><h3>Training plans</h3><div class="sheet-sub" style="margin-bottom:0">${esc(range)}</div></div>
-      <button class="close-btn" id="closeSheet">Close ✕</button></div>
+  sheet.innerHTML = `<div class="sheet-head"><div><h3>Training plans</h3><div class="sheet-sub" style="margin-bottom:0">${esc(range)}</div></div></div>
     <div class="plans-bar">
       <select id="plansWho" class="plan-edit-input" aria-label="Whose plan">
         ${RUNNERS.map(r => `<option value="${esc(r.id)}"${r.id === plansRunnerId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}
@@ -1399,12 +1714,11 @@ function renderPlan() {
       ${shared ? "" : `<button id="planEditBtn" class="week-nav-btn" type="button">${plansEditing ? "Cancel" : "Edit"}</button>`}
     </div>
     <div class="plans-bar">
-      <button id="planPrev" class="week-nav-btn" type="button">‹ Previous week</button>
-      <button id="planNext" class="week-nav-btn" type="button">Next week ›</button>
+      <button id="planPrev" class="week-nav-btn" type="button">${ii("chevron-left", 16)}Previous week</button>
+      <button id="planNext" class="week-nav-btn" type="button">Next week${ii("chevron-right", 16)}</button>
       ${plansWeekOffset !== 0 ? `<button id="planThisWeek" class="week-nav-btn" type="button">This week</button>` : ""}
     </div>
     <div id="planChart"></div>`;
-  document.getElementById("closeSheet").addEventListener("click", closeDetail);
   const keep = (id, fn) => () => { fn(); renderPlan(); document.getElementById(id)?.focus(); };
   document.getElementById("plansWho").addEventListener("change", e => { plansRunnerId = e.target.value; plansEditing = false; renderPlan(); document.getElementById("plansWho").focus(); });
   document.getElementById("planPrev").addEventListener("click", keep("planPrev", () => { plansWeekOffset--; plansEditing = false; }));
@@ -1641,15 +1955,18 @@ function wsDay(ownerId, ymd, text) {
 }
 function wsCard(e) {
   if (e.kind === "rest") return `<div class="ws-card rest"><div class="t">${esc(e.text)}</div></div>`;
-  if (e.kind === "text") return `<div class="ws-card text"><div class="k">Plan entry</div><div class="t">${esc(e.text)}</div></div>`;
+  if (e.kind === "text") return `<div class="ws-card text"><span class="vh">Plan entry: </span><div class="t">${esc(e.text)}</div></div>`;
   const it = e.item, [cls, label] = WS_STATUS[e.status];
   let steps = "", tot = "";
   try { if (!WS.blockingErrors(it).length) { steps = wsStepsText(it); tot = wsTotals(it); } } catch { }
-  return `<div class="ws-card wo"><div class="k">Structured workout</div><div class="t">${esc((it.title || "").trim() || "Untitled workout")}</div>
+  return `<div class="ws-card wo"><div class="t">${icon("watch", 14)}<span class="vh">Structured workout: </span><span>${esc((it.title || "").trim() || "Untitled workout")}</span></div>
     ${steps ? `<div class="s">${esc(steps)}</div>` : ""}${tot ? `<div class="m">${esc(tot)}</div>` : ""}<span class="ws-st ${cls}">${label}</span></div>`;
 }
 
 function openPlansWorkspaceFresh() { ws = { mode: "week", day: -1, add: null, data: null }; }
+
+// icon(name, size): Lucide icons from ui-icons.js (built by tools/ui-icons-build.js).
+const backBtn = (id, label) => `<button class="ws-back" type="button" id="${id}">${icon("arrow-left")}<span>${label}</span></button>`;
 
 function renderPlansWorkspace() {
   const renderId = ++plansRenderId;
@@ -1665,12 +1982,15 @@ function renderPlansWorkspace() {
   const label = i => `${WEEKDAY_EN[i]}, ${fmtDateEn(pw.day(i))}`;
   if (!ws.data || ws.data.runnerId !== ownerId) wsLoad(ownerId);
   const range = `${fmtDateEn(pw.start)} – ${fmtDateEn(pw.end)}`;
-  const top = (extra = "") => `<div class="ws-top"><button class="ws-btn ghost" type="button" id="wsBack" aria-label="Back to the dashboard">‹<span class="lbl"> Dashboard</span></button><h2>Training plans</h2>${extra}</div>`;
+  // The week view is the Plans tab itself (the app's tabs stay on screen); the pages under it go back to the week.
+  leaveGuard = null;
+  const top = (extra = "") => `<div class="ws-top"><h2>Training plans</h2>${extra}</div>`;
+  const sub = () => `<div class="ws-top">${backBtn("wsDone", "Plans")}<h2>Training plans</h2></div>`;
 
   if (ws.mode === "edit") {
     const loaded = days.map(t => (t || "").trim());
-    sheet.innerHTML = `<div id="wsRoot">${top()}
-      <div class="ws-crumb"><button class="ws-btn ghost" type="button" id="wsDone">‹ Back to plans</button>${esc(runner?.name || "")} · ${esc(range)}</div>
+    sheet.innerHTML = `<div id="wsRoot">${sub()}
+      <div class="ws-crumb">${esc(runner?.name || "")} · ${esc(range)}</div>
       <h3 style="font-size:19px;margin:0 0 4px">Edit week · ${esc(runner?.name || "")}</h3>
       <div class="ws-crumb">Free text for each day, as the runner sees it. Lines added by structured workouts are part of the text here.</div>
       <div class="ws-edit">${days.map((t, i) => `<div><label for="wsEd${i}">${WEEKDAY_EN[i]}<span>${esc(fmtDateEn(pw.day(i)))}</span></label>
@@ -1680,10 +2000,10 @@ function renderPlansWorkspace() {
     const changed = () => areas.filter((a, i) => a.value.trim() !== loaded[i]).length;
     const note = document.getElementById("wsEditNote");
     areas.forEach((a, i) => a.addEventListener("input", () => { a.classList.toggle("changed", a.value.trim() !== loaded[i]); const n = changed(); note.textContent = n ? `${n} day${n > 1 ? "s" : ""} changed` : ""; }));
-    const leave = () => { if (changed() && !confirm("Discard the changes to this week?")) return; ws.mode = "week"; renderPlansWorkspace(); };
+    leaveGuard = () => !changed() || confirm("Discard the changes to this week?");
+    const leave = () => { if (!leaveGuard()) return; ws.mode = "week"; renderPlansWorkspace(); };
     document.getElementById("wsDone").addEventListener("click", leave);
     document.getElementById("wsCancel").addEventListener("click", leave);
-    document.getElementById("wsBack").addEventListener("click", () => { if (changed() && !confirm("Discard the changes to this week?")) return; ws.mode = "week"; closeDetail(); });
     const save = document.getElementById("wsSaveWeek");
     save.addEventListener("click", async () => {
       save.disabled = true; note.textContent = "Saving…";
@@ -1709,8 +2029,7 @@ function renderPlansWorkspace() {
   if (ws.mode === "shared") {
     const tomorrow = PD.addDays(PD.israelYMD(TODAY), 1);
     let def = [...Array(7).keys()].findIndex(i => ymd(i) === tomorrow); if (def < 0) def = 0;
-    sheet.innerHTML = `<div id="wsRoot">${top()}
-      <div class="ws-crumb"><button class="ws-btn ghost" type="button" id="wsDone">‹ Back to plans</button></div>
+    sheet.innerHTML = `<div id="wsRoot">${sub()}
       <div class="ws-panel"><h3 style="margin:0">Shared plan entry</h3><div class="sub">The same text in several runners' plans, for one day of ${esc(range)}.</div>
         <div class="ws-fld"><b>Runners</b><div class="ws-who">${RUNNERS.map(r => `<label><input type="checkbox" class="ws-shared-runner" value="${esc(r.id)}" checked>${esc(r.name)}</label>`).join("")}</div></div>
         <div class="ws-fld"><b><label for="wsSharedDay">Date</label></b><select id="wsSharedDay">${[...Array(7).keys()].map(i => `<option value="${i}"${i === def ? " selected" : ""}>${esc(label(i))}</option>`).join("")}</select></div>
@@ -1727,7 +2046,6 @@ function renderPlansWorkspace() {
     const back = () => { ws.mode = "week"; renderPlansWorkspace(); };
     document.getElementById("wsDone").addEventListener("click", back);
     document.getElementById("wsCancel").addEventListener("click", back);
-    document.getElementById("wsBack").addEventListener("click", () => { ws.mode = "week"; closeDetail(); });
     const apply = document.getElementById("wsSharedApply"), note = document.getElementById("wsSharedNote");
     apply.addEventListener("click", async () => {
       const text = document.getElementById("wsSharedText").value.trim();
@@ -1747,17 +2065,16 @@ function renderPlansWorkspace() {
 
   if (ws.mode === "entry") { // one day's free text
     const i = ws.day, loaded = days.map(t => (t || "").trim());
-    sheet.innerHTML = `<div id="wsRoot">${top()}
-      <div class="ws-crumb"><button class="ws-btn ghost" type="button" id="wsDone">‹ Back to plans</button></div>
+    sheet.innerHTML = `<div id="wsRoot">${sub()}
       <div class="ws-panel"><h3 style="margin:0">Plan entry</h3><div class="sub">${esc(runner?.name || "")} · ${esc(label(i))}. Free text in the runner's plan. Not sent to Garmin Connect.</div>
         <div class="ws-fld"><textarea id="wsEntryText" rows="4" placeholder="Rest" aria-label="Plan entry for ${esc(label(i))}">${esc(days[i] || "")}</textarea></div>
         <div class="ws-save"><span class="note" id="wsEntryNote" role="status"></span><button class="ws-btn" type="button" id="wsCancel">Cancel</button><button class="ws-btn primary" type="button" id="wsEntrySave">Save</button></div>
       </div></div>`;
     const ta = document.getElementById("wsEntryText"), note = document.getElementById("wsEntryNote");
-    const leave = () => { if (ta.value.trim() !== loaded[i] && !confirm("Discard this change?")) return; ws.mode = "week"; renderPlansWorkspace(); };
+    leaveGuard = () => ta.value.trim() === loaded[i] || confirm("Discard this change?");
+    const leave = () => { if (!leaveGuard()) return; ws.mode = "week"; renderPlansWorkspace(); };
     document.getElementById("wsDone").addEventListener("click", leave);
     document.getElementById("wsCancel").addEventListener("click", leave);
-    document.getElementById("wsBack").addEventListener("click", () => { ws.mode = "week"; closeDetail(); });
     const save = document.getElementById("wsEntrySave");
     save.addEventListener("click", async () => {
       const texts = loaded.slice(); texts[i] = ta.value.trim();
@@ -1792,7 +2109,7 @@ function renderPlansWorkspace() {
     detail = `<div class="ws-detail" id="wsDetail"><h3>${esc(label(ws.day))} · ${esc(runner?.name || "")}</h3>
       <div class="sub">${ws.day === todayIdx ? "Today · " : ""}${d.entries.length ? `${d.entries.length} entr${d.entries.length === 1 ? "y" : "ies"}` : "No plan"}</div>
       ${d.entries.length ? `<div class="grid">${d.entries.map(e => e.kind === "wo"
-        ? `<div class="ws-card wo"><div class="k">Structured workout</div><div class="t">${esc((e.item.title || "").trim() || "Untitled workout")}</div>${(() => { try { return WS.blockingErrors(e.item).length ? "" : wbStepList(e.item) + `<div class="m">${esc(wsTotals(e.item))}</div>`; } catch { return ""; } })()}<span class="ws-st ${WS_STATUS[e.status][0]}">${WS_STATUS[e.status][1]}</span></div>`
+        ? `<div class="ws-card wo"><div class="t">${icon("watch", 14)}<span class="vh">Structured workout: </span><span>${esc((e.item.title || "").trim() || "Untitled workout")}</span></div>${(() => { try { return WS.blockingErrors(e.item).length ? "" : wbStepList(e.item) + `<div class="m">${esc(wsTotals(e.item))}</div>`; } catch { return ""; } })()}<span class="ws-st ${WS_STATUS[e.status][0]}">${WS_STATUS[e.status][1]}</span></div>`
         : wsCard(e)).join("")}</div>` : ""}
       ${wos.some(e => !e.local && e.status !== "draft" && e.status !== "sent") ? `<div class="msg">Open this workout on the device it was sent from, or check it in Intervals.icu.</div>` : ""}
       <div class="acts">${draft ? `<button class="ws-btn primary" type="button" id="wsOpenWo">${draft.status === "draft" ? "Continue draft" : "Open workout"}</button>` : ""}
@@ -1802,12 +2119,12 @@ function renderPlansWorkspace() {
   const load = ws.data && ws.data.runnerId === ownerId ? ws.data : null;
   sheet.innerHTML = `<div id="wsRoot">
     ${top(`<select id="plansWho" class="ws-sel" aria-label="Runner">${RUNNERS.map(r => `<option value="${esc(r.id)}"${r.id === ownerId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
-      <span class="grow"></span><span class="ws-pop-wrap"><button class="ws-btn primary" type="button" id="wsAdd" aria-expanded="${!!ws.add}">+ Add</button>${pop}</span>`)}
-    <div class="ws-week"><button class="ws-btn icon" type="button" id="planPrev" aria-label="Previous week">‹</button>
+      <span class="grow"></span><span class="ws-pop-wrap"><button class="ws-btn primary" type="button" id="wsAdd" aria-expanded="${!!ws.add}">${icon("plus", 16)}Add</button>${pop}</span>`)}
+    <div class="ws-week"><button class="ws-btn icon" type="button" id="planPrev" aria-label="Previous week">${icon("chevron-left")}</button>
       <span class="ws-range">${esc(range)}${plansWeekOffset === 0 ? "<small>This week</small>" : ""}</span>
-      <button class="ws-btn icon" type="button" id="planNext" aria-label="Next week">›</button>
+      <button class="ws-btn icon" type="button" id="planNext" aria-label="Next week">${icon("chevron-right")}</button>
       ${plansWeekOffset !== 0 ? `<button class="ws-btn" type="button" id="planThisWeek">This week</button>` : ""}
-      <span class="grow"></span><button class="ws-btn secondary" type="button" id="wsShared">Shared plan entry</button><button class="ws-btn secondary" type="button" id="wsEditWeek">Edit week</button></div>
+      <span class="grow"></span><button class="ws-btn secondary" type="button" id="wsShared">${icon("users", 16)}Shared plan entry</button><button class="ws-btn secondary" type="button" id="wsEditWeek">${icon("pencil", 16)}Edit week</button></div>
     ${load && load.error ? `<div class="ws-note" role="status">Structured workouts could not be loaded. Plan text is shown. <button class="ws-btn ghost" type="button" id="wsRetry">Try again</button></div>` : ""}
     ${!anything && load && load.loaded ? `<div class="ws-note">No plan for ${esc(runner?.name || "this runner")} this week yet. Use <b>+ Add</b> for one day, or <b>Edit week</b> to type the whole week.</div>` : ""}
     <div class="ws-cal">${[...Array(7).keys()].map(i => `<div class="ws-col${cls(i)}" data-ws-day="${i}">
@@ -1819,7 +2136,6 @@ function renderPlansWorkspace() {
     ${detail}</div>`;
 
   const again = (fn, focusId) => () => { fn(); renderPlansWorkspace(); if (focusId) document.getElementById(focusId)?.focus(); };
-  document.getElementById("wsBack").addEventListener("click", closeDetail);
   document.getElementById("plansWho").addEventListener("change", e => { plansRunnerId = e.target.value; ws.day = -1; ws.add = null; renderPlansWorkspace(); document.getElementById("plansWho").focus(); });
   document.getElementById("planPrev").addEventListener("click", again(() => { plansWeekOffset--; ws.day = -1; ws.add = null; }, "planPrev"));
   document.getElementById("planNext").addEventListener("click", again(() => { plansWeekOffset++; ws.day = -1; ws.add = null; }, "planNext"));
@@ -2040,6 +2356,12 @@ function wbInvalidMsgs(prefix) {
     `<div class="wb-msg full">${esc(v.msg)} <button class="wb-link" type="button" data-revert="${k}">Revert</button></div>`).join("");
 }
 
+// "Wed, Dec 16, 2026": the format the rest of the app uses (the native date field shows the browser's own, e.g. 12/16/2026).
+function wbDateLabel(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || "")) return "Pick a date";
+  return `${WEEKDAY_EN[PD.weekdayOf(ymd)]}, ${fmtDateEn(PD.labelDate(ymd))}, ${ymd.slice(0, 4)}`;
+}
+
 function wbStepHtml(s, path, errs) {
   const { len, tgt } = wbStepText(s);
   const open = wb.open === path;
@@ -2053,12 +2375,13 @@ function wbStepHtml(s, path, errs) {
       ${T.type === "pace" ? `<label class="wb-field">Fastest (min/km)${wbInput(`${path}:pmin`, "pmin", WS.fmtPace(T.min), 'placeholder="4:10"')}</label>
       <label class="wb-field">Slowest (min/km)${wbInput(`${path}:pmax`, "pmax", WS.fmtPace(T.max), 'placeholder="4:20"')}</label>` : ""}
       ${wbInvalidMsgs(`${path}:`)}
-      <div class="wb-tools full">
-        <button class="wb-btn" type="button" data-act="up">Move up</button>
-        <button class="wb-btn" type="button" data-act="down">Move down</button>
-        <button class="wb-btn" type="button" data-act="dup">Duplicate</button>
-        <button class="wb-btn danger" type="button" data-act="del">Delete</button>
-        <button class="wb-btn" type="button" data-act="done">Done</button>
+      <div class="wb-tools full wb-edit-tools">
+        <button class="wb-btn ic-btn danger" type="button" data-act="del" aria-label="Delete step" title="Delete step">${icon("trash-2")}</button>
+        <span class="grow"></span>
+        <button class="wb-btn ic-btn" type="button" data-act="up" aria-label="Move step up" title="Move up">${icon("arrow-up")}</button>
+        <button class="wb-btn ic-btn" type="button" data-act="down" aria-label="Move step down" title="Move down">${icon("arrow-down")}</button>
+        <button class="wb-btn ic-btn" type="button" data-act="dup" aria-label="Duplicate step" title="Duplicate">${icon("copy")}</button>
+        <button class="wb-btn primary" type="button" data-act="done">Done</button>
       </div>
       <div class="wb-msg full" data-f="msg" role="status"></div>
     </div>`;
@@ -2159,7 +2482,7 @@ function renderWorkoutBuilder() {
       ${wb.otherTab ? `<div class="wb-status bad" role="status">This workout was changed on another tab. <button class="wb-link" type="button" id="wbLoadOther">Load that version</button></div>` : ""}
       <div class="wb-who">
         <label class="wb-field">Runner<input value="${esc(runner?.name || "")}" disabled></label>
-        <label class="wb-field">Date<input type="date" id="wbDate" value="${esc(item.date)}"></label>
+        <label class="wb-field">Date<span class="wb-date"><span>${esc(wbDateLabel(item.date))}</span>${icon("calendar")}<input type="date" id="wbDate" value="${esc(item.date)}"></span></label>
       </div>
       <label class="wb-field">Workout name<input id="wbTitle" maxlength="${WS.LIMITS.titleLength}" placeholder="e.g. Intervals ladder" value="${esc(item.title)}"></label>
       ${[...(item.title.trim() ? errs.title || [] : []), ...(errs.date || []), ...(errs.steps || [])].filter(e => !e.soft).map(e => `<div class="wb-msg">${esc(e.message)}</div>`).join("")}
@@ -2220,8 +2543,7 @@ function renderWorkoutBuilder() {
       <div class="wb-actions">${actions}</div>`;
   }
 
-  sheet.innerHTML = `<div class="sheet-head"><div><h3>${wb.phase === "edit" ? (wb.draftId ? "Edit workout" : "New workout") : r0Title()}</h3></div>
-      <button class="close-btn" id="wbClose">‹ Back</button></div>
+  sheet.innerHTML = `<div class="ws-top wb-head">${backBtn("wbClose", "Plans")}<h2>${wb.phase === "edit" ? (wb.draftId ? "Edit workout" : "New workout") : r0Title()}</h2></div>
     <div class="wb" id="wbRoot">${body}</div>`;
 
   document.getElementById("wbClose").addEventListener("click", () => { wb = null; ws.data = null; renderPlan(); });
@@ -2262,6 +2584,7 @@ function wbWireEditor() {
     renderWorkoutBuilder();
   });
   document.getElementById("wbTitle").addEventListener("input", e => { wb.item.title = e.target.value; wbChanged(false); refreshHint(); });
+  document.getElementById("wbDate").addEventListener("click", e => { try { e.target.showPicker?.(); } catch {} });
   document.getElementById("wbDate").addEventListener("change", e => {
     const to = e.target.value, from = wb.item.date;
     if (!to || to === from) return;
@@ -2619,33 +2942,23 @@ function renderFeed() {
   el.innerHTML = acts.map(a => {
     const r = runnerById(a.ownerId);
     const m = sportMetrics(a);
+    const nums = [[m.main[0], m.main[1]], ...m.grid.map(g => [g.value, g.unit || ""])].filter(([v]) => v !== "-" && v !== "" && v != null);
     return `<div class="feed-item" data-activity-id="${esc(a.activityId)}">
       ${runnerAvatarHtml(r, false, true)}
       <div class="feed-main">
-        <div class="feed-head">
-          <span class="feed-name" data-profile="${esc(r.id)}">${esc(r.name)}</span>
-          <span class="feed-time">${fmtDate(a.startTimeInSeconds)}</span>
-        </div>
         <div class="feed-title">${sportTagHtml(a)}${esc(a.activityName) || SPORT_LABEL[sportOf(a)]}${recordBadgeHtml(a.activityId)}</div>
+        <div class="feed-head"><span class="feed-name" data-profile="${esc(r.id)}">${esc(r.name)}</span><span class="feed-time">${fmtDate(a.startTimeInSeconds)}</span></div>
+        ${groupTagHtml(a)}
         ${NOTES[a.activityId] ? `<div class="feed-note">${esc(NOTES[a.activityId])}</div>` : ""}
-        <div class="feed-body">
-          <div class="route-map feed-map" data-feed-map="${esc(a.activityId)}" hidden></div>
-          <div class="feed-metrics">
-            <div class="fm-main"><b>${m.main[0]}</b>${m.main[1] ? `<span>${m.main[1]}</span>` : ""}</div>
-            <div class="fm-grid">
-              ${m.grid.map(g => `<div class="fm"><small>${g.label}</small><b>${g.value}${g.unit ? `<i>${g.unit}</i>` : ""}</b></div>`).join("")}
-            </div>
-            <div class="fm-foot">${groupTagHtml(a)}${a.deviceName ? `<span class="device">${esc(a.deviceName)}</span>` : ""}</div>
-          </div>
-        </div>
-        <div class="photo-wrap" data-photo-wrap-for="${esc(a.activityId)}" style="display:none">
-          <button class="photo-toggle-btn" type="button">Minimize</button>
-          <img class="feed-photo" data-photo-for="${esc(a.activityId)}">
-        </div>
+        <div class="feed-nums">${nums.map(([v, u]) => `<span><b>${v}</b>${u ? ` ${u}` : ""}</span>`).join("")}</div>
         <div class="feed-engagement">
           <button type="button" class="feed-like" data-like-for="${esc(a.activityId)}" title="Give kudos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg><span data-kudos-for="${esc(a.activityId)}">–</span></button>
-          <span class="feed-comments" data-comments-for="${esc(a.activityId)}">💬 –</span>
+          <span class="feed-comments" data-comments-for="${esc(a.activityId)}">${ii("message-circle", 14)}<span class="n">–</span></span>
         </div>
+      </div>
+      <div class="feed-thumb">
+        <div class="photo-wrap" data-photo-wrap-for="${esc(a.activityId)}" style="display:none"><img class="feed-photo" data-photo-for="${esc(a.activityId)}" alt=""></div>
+        <div class="route-map feed-map" data-feed-map="${esc(a.activityId)}" hidden></div>
       </div>
     </div>`;
   }).join("");
@@ -2728,7 +3041,7 @@ async function loadFeedEngagement(activityIds) {
     comments.forEach(row => { counts[row.activityId] = (counts[row.activityId] || 0) + 1; });
     document.querySelectorAll("[data-comments-for]").forEach(el => {
       const n = counts[el.dataset.commentsFor] || 0;
-      el.textContent = `💬 ${n || "–"}`;
+      el.innerHTML = `${ii("message-circle", 14)}<span class="n">${n || "–"}</span>`; el.setAttribute("aria-label", `${n || "No"} comment${n === 1 ? "" : "s"}`);
     });
   } catch { }
 
@@ -2742,7 +3055,7 @@ async function loadFeedEngagement(activityIds) {
       seen.add(p.activityId);
       const img = document.querySelector(`img[data-photo-for="${p.activityId}"]`);
       const wrap = document.querySelector(`[data-photo-wrap-for="${p.activityId}"]`);
-      if (img && wrap) { img.src = p.url; wrap.style.display = ""; }
+      if (img && wrap) { img.src = p.url; wrap.style.display = ""; wrap.closest(".feed-item")?.classList.add("has-photo"); }
     });
   } catch { } // activity_photos table may not exist yet — fine, feed just shows no photos
 }
@@ -2757,8 +3070,8 @@ function setRecords(rows) {
 function recordBadgeHtml(activityId) {
   const rec = RECORD_BY_ACTIVITY.get(String(activityId));
   if (!rec) return "";
-  if (rec.previousSeconds == null) return `<span class="rec-badge" title="First 10K logged for this runner">🏁 First 10K</span>`;
-  return `<span class="rec-badge" title="Previous best ${fmtDur(rec.previousSeconds)}">🏅 New 10K record</span>`;
+  if (rec.previousSeconds == null) return `<span class="rec-badge" title="First 10K logged for this runner">${ii("flag", 13)}First 10K</span>`;
+  return `<span class="rec-badge" title="Previous best ${fmtDur(rec.previousSeconds)}">${ii("medal", 13)}New 10K record</span>`;
 }
 const isNewRecord = activityId => { const r = RECORD_BY_ACTIVITY.get(String(activityId)); return !!r && r.previousSeconds != null; };
 
@@ -2886,7 +3199,7 @@ let groupShown = 3;
 const groupPhotoCache = new Map(); // session id -> [{ activityId, url, authorName }]
 const groupCardHidden = () => { try { return localStorage.getItem("groupCardHidden") === "1"; } catch { return false; } };
 
-const medal = i => ["🥇", "🥈", "🥉"][i] || String(i + 1);
+const medal = i => i < 3 ? `<span class="rank r${i + 1}" aria-label="${rankWord(i + 1)}">${i + 1}</span>` : String(i + 1);
 function groupRows(members, highlightId) {
   return members.map((a, i) => {
     const r = runnerById(a.ownerId) || { name: String(a.ownerId), slot: 1 };
@@ -2910,7 +3223,7 @@ function groupTagHtml(a) {
   const b = findGroupBlock(a.activityId);
   if (!b) return "";
   const i = b.members.findIndex(m => String(m.activityId) === String(a.activityId));
-  return `<div class="fm-group">👥 ${esc(blockLabel(b))} · ${i >= 0 ? rankWord(i + 1) + " of " + b.members.length : "with the group"}</div>`;
+  return `<div class="fm-group">${ii("users", 14)}${esc(blockLabel(b))} · ${i >= 0 ? rankWord(i + 1) + " of " + b.members.length : "with the group"}</div>`;
 }
 
 function renderGroupSessions() {
@@ -2938,18 +3251,18 @@ function renderGroupSessions() {
     const when = new Date(s.start * 1000);
     const records = s.blocks.flatMap(b => b.members).filter(m => isNewRecord(m.activityId)).length;
     const head = `<button class="gs-session-head" type="button" data-session="${esc(s.id)}" aria-expanded="${open}">
-      <span class="gs-caret">${open ? "▾" : "▸"}</span>
-      <span class="gs-session-title">${when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...WALL })} · ${when.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, ...WALL })}</span>
-      <span class="gs-session-meta">${s.runnerIds.size} runners · ${s.blocks.length} block${s.blocks.length > 1 ? "s" : ""}${records ? ` · 🏅 ${records} new 10K record${records > 1 ? "s" : ""}` : ""}</span>
+      <span class="gs-caret">${icon(open ? "chevron-down" : "chevron-right", 14)}</span>
+      <span class="gs-session-title">${when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...WALL })} · ${when.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...WALL })}</span>
+      <span class="gs-session-meta">${s.runnerIds.size} runners · ${s.blocks.length} block${s.blocks.length > 1 ? "s" : ""}${records ? ` · ${ii("medal", 13)}${records} new 10K record${records > 1 ? "s" : ""}` : ""}</span>
     </button>`;
     if (!open) return `<div class="gs-session">${head}</div>`;
     const blocks = s.blocks.map(b => {
       const bOpen = blockOpen(b);
       return `<div class="gs-block">
       <button class="gs-block-title${b.role === "main" ? " main" : ""}" type="button" data-block="${esc(blockKey(b))}" aria-expanded="${bOpen}">
-        <span class="gs-caret">${bOpen ? "▾" : "▸"}</span>${esc(blockLabel(b))} · ${fmtKm(b.avgKm)} km · ${b.members.length} runners${b.confirmed ? ' · <span title="Their GPS routes match">✓ same route</span>' : ''}
+        <span class="gs-caret">${icon(bOpen ? "chevron-down" : "chevron-right", 14)}</span>${esc(blockLabel(b))} · ${fmtKm(b.avgKm)} km · ${b.members.length} runners${b.confirmed ? ' · <span title="Their GPS routes match">✓ same route</span>' : ''}
       </button>
-      ${bOpen ? groupTableHtml(b.members) + othersHtml(b) + `<button class="week-nav-btn gs-route-btn" type="button" data-route-block="${esc(blockKey(b))}" style="margin-top:8px;">🗺 ${groupRoutesOpen.has(blockKey(b)) ? "Hide route" : "Show route"}</button><div class="route-map" data-route-map="${esc(blockKey(b))}" hidden style="margin-top:8px;"></div>` : ""}
+      ${bOpen ? groupTableHtml(b.members) + othersHtml(b) + `<button class="week-nav-btn gs-route-btn" type="button" data-route-block="${esc(blockKey(b))}" style="margin-top:8px;">${ii("map")}${groupRoutesOpen.has(blockKey(b)) ? "Hide route" : "Show route"}</button><div class="route-map" data-route-map="${esc(blockKey(b))}" hidden style="margin-top:8px;"></div>` : ""}
     </div>`;
     }).join("");
     return `<div class="gs-session">${head}<div class="gs-session-body">${blocks}<div class="gs-photos" data-photos-for="${esc(s.id)}"></div></div></div>`;
@@ -3022,8 +3335,8 @@ function recordBannerHtml(activityId) {
   // The time is the watch's own stopped time for the distance it actually recorded, not scaled to exactly 10 km.
   const dist = rec.distanceInMeters ? ` for ${(rec.distanceInMeters / 1000).toFixed(2)} km` : "";
   return rec.previousSeconds == null
-    ? `<div class="rec-banner">🏁 First 10K logged · <b>${fmtDur(rec.seconds)}</b>${dist}</div>`
-    : `<div class="rec-banner">🏅 <b>New 10K record · ${fmtDur(rec.seconds)}</b>${dist}</div>`;
+    ? `<div class="rec-banner">${ii("flag")}First 10K logged · <b>${fmtDur(rec.seconds)}</b>${dist}</div>`
+    : `<div class="rec-banner">${ii("medal")}<b>New 10K record · ${fmtDur(rec.seconds)}</b>${dist}</div>`;
 }
 // One click handler for rows inside the detail panel (the panel's HTML is rebuilt on every open).
 document.getElementById("sheet").addEventListener("click", e => {
@@ -3052,7 +3365,7 @@ const canEditProfile = id => !!getSession()?.access_token && (MY_RUNNER_ID === i
 function renderProfileLink() {
   const el = document.getElementById("profileLink");
   const r = selectedRunnerId !== null ? runnerById(selectedRunnerId) : null;
-  el.innerHTML = r ? `<button class="week-nav-btn" type="button" data-profile="${esc(r.id)}">👤 ${esc(r.name)}'s profile</button>` : "";
+  el.innerHTML = r ? `<button class="week-nav-btn" type="button" data-profile="${esc(r.id)}">${ii("user")}${esc(r.name)}'s profile</button>` : "";
 }
 
 /* ---------- Home top: latest group session, when the data was last checked; profile helpers ---------- */
@@ -3070,16 +3383,14 @@ const STALE_MS = 24 * 3600 * 1000;
 function freshHtml(ms, label) {
   if (!(ms > 0)) return ""; // no timestamp, no claim
   const stale = Date.now() - ms > STALE_MS;
-  const exact = new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  const exact = new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return `<span class="fresh-note${stale ? " stale" : ""}" title="${esc(exact)}">${esc(label)} ${agoText(ms)}${stale ? " · may be out of date" : ""}</span>`;
 }
 const fmtDayEn = ymd => PD.labelDate(ymd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 function renderHome() {
   const me = myRunner();
-  document.getElementById("myProfileBtn").style.display = me ? "" : "none";
-  document.getElementById("plansBtn").style.display = getSession()?.access_token && isCoach() && !wbEnabled() ? "" : "none";
-  document.querySelector(".hero").classList.toggle("compact", !!getSession()?.access_token);
+  document.getElementById("myProfileBtn").hidden = !me;
   renderGroupLine();
   const fresh = document.getElementById("groupFresh");
   fresh.hidden = !(GROUP_CHECKED > 0);
@@ -3094,7 +3405,7 @@ function renderGroupLine() {
   if (!s) { el.innerHTML = ""; delete el.dataset.session; return; }
   const when = new Date(s.start * 1000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...WALL });
   el.dataset.session = s.id;
-  el.innerHTML = `<span aria-hidden="true">🤝</span><b>Latest group session${r ? ` · ${esc(r.name)}` : ""}</b><span class="gl-meta">${esc(when)} · ${s.runnerIds.size} runners · ${s.blocks.length} block${s.blocks.length > 1 ? "s" : ""}</span><span aria-hidden="true">›</span>`;
+  el.innerHTML = `${ii("users")}<b>Latest group session${r ? ` · ${esc(r.name)}` : ""}</b><span class="gl-meta">${esc(when)} · ${s.runnerIds.size} runners · ${s.blocks.length} block${s.blocks.length > 1 ? "s" : ""}</span>${icon("chevron-right", 16)}`;
 }
 document.getElementById("groupLine").addEventListener("click", e => {
   const id = e.currentTarget.dataset.session;
@@ -3106,9 +3417,7 @@ document.getElementById("groupLine").addEventListener("click", e => {
   const card = document.getElementById("groupCard");
   if (card.style.display !== "none") card.scrollIntoView({ behavior: "smooth", block: "start" });
 });
-document.getElementById("myProfileBtn").addEventListener("click", e => { const me = myRunner(); if (me) { focusBeforeSheet = e.currentTarget; openProfile(me); } });
-
-document.getElementById("plansBtn").addEventListener("click", e => openPlans(e.currentTarget));
+document.getElementById("myProfileBtn").addEventListener("click", () => { const me = myRunner(); closeAcctMenu(); if (me) { focusBeforeSheet = document.getElementById("acctBtn"); openProfile(me); } });
 
 const rankWord = n => { const v = n % 100, suf = ["th", "st", "nd", "rd"]; return n + (suf[(v - 20) % 10] || suf[v] || suf[0]); };
 
@@ -3152,7 +3461,7 @@ function profileWeekData(ownerId) {
 // Five or seven bars on one scale from 0. items: { label, value, state: "ok" | "na" | "future", partial, say }.
 function miBarsHtml(chart, items, sel, top) {
   return `<div class="mi-chart" data-chart="${chart}"><div class="mi-scale" aria-hidden="true"><span>${esc(top.label)}</span></div>` + items.map((it, i) =>
-    `<button type="button" class="mi-bar${it.partial ? " current" : ""}${it.state === "ok" ? "" : " na"}" data-chart="${chart}" data-mi="${i}" aria-pressed="${i === sel}" aria-label="${esc(it.say)}">
+    `<button type="button" class="mi-bar${it.partial ? " current" : ""}${it.state === "ok" ? "" : " na"}" data-chart="${chart}" data-mi="${i}" aria-pressed="${i === sel}" aria-label="${esc(it.label)}: ${esc(it.say)}">
       <span class="mi-track">${it.state === "ok" ? `<span class="mi-fill" style="height:${(it.value / top.value * 100).toFixed(1)}%"></span>` : it.state === "future" ? "" : "–"}</span>
       <span class="mi-lab">${esc(it.label)}</span></button>`).join("") + `</div><div class="mi-readout" aria-live="polite">${esc(items[sel].say)}</div>`;
 }
@@ -3187,9 +3496,9 @@ function profileWeekHtml(ownerId) {
   }
 
   return `<div class="pw-nav">
-      <button type="button" class="week-nav-btn" data-pw="prev" aria-label="Previous week"${D.canPrev ? "" : " disabled"}>‹</button>
+      <button type="button" class="week-nav-btn" data-pw="prev" aria-label="Previous week"${D.canPrev ? "" : " disabled"}>${icon("chevron-left", 16)}</button>
       <div class="pw-range"><b>${esc(range(D.sunday))}</b>${D.current ? " · this week" : ""}</div>
-      <button type="button" class="week-nav-btn" data-pw="next" aria-label="Next week"${D.canNext ? "" : " disabled"}>›</button>
+      <button type="button" class="week-nav-btn" data-pw="next" aria-label="Next week"${D.canNext ? "" : " disabled"}>${icon("chevron-right", 16)}</button>
     </div>
     <div class="pw-pair">
       <div class="pw-stat"><div class="label">Running distance</div>${distance}</div>
@@ -3257,22 +3566,23 @@ function openProfile(ownerId) {
 
   const recent = ALL_ACTIVITIES.filter(a => a.ownerId === ownerId && !a.hidden).sort((x, y) => y.startTimeInSeconds - x.startTimeInSeconds).slice(0, 5).map(a => {
     const m = sportMetrics(a), second = m.grid.find(g => g.label !== "TIME" && g.label !== "HEART RATE");
-    return `<div class="rec-history-row" data-open-activity="${esc(a.activityId)}"><span>${recDate(a.startTimeInSeconds)}</span><b>${m.main[0]}${m.main[1] ? " " + m.main[1] : ""}</b><span class="gs-session-meta">${[sportOf(a) === "run" ? "" : (SPORT_EMOJI[sportOf(a)] ? SPORT_EMOJI[sportOf(a)] + " " : "") + SPORT_LABEL[sportOf(a)], m.main[1] ? fmtDur(a.durationInSeconds) : "", second ? `${second.value} ${second.unit}` : ""].filter(Boolean).join(" · ")}</span></div>`;
+    return `<div class="rec-history-row" data-open-activity="${esc(a.activityId)}"><span>${recDate(a.startTimeInSeconds)}</span><b>${m.main[0]}${m.main[1] ? " " + m.main[1] : ""}</b><span class="gs-session-meta">${[sportOf(a) === "run" ? "" : (SPORT_ICON[sportOf(a)] ? ii(SPORT_ICON[sportOf(a)], 14) : "") + SPORT_LABEL[sportOf(a)], m.main[1] ? fmtDur(a.durationInSeconds) : "", second ? `${second.value} ${second.unit}` : ""].filter(Boolean).join(" · ")}</span></div>`;
   }).join("");
 
   const bodyHtml = bodyFitnessHtml(ownerId);
 
+  const back = subBackLabel("profile", ownerId);
   document.getElementById("sheet").innerHTML = `
+    ${back ? `<button class="back-btn" id="closeSheet" type="button">${icon("arrow-left")}<span>${esc(back)}</span></button>` : ""}
     <div class="sheet-head">
       <div class="profile-head">
         ${runnerAvatarHtml(r, "xl")}
         <div>
           <div class="profile-name">${esc(r.name)}</div>
           <div class="sheet-sub" style="margin-bottom:0">${esc(r.device || "")}</div>
-          ${canEditProfile(ownerId) ? `<div class="profile-edit"><label class="add-photo-btn">📷 ${profilePhoto(ownerId) ? "Change photo" : "Add photo"}<input type="file" id="profilePhotoInput" accept="image/*" style="display:none"></label><span id="profilePhotoStatus" style="font-size:11px;color:var(--text-muted)"></span></div>` : ""}
+          ${canEditProfile(ownerId) ? `<div class="profile-edit"><label class="add-photo-btn">${ii("camera")}${profilePhoto(ownerId) ? "Change photo" : "Add photo"}<input type="file" id="profilePhotoInput" accept="image/*" style="display:none"></label><span id="profilePhotoStatus" style="font-size:11px;color:var(--text-muted)"></span></div>` : ""}
         </div>
       </div>
-      <button class="close-btn" id="closeSheet">Close ✕</button>
     </div>
     <div id="profileWeek" class="profile-week">${profileWeekHtml(ownerId)}</div>
     <div class="section-title">Last 90 days</div>
@@ -3288,7 +3598,8 @@ function openProfile(ownerId) {
     <div class="section-title">Recent workouts</div>
     <div class="rec-history">${recent || '<div class="empty-note" style="padding:8px 0">No runs yet</div>'}</div>`;
   document.getElementById("overlay").style.display = "block";
-  document.getElementById("closeSheet").addEventListener("click", closeDetail);
+  document.getElementById("closeSheet")?.addEventListener("click", closeDetail);
+  subOpened("profile", ownerId, back);
   document.getElementById("profileWeek").addEventListener("click", onProfileWeekEvent);
   document.getElementById("profileWeek").addEventListener("focusin", onProfileWeekEvent);
   document.getElementById("profilePhotoInput")?.addEventListener("change", e => changeProfilePhoto(ownerId, e.target.files[0]));
@@ -3402,6 +3713,7 @@ document.addEventListener("click", e => {
   const el = e.target.closest("[data-profile]");
   if (!el) return;
   e.stopPropagation();
+  if (el.matches("button, a, [tabindex]")) focusBeforeSheet = el;
   openProfile(el.dataset.profile);
 }, true);
 
@@ -3637,7 +3949,7 @@ function stickerSectionHtml(a) {
   return `<div class="section-title">Share sticker</div>
     <div class="sticker-preview"><img id="stickerImg" alt="Stats sticker" hidden></div>
     <div class="sticker-actions">
-      <button id="copyStickerBtn" class="week-nav-btn" type="button">📋 Copy sticker</button>
+      <button id="copyStickerBtn" class="week-nav-btn" type="button">${ii("clipboard-copy")}Copy sticker</button>
       <span id="stickerMsg" class="sticker-msg"></span>
     </div>`;
 }
@@ -3666,18 +3978,22 @@ async function openDetail(activityId) {
   const r = a ? runnerById(a.ownerId) : null;
   const sport = a ? sportOf(a) : "run";
   const sheet = document.getElementById("sheet");
+  const back = subBackLabel("activity", activityId);
+  const plan = a ? planForActivity(a) : null;
   sheet.innerHTML = `
+    ${back ? `<button class="back-btn" id="closeSheet" type="button">${icon("arrow-left")}<span>${esc(back)}</span></button>` : ""}
     <div class="sheet-head">
       <div>
         <h3>${a ? sportTagHtml(a) + esc(a.activityName) : "Run"}</h3>
         <div class="sheet-sub">${r ? esc(r.name) + " · " : ""}${a ? fmtDate(a.startTimeInSeconds) : ""}</div>
       </div>
-      <button class="close-btn" id="closeSheet">Close ✕</button>
     </div>
+    ${plan ? `<div class="plan-for-day"><div class="k">${icon("calendar-days", 14)}Coach's plan for this day</div><div class="plan-text">${esc(plan)}</div></div>` : ""}
     <div id="runNote"></div>
     <div id="sheetBody"><div class="empty-note">Loading details…</div></div>`;
   document.getElementById("overlay").style.display = "block";
-  document.getElementById("closeSheet").addEventListener("click", closeDetail);
+  document.getElementById("closeSheet")?.addEventListener("click", closeDetail);
+  subOpened("activity", activityId, back);
   if (a) renderRunNote(a);
 
   const detail = await loadDetail(activityId);
@@ -3773,14 +4089,14 @@ async function loadEngagement(activityId) {
     <div class="section-title">Photos</div>
     ${photos.length ? `<div class="photo-gallery">${photos.map(p => `
       <div class="photo-wrap"><button class="photo-toggle-btn" type="button">Minimize</button><img src="${esc(safeUrl(p.url))}" alt="Photo by ${esc(authorLabel(p.authorName))}">
-        ${photos.length > 1 && p.url === mainUrl ? `<div class="photo-main-label">★ Main photo, shown in the feed</div>`
-          : photos.length > 1 && mayPick ? `<button type="button" class="add-photo-btn photo-main-btn" data-main-photo="${esc(p.url)}">☆ Make main photo</button>` : ""}
+        ${photos.length > 1 && p.url === mainUrl ? `<div class="photo-main-label">${ii("star", 14)}Main photo, shown in the feed</div>`
+          : photos.length > 1 && mayPick ? `<button type="button" class="add-photo-btn photo-main-btn" data-main-photo="${esc(p.url)}">${ii("star", 14)}Make main photo</button>` : ""}
       </div>`).join("")}</div>` : ""}
-    <label class="add-photo-btn">📷 Add photos<input type="file" id="photoInput" accept="image/*" multiple style="display:none"></label>
+    <label class="add-photo-btn">${ii("camera")}Add photos<input type="file" id="photoInput" accept="image/*" multiple style="display:none"></label>
     <div id="photoStatus" style="font-size:11px; color:var(--text-muted); margin-top:4px;"></div>
 
     <div class="section-title" style="margin-top:20px;">Kudos & comments</div>
-    <button id="likeBtn" class="kudos-btn${iLiked ? " given" : ""}">👍 Kudos${likes.length ? ` (${likes.length})` : ""}</button>
+    <button id="likeBtn" class="kudos-btn${iLiked ? " given" : ""}">${ii("thumbs-up")}Kudos${likes.length ? ` (${likes.length})` : ""}</button>
     ${likerNames.length ? `
       <div class="kudos-avatars">
         ${likerNames.slice(0, 8).map(n => authorAvatarHtml(n === "You" ? me : n)).join("")}
@@ -3792,7 +4108,7 @@ async function loadEngagement(activityId) {
         <div class="comment-body">
           <div class="comment-header">
             <span class="comment-author">${esc(authorLabel(c.authorName))}</span>
-            <span class="comment-time">${new Date(c.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+            <span class="comment-time">${new Date(c.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</span>
           </div>
           <div class="comment-text">${esc(c.text)}</div>
         </div>
@@ -3800,7 +4116,7 @@ async function loadEngagement(activityId) {
     <div class="comment-input-row">
       ${authorAvatarHtml(me)}
       <input type="text" id="commentInput" placeholder="Write a comment…">
-      <button id="commentBtn" class="comment-send-btn" title="Post">➤</button>
+      <button id="commentBtn" class="comment-send-btn" title="Post" aria-label="Post comment">${icon("send", 16)}</button>
     </div>`);
 
   document.getElementById("photoInput").addEventListener("change", async e => {
@@ -3875,7 +4191,7 @@ function renderRunNote(a, editing = false) {
     return;
   }
   el.innerHTML = (text ? `<div class="run-note">${esc(text)}</div>` : "") +
-    (mayEdit ? `<button type="button" class="add-photo-btn run-note-btn" id="runNoteEdit">✏️ ${text ? "Edit description" : "Add description"}</button>` : "");
+    (mayEdit ? `<button type="button" class="add-photo-btn run-note-btn" id="runNoteEdit">${ii("pencil", 14)}${text ? "Edit description" : "Add description"}</button>` : "");
   document.getElementById("runNoteEdit")?.addEventListener("click", () => renderRunNote(a, true));
 }
 // Saves the run's row in run_notes (description + main photo) without losing the part that isn't changing.
@@ -3898,14 +4214,19 @@ async function saveRunNote(a, text) {
   }
 }
 
-let focusBeforeSheet = null; // the button that opened the side panel gets focus back when it closes
-function closeDetail() {
+let focusBeforeSheet = null; // the button that opened the page gets focus back when it closes
+function hideOverlay() {
+  leaveGuard = null;
   document.getElementById("overlay").style.display = "none";
   document.getElementById("overlay").classList.remove("ws");
   const f = focusBeforeSheet; focusBeforeSheet = null;
   if (f && document.contains(f)) f.focus({ preventScroll: true });
+  renderShell();
 }
-document.getElementById("overlay").addEventListener("click", e => { if (e.target.id === "overlay") closeDetail(); });
+// "Back" on a page: the browser's own back when this page has a history entry, so both behave the same.
+function closeDetail() {
+  if (history.state?.s) history.back(); else hideOverlay();
+}
 
 // Minimize/expand button on any activity/highlight photo (feed cards, detail panel,
 // highlights) — one delegated listener covers every photo everywhere, including ones
@@ -3922,21 +4243,7 @@ document.body.addEventListener("click", e => {
   btn.textContent = minimized ? "Expand" : "Minimize";
 }, true);
 
-// A short "jump to" bar: the page is long, and only the sections that are showing get a button.
-function renderJumpNav() {
-  const targets = [["cardsRow", "This week"], ["groupCard", "Sessions"], ["racesCard", "Races"], ["feedCard", "Runs"]];
-  document.getElementById("jumpNav").innerHTML = targets
-    .filter(([id]) => { const el = document.getElementById(id); return el && getComputedStyle(el).display !== "none"; })
-    .map(([id, label]) => `<button type="button" data-jump="${id}">${label}</button>`).join("")
-    + (getSession()?.access_token && wbEnabled() ? `<button type="button" data-plans="1">Plans</button>` : "");
-}
-document.getElementById("jumpNav").addEventListener("click", e => {
-  if (e.target.closest("[data-plans]")) { openPlans(e.target.closest("[data-plans]")); return; }
-  const b = e.target.closest("[data-jump]");
-  if (b) document.getElementById(b.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" });
-});
-
-function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderJumpNav(); }
+function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
 
 document.getElementById("runnerFilters").addEventListener("click", e => {
   const btn = e.target.closest("button[data-runner]");
@@ -3980,10 +4287,6 @@ async function loadReal() {
   TODAY = new Date();
   computeWeeks();
 
-  const when = d.generatedAt ? new Date(d.generatedAt).toLocaleString("en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-  document.getElementById("badge").textContent = "Real data · " + (d.source || "");
-  document.getElementById("subtitle").textContent =
-    `${RUNNERS.length} runners · ${ACTIVITIES.length} runs` + (when ? ` · updated ${when}` : "");
   return true;
 }
 
@@ -4269,11 +4572,11 @@ function notifyPush(payload) { callNotifyPush(payload).catch(() => { }); }
 
 async function updateNotifyBtn() {
   const btn = document.getElementById("notifyBtn");
-  if (!getSession()?.access_token || (!pushSupported() && !isIOS())) { btn.style.display = "none"; return; }
-  btn.style.display = "";
+  if (!getSession()?.access_token || (!pushSupported() && !isIOS())) { btn.hidden = true; return; }
+  btn.hidden = false;
   const sub = await currentPushSubscription().catch(() => null);
   const on = !!sub && Notification.permission === "granted";
-  btn.textContent = on ? "🔔 On" : "🔔 Notify me";
+  btn.innerHTML = `${icon("bell")}${on ? "Notifications: on" : "Turn on notifications"}`;
   let dismissedAt = 0; try { dismissedAt = Number(localStorage.getItem("notifyPromptLater")) || 0; } catch { }
   document.getElementById("notifyPrompt").hidden = on || Date.now() - dismissedAt < 14 * 86400000; // nudge again after two weeks
 }
@@ -4281,12 +4584,12 @@ async function updateNotifyBtn() {
 async function enablePush() {
   if (!pushSupported()) {
     alert(isIOS()
-      ? "On iPhone: open this page in Safari, tap the Share button, choose “Add to Home Screen”, then open the app from your home screen and tap 🔔 again."
+      ? "On iPhone: open this page in Safari, tap the Share button, choose “Add to Home Screen”, then open the app from your home screen and turn on notifications again from your account menu."
       : "This browser doesn't support notifications.");
     return;
   }
   if (await Notification.requestPermission() !== "granted") {
-    alert("Notifications are blocked. Allow them for this site in your browser or phone settings, then tap 🔔 again.");
+    alert("Notifications are blocked. Allow them for this site in your browser or phone settings, then try again.");
     return;
   }
   const session = getSession();
@@ -4389,9 +4692,9 @@ async function loadFromSupabase(accessToken) {
   TODAY = new Date();
   computeWeeks();
 
-  document.getElementById("badge").textContent = "Real data · Supabase";
-  document.getElementById("subtitle").textContent = `${RUNNERS.length} runners · ${ACTIVITIES.length} runs`;
-  document.getElementById("signOutBtn").style.display = "";
+  document.getElementById("signOutBtn").hidden = false;
+  document.getElementById("acctSep").hidden = false;
+  renderShell();
   updateNotifyBtn();
 }
 
@@ -4557,7 +4860,8 @@ function resolvedTheme() {
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 }
 function updateThemeToggleIcon() {
-  document.getElementById("themeToggle").textContent = resolvedTheme() === "dark" ? "☀️" : "🌙";
+  const dark = resolvedTheme() === "dark";
+  document.getElementById("themeToggle").innerHTML = `${icon(dark ? "sun" : "moon")}${dark ? "Light theme" : "Dark theme"}`;
 }
 document.getElementById("themeToggle").addEventListener("click", () => {
   const next = resolvedTheme() === "dark" ? "light" : "dark";

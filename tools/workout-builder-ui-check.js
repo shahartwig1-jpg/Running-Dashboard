@@ -66,13 +66,13 @@ const assert = require("assert");
       return route.fulfill({ status: 404, body: "" });
     });
     await p.goto("http://localhost:8371/");
-    await p.waitForSelector("[data-plans]", { state: "visible", timeout: 15000 });
+    await p.waitForSelector('[data-tab="plans"]:visible', { state: "visible", timeout: 15000 });
     p.S = S;
     return p;
   }
   const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png` });
   const openDay = async (p, i) => {
-    if (!(await p.$("#wsRoot"))) { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); }
+    if (!(await p.$("#wsRoot"))) { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); }
     await p.locator(`[data-ws-add="${i}"]:visible`).click();
     await p.click("#wsAddWo");
     await p.waitForSelector("#wbRoot");
@@ -156,14 +156,14 @@ const assert = require("assert");
     await p.click("#wbSend"); await p.waitForSelector(".wb-status.bad");
     log("B 500 shown as not confirmed:", /Send not confirmed/.test(await p.textContent(".wb-status")), "| Edit offered:", !!(await p.$("#wbEdit")), "| start-over offered:", !!(await p.$("#wbStartOver")), "| no auto-resend promise:", /nothing will be sent again/.test(await p.textContent(".wb-status")), "| button:", (await p.textContent("#wbSend")).trim());
     await shot(p, "B1-uncertain");
-    await p.reload(); await p.waitForSelector("[data-plans]", { state: "visible" });
+    await p.reload(); await p.waitForSelector('[data-tab="plans"]:visible', { state: "visible" });
     await openDay(p, 3);
     log("B after reload: still locked + Check again:", /Send not confirmed/.test(await p.textContent("#wbRoot")), (await p.textContent("#wbSend")).trim());
     p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: false, planError: "x" }], garmin: { uploadWorkouts: true, training: true } } });
     await p.click("#wbSend"); await p.waitForSelector("text=Plan not updated");
     log("B accepted, plan not saved -> Repair:", (await p.textContent("#wbSend")).trim(), "| draft kept:", await p.evaluate(() => Object.keys(localStorage).some(k => k.startsWith("wb.draft"))));
     await shot(p, "B2-repair");
-    await p.reload(); await p.waitForSelector("[data-plans]", { state: "visible" });
+    await p.reload(); await p.waitForSelector('[data-tab="plans"]:visible', { state: "visible" });
     p.S.pub = { status: "accepted", plan_saved: false };
     await openDay(p, 3);
     await p.waitForSelector("#wbSend");
@@ -280,7 +280,7 @@ const assert = require("assert");
     p.S.fn.push({ status: 200, json: { results: [{ status: "accepted", planSaved: true, readBack: "ok", markerMissing: true, warning: "x", plan: { weekStart: "WK", weekday: 3, text: "Marker" } }], garmin: null } });
     p.S.fn[0].json.results[0].plan.weekStart = await p.evaluate(() => PD.planWeekKey(PD.sundayOf(wb.item.date)));
     await p.click("#wbSend"); await p.waitForSelector("text=tracking ID was not returned");
-    await p.reload(); await p.waitForSelector("[data-plans]", { state: "visible" });
+    await p.reload(); await p.waitForSelector('[data-tab="plans"]:visible', { state: "visible" });
     p.S.pub = { status: "accepted", plan_saved: true };
     await openDay(p, 3); await p.waitForSelector(".wb-status");
     log("H missing marker kept across reopen:", /tracking ID was not returned/.test(await p.textContent(".wb-status")));
@@ -306,8 +306,8 @@ const assert = require("assert");
   // ---------------------------------------------------------------- F: Plans editor compare-and-set
   {
     const p = await page(375);
-    log("F header Plans button hidden while the workspace is on:", !(await p.isVisible("#plansBtn")));
-    await p.click("[data-plans]"); await p.waitForSelector("#wsEditWeek");
+    log("F Plans tab shown to the coach:", await p.isVisible('[data-tab="plans"]:visible'));
+    await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsEditWeek");
     await p.click("#wsEditWeek");
     const inputs = await p.$$(".ws-edit textarea");
     await inputs[1].fill("Easy 8k");
@@ -361,7 +361,7 @@ const assert = require("assert");
     const text = ["Easy 10 km", "Rest", `Warm legs + ${line(ladder)}`, "Easy 8 km + strides", "Gym in the evening", "", `${line(longRun)} (edited by coach)`];
     const plan = text.map((t, i) => ({ ownerId: "i1", weekStart: wk.key, weekday: i, text: t })).filter(r => r.text);
     const p = await page(w, h, { ws: { drafts, pubs }, plan });
-    await p.click("[data-plans]"); await p.waitForSelector("#wsRoot");
+    await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot");
     await p.waitForFunction(() => ws.data && ws.data.loaded); await p.waitForTimeout(700); // the splash has faded
     const view = tag === "desktop" ? ".ws-cal" : ".ws-agenda";
     const dayText = async i => (await p.textContent(`${view} [data-ws-day="${i}"]`)).replace(/\s+/g, " ");

@@ -21,3 +21,6 @@ vapid-public.txt
 # Server-to-server secret for the sync job -> notify-push function
 sync-secret.txt
 team-2026.jpg
+
+# Dev tools
+node_modules/
