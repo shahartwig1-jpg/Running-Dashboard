@@ -1,0 +1,28 @@
+Plan: חימום 4 ק"מ | 2 ק"מ ב-4:30 | (400 ב-3:45 + 100 קל) x4 | 1.5 ק"מ ב-4:20 | (300 ב-3:35 + 200 קל) x3 | 1 ק"מ ב-4:10 | (200 ב-3:20 + 300 קל) x2 | שחרור פתוח
+
+Warmup
+- 4km intensity=warmup
+
+Tempo 2 km
+- 2km 4:27-4:33/km Pace intensity=active
+
+400s 4x
+- 0.4km 3:42-3:48/km Pace intensity=active
+- 0.1km intensity=recovery
+
+Tempo 1.5 km
+- 1.5km 4:17-4:23/km Pace intensity=active
+
+300s 3x
+- 0.3km 3:32-3:38/km Pace intensity=active
+- 0.2km intensity=recovery
+
+Tempo 1 km
+- 1km 4:07-4:13/km Pace intensity=active
+
+200s 2x
+- 0.2km 3:17-3:23/km Pace intensity=active
+- 0.3km intensity=recovery
+
+Cooldown
+- Press lap intensity=cooldown

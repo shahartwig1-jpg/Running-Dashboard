@@ -1,8 +1,4 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only check before the owner's Sun 20 Dec workout for #1 and #7: threshold pace, Garmin upload, existing events.
-pacesettings 0
+# Owner asked: push the Sun 20 Dec "Tempo and speed mix" to himself (#1) and to #7. First #1 only, and check #7's threshold pace again.
 pacesettings #7
-garmin 0
-garmin #7
-events 0 2026-12-20 2026-12-20
-events #7 2026-12-20 2026-12-20
+push 0 2026-12-20 plans/2026-12-20-Tempo-and-speed-mix.txt
