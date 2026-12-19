@@ -17,11 +17,13 @@
     --surface-1:      #fcfcfb;
     --text-primary:   #0b0b0b;
     --text-secondary: #52514e;
-    --text-muted:     #898781;
+    --text-muted:     #6b6964;   /* 5.1:1 on --page (WCAG AA); was #898781, 3.4:1 */
     --grid:           #e1e0d9;
     --baseline:       #c3c2b7;
     --border:         rgba(11,11,11,0.10);
-    --accent: #e34948;
+    --accent: #e34948;          /* brand red: charts, highlights, today. Not for white text. */
+    --accent-strong: #c8302f;   /* filled buttons and chips with white text: 5.4:1 */
+    --focus: #2f6fdb;           /* focus ring: blue, so a focused field never reads as an error */
     --avatar-bg: #2b2b29;
     --avatar-fg: #ffffff;
     --good:           #006300;
@@ -41,8 +43,8 @@
       --baseline:       #383835;
       --border:         rgba(255,255,255,0.10);
       --accent: #e66767;
-    --avatar-bg: #3a3a38;
-    --avatar-fg: #ffffff;
+      --accent-strong: #c8302f;
+      --focus: #7aa7ff;
       --avatar-bg: #3a3a38;
       --avatar-fg: #ffffff;
       --good:           #0ca30c;
@@ -62,6 +64,8 @@
     --baseline:       #383835;
     --border:         rgba(255,255,255,0.10);
     --accent: #e66767;
+    --accent-strong: #c8302f;
+    --focus: #7aa7ff;
     --avatar-bg: #3a3a38;
     --avatar-fg: #ffffff;
     --good:           #0ca30c;
@@ -71,6 +75,12 @@
   }
 
   * { box-sizing: border-box; margin: 0; }
+  /* One focus ring everywhere (keyboard only). Invalid builder fields keep a red ring. */
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* Hebrew and English user text: each paragraph takes the direction of its first letter. */
+  .feed-name, .feed-title, .runner-name, .profile-name, .highlight-author, .highlight-text, .run-note, .plan-text, .comment-text,
+  .wb-note, .ws-card .t, .ws-entries, .sheet-head h3, .sheet-sub, .t-title, textarea, input:not([type]), input[type="text"] { unicode-bidi: plaintext; }
+  textarea, input:not([type]), input[type="text"] { text-align: start; }
   body {
     background:
       radial-gradient(1000px 520px at 8% -12%, var(--bg-glow-1), transparent 60%),
@@ -125,7 +135,7 @@
   .jump-nav button { flex: 0 0 auto; font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-secondary); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 5px 13px; cursor: pointer; }
   .jump-nav button:hover { color: var(--accent); border-color: var(--accent); }
   .jump-nav button { display: inline-flex; align-items: center; gap: 5px; }
-  .jump-nav button.on, .jump-nav button.on:hover { color: #fff; background: var(--accent); border-color: var(--accent); cursor: default; }
+  .jump-nav button.on, .jump-nav button.on:hover { color: #fff; background: var(--accent-strong); border-color: var(--accent-strong); cursor: default; }
   #cardsRow, #groupCard, #racesCard, #feedCard, #highlightCard { scroll-margin-top: 56px; }
   .filters { display: flex; gap: 8px; margin-bottom: 18px; }
   .filters button {
@@ -211,15 +221,15 @@
   .wb label.wb-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
   .wb input, .wb select { font: inherit; font-size: 16px; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-height: 44px; box-sizing: border-box; width: 100%; }
   /* Focus is blue, the usual convention: the red accent would read as an error on a field that's just focused. */
-  .wb input:focus-visible, .wb select:focus-visible, .wb button:focus-visible, .ws-back:focus-visible, .ws-btn:focus-visible, .ws-plus:focus-visible, .jump-nav button:focus-visible { outline: 2px solid var(--focus, #2f6fdb); outline-offset: 1px; }
-  .wb input:focus, .wb select:focus { border-color: var(--focus, #2f6fdb); }
+  .wb input:focus-visible, .wb select:focus-visible, .wb button:focus-visible, .ws-back:focus-visible, .ws-btn:focus-visible, .ws-plus:focus-visible, .jump-nav button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .wb input:focus, .wb select:focus { border-color: var(--focus); }
   .wb input.bad:focus-visible { outline-color: var(--accent); }
   svg.ic { flex: 0 0 auto; display: block; }
   /* Date field: shows "Wed, Dec 16, 2026" like the rest of the app; the native picker sits on top, invisible. */
   .wb .wb-date { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 10px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font-size: 16px; }
   .wb .wb-date svg { color: var(--text-secondary); }
   .wb .wb-date input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; padding: 0; border: 0; }
-  .wb .wb-date:focus-within { outline: 2px solid var(--focus, #2f6fdb); outline-offset: 1px; border-color: var(--focus, #2f6fdb); }
+  .wb .wb-date:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
   /* Step editor actions: Delete on its own at the start, reorder icons and Done at the end. */
   .wb .wb-edit-tools { align-items: center; }
   .wb .wb-edit-tools .grow { flex: 1; }
@@ -258,7 +268,10 @@
   .wb-step.err { border-color: var(--accent); }
   .wb-step-head { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; text-align: start; color: var(--text-primary); background: none; border: none; padding: 10px 12px; min-height: 48px; cursor: pointer; }
   .wb-chip { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; color: var(--text-secondary); border: 1px solid var(--border); }
-  .wb-chip.work { color: var(--accent); border-color: var(--accent); }
+  .wb-chip.work { color: var(--accent-strong); border-color: var(--accent-strong); }
+  /* Red text on dark backgrounds needs the lighter red. */
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wb-chip.work { color: var(--accent); border-color: var(--accent); } }
+  :root[data-theme="dark"] .wb-chip.work { color: var(--accent); border-color: var(--accent); }
   .wb-step-main { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
   .wb-step-sub { font-size: 12px; color: var(--text-muted); }
   .wb-repeat { border: 1px solid var(--baseline); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -270,7 +283,7 @@
   .wb-btn { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; min-height: 44px; cursor: pointer; }
   .wb-btn:hover:not(:disabled) { border-color: var(--baseline); }
   .wb-btn:disabled { opacity: .45; cursor: default; }
-  .wb-btn.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .wb-btn.primary { color: #fff; background: var(--accent-strong); border-color: var(--accent-strong); }
   .wb-btn.danger { color: var(--accent); }
   .wb-msg { font-size: 12px; color: var(--accent); }
   .wb-warn { font-size: 12px; color: var(--text-secondary); }
@@ -385,7 +398,7 @@
   .mi-bar.na .mi-track { align-items: center; justify-content: center; font-size: 13px; }
   .mi-lab { font-size: 11px; text-align: center; white-space: nowrap; }
   .mi-bar[aria-pressed="true"] .mi-lab { color: var(--text-primary); font-weight: 600; }
-  .mi-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mi-bar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .mi-readout { font-size: 13px; margin-top: 8px; min-height: 18px; color: var(--text-secondary); }
   .mi-readout b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
   .plans-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 12px 0 8px; }
@@ -414,7 +427,7 @@
   .ws-top .grow, .ws-week .grow { flex: 1; }
   .ws-btn { font: inherit; font-size: 14px; min-height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); color: var(--text-primary); padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .ws-btn:hover { border-color: var(--baseline); }
-  .ws-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .ws-btn.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; font-weight: 600; }
   .ws-btn.ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
   .ws-btn.icon { width: 40px; justify-content: center; padding: 0; }
   .ws-btn:disabled { opacity: .5; cursor: default; }
@@ -430,10 +443,11 @@
   .ws-ch b { font-size: 13px; }
   .ws-ch .d { margin-inline-start: auto; font-size: 12px; color: var(--text-muted); }
   .ws-col.past .ws-ch b { color: var(--text-muted); }
-  .ws-col.past .ws-entries, .ws-day.past .ws-entries { opacity: .72; }
+  /* Past days: a quieter header only; fading the entries would drop their text below AA contrast. */
+  .ws-day.past .ah b { color: var(--text-muted); }
   .ws-col.today, .ws-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
   .ws-col.picked, .ws-day.picked { background: var(--page); }
-  .ws-chip { font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; background: var(--accent); color: #fff; }
+  .ws-chip { font-size: 10px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; background: var(--accent-strong); color: #fff; }
   .ws-entries { padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
   .ws-plus { font: inherit; margin: 0 8px 8px; height: 32px; border: 1px dashed var(--grid); border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
   .ws-plus:hover { color: var(--accent); border-color: var(--accent); }
@@ -596,7 +610,7 @@
   }
   .comment-send-btn {
     flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; border: none;
-    background: var(--accent); color: #fff; cursor: pointer; font-size: 15px;
+    background: var(--accent-strong); color: #fff; cursor: pointer; font-size: 15px;
     display: flex; align-items: center; justify-content: center;
   }
   .comment-send-btn:hover { opacity: 0.9; }
@@ -726,7 +740,7 @@
   }
   #loginScreen button, #resetScreen button {
     width: 100%; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-    padding: 10px 12px; border: none; border-radius: 8px; background: var(--accent); color: #fff; margin-top: 4px;
+    padding: 10px 12px; border: none; border-radius: 8px; background: var(--accent-strong); color: #fff; margin-top: 4px;
   }
   #loginScreen button:disabled, #resetScreen button:disabled { opacity: 0.6; cursor: default; }
   #loginScreen .error, #resetScreen .error { color: var(--accent); font-size: 12px; margin-top: 8px; min-height: 16px; }
@@ -886,6 +900,7 @@
 
 <script src="plan-dates.js"></script>
 <script src="workout-schema.js"></script>
+<script src="ui-icons.js"></script>
 <script>
 "use strict";
 
@@ -1018,7 +1033,7 @@ const fmtDur = sec => {
 const runnerById = id => RUNNERS.find(r => r.id === id);
 const WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; // index = Date#getDay(), always Sun -> Sat, left to right
 const fmtDateEn = d => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const fmtDate = ts => new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...WALL }); // activity start times only
+const fmtDate = ts => new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...WALL }); // activity start times only
 // Everything users can type (comments, highlights, race names, activity names...) goes through esc() before it is put into
 // the page as HTML — otherwise text like <img onerror=...> would run in other members' browsers.
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1131,7 +1146,7 @@ function renderHighlights() {
   const photoGallery = h => (h.weekly_highlight_photos || []).length
     ? `<div class="photo-gallery">${h.weekly_highlight_photos.map(p => `
         <div class="photo-wrap"><button class="photo-toggle-btn" type="button">Minimize</button><img src="${esc(safeUrl(p.url))}" alt="Photo by ${esc(authorLabel(p.authorName))}"></div>`).join("")}</div>` : "";
-  const fmtWhen = iso => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const fmtWhen = iso => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   const pendingEl = document.getElementById("highlightPending");
   pendingEl.innerHTML = pending.map(h => `
@@ -1672,25 +1687,12 @@ function wsCard(e) {
 
 function openPlansWorkspaceFresh() { ws = { mode: "week", day: -1, add: null, data: null }; }
 
-// Line icons (24px grid, stroke in the current text color) for the Plans pages and the builder.
-const IC = {
-  back: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
-  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
-  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
-  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
-  down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
-  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
-  left: '<path d="M15 18l-6-6 6-6"/>', right: '<path d="M9 18l6-6-6-6"/>',
-};
-const icon = (name, size = 18) => `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[name]}</svg>`;
-const backBtn = (id, label) => `<button class="ws-back" type="button" id="${id}">${icon("back")}<span>${label}</span></button>`;
+// icon(name, size): Lucide icons from ui-icons.js (built by tools/ui-icons-build.js).
+const backBtn = (id, label) => `<button class="ws-back" type="button" id="${id}">${icon("arrow-left")}<span>${label}</span></button>`;
 // The dashboard's section tabs, shared by the main page and the Plans page (where Plans is the current one).
 const JUMP_TARGETS = [["cardsRow", "This week"], ["groupCard", "Sessions"], ["racesCard", "Races"], ["feedCard", "Runs"]];
 const jumpTargets = () => JUMP_TARGETS.filter(([id]) => { const el = document.getElementById(id); return el && getComputedStyle(el).display !== "none"; });
-const plansTab = (current) => `<button type="button" ${current ? 'class="on" aria-current="page"' : 'data-plans="1"'}>${icon("calendar", 14)}Plans</button>`;
+const plansTab = (current) => `<button type="button" ${current ? 'class="on" aria-current="page"' : 'data-plans="1"'}>${icon("calendar-days", 14)}Plans</button>`;
 
 function renderPlansWorkspace() {
   const renderId = ++plansRenderId;
@@ -1842,11 +1844,11 @@ function renderPlansWorkspace() {
   sheet.innerHTML = `<div id="wsRoot">
     ${top(`<select id="plansWho" class="ws-sel" aria-label="Runner">${RUNNERS.map(r => `<option value="${esc(r.id)}"${r.id === ownerId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
       <span class="grow"></span><span class="ws-pop-wrap"><button class="ws-btn primary" type="button" id="wsAdd" aria-expanded="${!!ws.add}">${icon("plus", 16)}Add</button>${pop}</span>`)}
-    <div class="ws-week"><button class="ws-btn icon" type="button" id="planPrev" aria-label="Previous week">${icon("left")}</button>
+    <div class="ws-week"><button class="ws-btn icon" type="button" id="planPrev" aria-label="Previous week">${icon("chevron-left")}</button>
       <span class="ws-range">${esc(range)}${plansWeekOffset === 0 ? "<small>This week</small>" : ""}</span>
-      <button class="ws-btn icon" type="button" id="planNext" aria-label="Next week">${icon("right")}</button>
+      <button class="ws-btn icon" type="button" id="planNext" aria-label="Next week">${icon("chevron-right")}</button>
       ${plansWeekOffset !== 0 ? `<button class="ws-btn" type="button" id="planThisWeek">This week</button>` : ""}
-      <span class="grow"></span><button class="ws-btn secondary" type="button" id="wsShared">${icon("users", 16)}Shared plan entry</button><button class="ws-btn secondary" type="button" id="wsEditWeek">${icon("edit", 16)}Edit week</button></div>
+      <span class="grow"></span><button class="ws-btn secondary" type="button" id="wsShared">${icon("users", 16)}Shared plan entry</button><button class="ws-btn secondary" type="button" id="wsEditWeek">${icon("pencil", 16)}Edit week</button></div>
     ${load && load.error ? `<div class="ws-note" role="status">Structured workouts could not be loaded. Plan text is shown. <button class="ws-btn ghost" type="button" id="wsRetry">Try again</button></div>` : ""}
     ${!anything && load && load.loaded ? `<div class="ws-note">No plan for ${esc(runner?.name || "this runner")} this week yet. Use <b>+ Add</b> for one day, or <b>Edit week</b> to type the whole week.</div>` : ""}
     <div class="ws-cal">${[...Array(7).keys()].map(i => `<div class="ws-col${cls(i)}" data-ws-day="${i}">
@@ -2103,10 +2105,10 @@ function wbStepHtml(s, path, errs) {
       <label class="wb-field">Slowest (min/km)${wbInput(`${path}:pmax`, "pmax", WS.fmtPace(T.max), 'placeholder="4:20"')}</label>` : ""}
       ${wbInvalidMsgs(`${path}:`)}
       <div class="wb-tools full wb-edit-tools">
-        <button class="wb-btn ic-btn danger" type="button" data-act="del" aria-label="Delete step" title="Delete step">${icon("trash")}</button>
+        <button class="wb-btn ic-btn danger" type="button" data-act="del" aria-label="Delete step" title="Delete step">${icon("trash-2")}</button>
         <span class="grow"></span>
-        <button class="wb-btn ic-btn" type="button" data-act="up" aria-label="Move step up" title="Move up">${icon("up")}</button>
-        <button class="wb-btn ic-btn" type="button" data-act="down" aria-label="Move step down" title="Move down">${icon("down")}</button>
+        <button class="wb-btn ic-btn" type="button" data-act="up" aria-label="Move step up" title="Move up">${icon("arrow-up")}</button>
+        <button class="wb-btn ic-btn" type="button" data-act="down" aria-label="Move step down" title="Move down">${icon("arrow-down")}</button>
         <button class="wb-btn ic-btn" type="button" data-act="dup" aria-label="Duplicate step" title="Duplicate">${icon("copy")}</button>
         <button class="wb-btn primary" type="button" data-act="done">Done</button>
       </div>
@@ -2989,7 +2991,7 @@ function renderGroupSessions() {
     const records = s.blocks.flatMap(b => b.members).filter(m => isNewRecord(m.activityId)).length;
     const head = `<button class="gs-session-head" type="button" data-session="${esc(s.id)}" aria-expanded="${open}">
       <span class="gs-caret">${open ? "▾" : "▸"}</span>
-      <span class="gs-session-title">${when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...WALL })} · ${when.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, ...WALL })}</span>
+      <span class="gs-session-title">${when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...WALL })} · ${when.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...WALL })}</span>
       <span class="gs-session-meta">${s.runnerIds.size} runners · ${s.blocks.length} block${s.blocks.length > 1 ? "s" : ""}${records ? ` · 🏅 ${records} new 10K record${records > 1 ? "s" : ""}` : ""}</span>
     </button>`;
     if (!open) return `<div class="gs-session">${head}</div>`;
@@ -3120,7 +3122,7 @@ const STALE_MS = 24 * 3600 * 1000;
 function freshHtml(ms, label) {
   if (!(ms > 0)) return ""; // no timestamp, no claim
   const stale = Date.now() - ms > STALE_MS;
-  const exact = new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  const exact = new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return `<span class="fresh-note${stale ? " stale" : ""}" title="${esc(exact)}">${esc(label)} ${agoText(ms)}${stale ? " · may be out of date" : ""}</span>`;
 }
 const fmtDayEn = ymd => PD.labelDate(ymd).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -3202,7 +3204,7 @@ function profileWeekData(ownerId) {
 // Five or seven bars on one scale from 0. items: { label, value, state: "ok" | "na" | "future", partial, say }.
 function miBarsHtml(chart, items, sel, top) {
   return `<div class="mi-chart" data-chart="${chart}"><div class="mi-scale" aria-hidden="true"><span>${esc(top.label)}</span></div>` + items.map((it, i) =>
-    `<button type="button" class="mi-bar${it.partial ? " current" : ""}${it.state === "ok" ? "" : " na"}" data-chart="${chart}" data-mi="${i}" aria-pressed="${i === sel}" aria-label="${esc(it.say)}">
+    `<button type="button" class="mi-bar${it.partial ? " current" : ""}${it.state === "ok" ? "" : " na"}" data-chart="${chart}" data-mi="${i}" aria-pressed="${i === sel}" aria-label="${esc(it.label)}: ${esc(it.say)}">
       <span class="mi-track">${it.state === "ok" ? `<span class="mi-fill" style="height:${(it.value / top.value * 100).toFixed(1)}%"></span>` : it.state === "future" ? "" : "–"}</span>
       <span class="mi-lab">${esc(it.label)}</span></button>`).join("") + `</div><div class="mi-readout" aria-live="polite">${esc(items[sel].say)}</div>`;
 }
@@ -3842,7 +3844,7 @@ async function loadEngagement(activityId) {
         <div class="comment-body">
           <div class="comment-header">
             <span class="comment-author">${esc(authorLabel(c.authorName))}</span>
-            <span class="comment-time">${new Date(c.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+            <span class="comment-time">${new Date(c.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</span>
           </div>
           <div class="comment-text">${esc(c.text)}</div>
         </div>
@@ -4028,7 +4030,7 @@ async function loadReal() {
   TODAY = new Date();
   computeWeeks();
 
-  const when = d.generatedAt ? new Date(d.generatedAt).toLocaleString("en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const when = d.generatedAt ? new Date(d.generatedAt).toLocaleString("en-US", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
   document.getElementById("badge").textContent = "Real data · " + (d.source || "");
   document.getElementById("subtitle").textContent =
     `${RUNNERS.length} runners · ${ACTIVITIES.length} runs` + (when ? ` · updated ${when}` : "");
