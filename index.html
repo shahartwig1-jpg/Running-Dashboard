@@ -904,6 +904,7 @@
     <div class="acct-menu" id="acctMenu" hidden>
       <div class="who" id="acctWho" hidden></div>
       <button id="myProfileBtn" type="button" hidden></button>
+      <button id="myPlanBtn" type="button" hidden></button>
       <button id="themeToggle" type="button"></button>
       <button id="notifyBtn" type="button" hidden></button>
       <hr id="acctSep" hidden>
@@ -1607,6 +1608,8 @@ acctBtn.addEventListener("click", () => {
 document.addEventListener("click", e => { if (!acctMenu.hidden && !e.target.closest(".acct")) closeAcctMenu(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !acctMenu.hidden) { closeAcctMenu(); acctBtn.focus(); } });
 document.getElementById("myProfileBtn").innerHTML = `${icon("user")}My profile`;
+document.getElementById("myPlanBtn").innerHTML = `${icon("calendar-days")}My plan`;
+document.getElementById("myPlanBtn").addEventListener("click", () => { closeAcctMenu(); go("plan"); });
 document.getElementById("signOutBtn").innerHTML = `${icon("log-out")}Sign out`;
 
 // Buttons that open a view ("All races", "My plan" on the Me page).
@@ -1891,7 +1894,7 @@ function renderMe() {
       <div><h1 class="view-title">${esc(r?.name || "Me")}</h1><p class="sub">${isCoach() ? "Coach" : "Runner"}</p></div></div>
     <div class="card me-list">
       ${r ? item("profile", "user", "My profile", "Runs, records and weekly kilometers") : ""}
-      ${r && !isCoach() ? item("plan", "calendar-days", "My plan", "This week's training") : ""}
+      ${r ? item("plan", "calendar-days", "My plan", isCoach() ? "Your own plan · send a workout to the inbox" : "This week's training") : ""}
       ${notify && !notify.hidden && notify.style.display !== "none" ? item("notify", "bell", "Notifications", esc(notify.textContent.trim())) : ""}
       ${item("theme", dark ? "sun" : "moon", "Theme", dark ? "Dark" : "Light")}
     </div>
@@ -3628,6 +3631,7 @@ const fmtDayEn = ymd => PD.labelDate(ymd).toLocaleDateString("en-US", { weekday:
 function renderHome() {
   const me = myRunner();
   document.getElementById("myProfileBtn").hidden = !me;
+  document.getElementById("myPlanBtn").hidden = !me;
   renderGroupLine();
   const fresh = document.getElementById("groupFresh");
   fresh.hidden = !(GROUP_CHECKED > 0);
