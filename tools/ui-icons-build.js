@@ -6,7 +6,7 @@ const NAMES = [
   "arrow-left", "x", "calendar", "calendar-days", "plus", "pencil", "users", "user", "chevron-left", "chevron-right", "chevron-down",
   "trash-2", "copy", "arrow-up", "arrow-down", "house", "trophy", "flag", "footprints", "heart-pulse", "timer", "gauge",
   "moon", "sun", "bell", "log-out", "camera", "share-2", "clipboard-copy", "thumbs-up", "message-circle", "map", "activity",
-  "check", "triangle-alert", "info", "bike", "waves", "dumbbell", "medal", "sparkles", "bed", "watch", "send", "mountain",
+  "check", "triangle-alert", "star", "ellipsis", "info", "bike", "waves", "dumbbell", "medal", "sparkles", "bed", "watch", "send", "mountain",
 ];
 const dir = path.join(path.dirname(require.resolve("lucide-static/package.json")), "icons");
 const out = {};

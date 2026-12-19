@@ -16,22 +16,27 @@ const SCREENS = {
   ],
   coach: [
     ["main", async p => {}, { fullPage: true }],
+    ["runs", async p => { await p.click('[data-tab="runs"]:visible'); await p.waitForTimeout(300); }, { fullPage: true }],
+    ["races", async p => { await p.click('[data-tab="races"]:visible'); await p.waitForTimeout(300); }, { fullPage: true }],
+    ["account-menu", async p => { await p.click("#acctBtn"); await p.waitForTimeout(200); }],
     ["runner-filter", async p => { await p.locator("#runnerFilters button").nth(1).click(); }, { fullPage: true }],
-    ["profile", async p => { await p.locator("[data-profile]").first().click(); await p.waitForTimeout(500); }],
-    ["activity", async p => { await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
-    ["plans-week", async p => { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); }],
-    ["plans-add", async p => { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); }],
-    ["plans-edit-week", async p => { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); await p.click("#wsEditWeek"); }],
-    ["builder", async p => { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot"); }],
+    ["profile", async p => { await p.locator("[data-profile]:visible").first().click(); await p.waitForTimeout(500); }],
+    ["activity", async p => { await p.click('[data-tab="runs"]:visible'); await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
+    ["activity-with-plan", async p => { await p.click('[data-tab="runs"]:visible'); await p.locator("#runnerFilters button").nth(1).click(); await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForSelector(".plan-for-day"); await p.waitForTimeout(600); }],
+    ["plans-week", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); }],
+    ["plans-add", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); }],
+    ["plans-edit-week", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsEditWeek"); }],
+    ["builder", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot"); }],
     ["builder-review", async p => {
-      await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot");
+      await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot");
       await p.fill("#wbTitle", "Tempo 8 km"); await p.click("#wbReview"); await p.waitForTimeout(600);
     }],
   ],
   runner: [
     ["main", async p => {}, { fullPage: true }],
-    ["my-profile", async p => { await p.click("#myProfileBtn"); await p.waitForTimeout(500); }],
-    ["activity", async p => { await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
+    ["runs", async p => { await p.click('[data-tab="runs"]:visible'); await p.waitForTimeout(300); }, { fullPage: true }],
+    ["my-profile", async p => { await p.click("#acctBtn"); await p.click("#myProfileBtn"); await p.waitForTimeout(500); }],
+    ["activity", async p => { await p.click('[data-tab="runs"]:visible'); await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
   ],
 };
 
@@ -50,7 +55,7 @@ const SCREENS = {
         p.on("dialog", d => d.dismiss());
         try {
           await p.goto(BASE);
-          await p.waitForSelector(role === "signedOut" ? "#loginScreen" : "#feedCard", { state: "visible", timeout: 15000 });
+          await p.waitForSelector(role === "signedOut" ? "#loginScreen" : ".appbar #acctBtn", { state: "visible", timeout: 15000 });
           await p.waitForTimeout(1200); // splash fade
           await act(p);
           await p.screenshot({ path: `${OUT}/${file}.png`, fullPage: !!opts.fullPage });

@@ -10,11 +10,15 @@ const BASE = process.env.UI_BASE || "http://localhost:8371/";
 const SCREENS = [
   ["signedOut", "login", async () => {}],
   ["coach", "main", async () => {}],
-  ["coach", "profile", async p => { await p.locator("[data-profile]").first().click(); await p.waitForTimeout(500); }],
-  ["coach", "activity", async p => { await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
-  ["coach", "plans-week", async p => { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); }],
-  ["coach", "builder", async p => { await p.click("[data-plans]"); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot"); }],
+  ["coach", "profile", async p => { await p.locator("[data-profile]:visible").first().click(); await p.waitForTimeout(500); }],
+  ["coach", "activity", async p => { await p.click('[data-tab="runs"]:visible'); await p.locator("#feedCard .feed-item").first().click({ position: { x: 120, y: 90 } }); await p.waitForTimeout(800); }],
+  ["coach", "plans-week", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); }],
+  ["coach", "builder", async p => { await p.click('[data-tab="plans"]:visible'); await p.waitForSelector("#wsRoot"); await p.click("#wsAdd"); await p.click("#wsAddWo"); await p.waitForSelector("#wbRoot"); }],
+  ["coach", "runs", async p => { await p.click('[data-tab="runs"]:visible'); await p.waitForTimeout(300); }],
+  ["coach", "races", async p => { await p.click('[data-tab="races"]:visible'); await p.waitForTimeout(300); }],
+  ["coach", "account-menu", async p => { await p.click("#acctBtn"); await p.waitForTimeout(200); }],
   ["runner", "main", async () => {}],
+  ["runner", "me", async p => { await p.click('[data-tab="me"]:visible'); await p.waitForTimeout(500); }],
 ];
 
 (async () => {
@@ -27,7 +31,7 @@ const SCREENS = [
     const p = await ctx.newPage();
     try {
       await p.goto(BASE);
-      await p.waitForSelector(role === "signedOut" ? "#loginScreen" : "#feedCard", { state: "visible", timeout: 15000 });
+      await p.waitForSelector(role === "signedOut" ? "#loginScreen" : ".appbar #acctBtn", { state: "visible", timeout: 15000 });
       await p.waitForTimeout(1200);
       await act(p);
       await p.addScriptTag({ content: AXE });
