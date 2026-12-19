@@ -1,5 +1,8 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner asked: delete only Fri 18 Dec "10k easy + 8k progressive" from his own calendar; keep Sat 19 Dec as is.
-events 0 2026-12-18 2026-12-19
-delete 0 170077805
-events 0 2026-12-18 2026-12-19
+# Read-only check before the owner's Sun 20 Dec workout for #1 and #7: threshold pace, Garmin upload, existing events.
+pacesettings 0
+pacesettings #7
+garmin 0
+garmin #7
+events 0 2026-12-20 2026-12-20
+events #7 2026-12-20 2026-12-20
