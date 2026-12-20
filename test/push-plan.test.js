@@ -10,7 +10,7 @@ test("splitPlanLine takes the Plan: line out of the Intervals description", () =
 
 test("splitPlanLine leaves a file without a Plan: line as it is (CRLF and BOM too)", () => {
   const text = "Warmup\r\n- 15m Z2 Pace\r\n";
-  assert.deepStrictEqual(splitPlanLine(text), { planText: null, description: text });
+  assert.deepStrictEqual(splitPlanLine(text), { planText: null, name: null, description: text });
   assert.strictEqual(splitPlanLine("﻿Plan: x\r\n- 1km Z2 Pace").planText, "x");
 });
 
@@ -28,4 +28,12 @@ test("untypedSteps: every step line needs an explicit Garmin step type (CLAUDE.m
   const ok = "Warmup\n- 15m 5:00-5:45/km Pace intensity=warmup\n\n2x\n- 4m 4:12-4:18/km Pace intensity=active\n- 1m 5:30-7:00/km Pace intensity=recovery\n";
   assert.deepStrictEqual(untypedSteps(ok), []);
   assert.deepStrictEqual(untypedSteps("2x\n- 4m 4:12-4:18/km Pace\n- 1m intensity=recover\n"), ["- 4m 4:12-4:18/km Pace", "- 1m intensity=recover"]);
+});
+
+test("splitPlanLine: a Name: line names the event and is left out of the description", () => {
+  const r = splitPlanLine("Plan: פארטלק\nName: פארטלק – MADREGOT\n\nWarmup\n- 2km intensity=warmup\n");
+  assert.strictEqual(r.planText, "פארטלק");
+  assert.strictEqual(r.name, "פארטלק – MADREGOT");
+  assert.strictEqual(r.description, "Warmup\n- 2km intensity=warmup\n");
+  assert.strictEqual(splitPlanLine("Warmup\n- 2km intensity=warmup\n").name, null);
 });

@@ -159,10 +159,18 @@ function untypedSteps(description) {
 
 // A workout file may start with "Plan: <text>": the dashboard's text for that day.
 // -> { planText (or null), description (the rest, sent to Intervals.icu) }
+// It may also have a "Name: <text>" line (before or after Plan:): the event's name in Intervals.icu,
+// for names the file name can't carry (Hebrew, dashes). Neither line is sent in the description.
 function splitPlanLine(fileText) {
-  const m = fileText.match(/^\uFEFF?[ \t]*Plan:[ \t]*(.*?)[ \t]*\r?\n/i);
-  if (!m) return { planText: null, description: fileText };
-  return { planText: m[1] || null, description: fileText.slice(m[0].length).replace(/^\s*\n/, "") };
+  let rest = fileText.replace(/^\uFEFF/, ""), planText = null, name = null;
+  for (;;) {
+    const m = rest.match(/^[ \t]*(Plan|Name):[ \t]*(.*?)[ \t]*\r?\n/i);
+    if (!m) break;
+    if (/^plan$/i.test(m[1])) planText = m[2] || null; else name = m[2] || null;
+    rest = rest.slice(m[0].length);
+  }
+  if (rest.length === fileText.replace(/^\uFEFF/, "").length) return { planText, name, description: fileText }; // no header lines: unchanged
+  return { planText, name, description: rest.replace(/^\s*\n/, "") };
 }
 
 // The plan_history row for one day, keyed the way the dashboard stores weeks
@@ -432,7 +440,7 @@ async function main() {
     category: "WORKOUT",
     type: "Run",
     start_date_local: `${day}T00:00:00`,
-    name: cmd === "push" ? path.basename(a3, path.extname(a3)).replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[-_]+/g, " ") : `${TAG} ${a3 ? path.basename(a3, path.extname(a3)) : WORKOUT_NAME}`,
+    name: cmd === "push" ? file.name || path.basename(a3, path.extname(a3)).replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[-_]+/g, " ") : `${TAG} ${a3 ? path.basename(a3, path.extname(a3)) : WORKOUT_NAME}`,
     description: file.description,
   };
   console.log(`Creating a planned run on ${day} for athlete ${ath.label}...`);

@@ -1,0 +1,25 @@
+Plan: פארטלק מדרגות | חימום 2 ק"מ ב-5:00 | 2 ק"מ ב-4:40 | הליכה 2' | 30" ב-3:50, 3:40, 3:30 | הליכה 2' | (20" סטריידס + 40" הליכה) x2 | (1 ק"מ ב-3:25-3:30 + 1:45 הליכה + 15" ג'וג) x7 | שחרור 2 ק"מ ב-5:00
+Name: פארטלק – MADREGOT
+
+Warmup
+- 2km 4:57-5:03/km Pace intensity=warmup
+
+Main set
+- 2km 4:37-4:43/km Pace intensity=active
+- Walk 2m intensity=recovery
+- 30s 3:47-3:53/km Pace intensity=active
+- 30s 3:37-3:43/km Pace intensity=active
+- 30s 3:27-3:33/km Pace intensity=active
+- Walk 2m intensity=recovery
+
+Strides 2x
+- Strides 20s intensity=active
+- Walk 40s intensity=recovery
+
+1 km 7x
+- 1km 3:25-3:30/km Pace intensity=active
+- Walk 1m45s intensity=recovery
+- Jog 15s intensity=recovery
+
+Cooldown
+- 2km 4:57-5:03/km Pace intensity=cooldown
