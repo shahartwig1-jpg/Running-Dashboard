@@ -415,6 +415,29 @@ async function main() {
     return;
   }
 
+  if (cmd === "update") {
+    // Replace the steps of an existing planned workout in place (same event id; no second event is created).
+    if (!a1 || !a2 || !a3) { console.error("usage: node push-plan.js update <athlete> <eventId> <workout.txt>"); process.exit(1); }
+    const ath = resolveAthlete(a1);
+    const file = splitPlanLine(fs.readFileSync(a3, "utf8"));
+    const untyped = untypedSteps(file.description);
+    if (untyped.length) {
+      console.error(`NOT sent: every step needs a Garmin step type (see CLAUDE.md). Missing on:\n  ${untyped.join("\n  ")}`);
+      process.exitCode = 1;
+      return;
+    }
+    const old = await call(ath.key, "GET", `/athlete/${ath.id}/events/${a2}`);
+    if (old.category !== "WORKOUT") { console.error(`Event ${a2} is not a planned workout (${old.category}); not changed.`); process.exitCode = 1; return; }
+    const body = { description: file.description };
+    if (file.name) body.name = file.name;
+    console.log(`Updating event ${a2} (${old.start_date_local}) for athlete ${ath.label} in place...`);
+    const upd = await call(ath.key, "PUT", `/athlete/${ath.id}/events/${a2}`, body);
+    console.log(`OK. Event id ${upd.id}: "${upd.name}"`);
+    report(upd);
+    if (file.planText) await saveToDashboard(ath, String(old.start_date_local).slice(0, 10), file.planText);
+    return;
+  }
+
   const ath = resolveAthlete(a1 || "0");
   const day = a2 || tomorrow();
 
