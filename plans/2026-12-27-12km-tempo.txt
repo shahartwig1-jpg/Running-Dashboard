@@ -1,0 +1,16 @@
+Plan: 12 ק"מ | 3 ק"מ חימום | 3 ק"מ 4:35 | 2 ק"מ 4:25 | 4x(200 קל + 300 מתגברת) | שחרור
+Name: 12 ק"מ – 3 ק"מ 4:35 + 2 ק"מ 4:25
+
+Warmup
+- 30m intensity=warmup
+
+Main set
+- 3km 4:32-4:38/km Pace intensity=active
+- 2km 4:22-4:28/km Pace intensity=active
+
+Strides 4x
+- Easy 200m intensity=recovery
+- Stride 300m intensity=active
+
+Cooldown
+- 30m intensity=cooldown
