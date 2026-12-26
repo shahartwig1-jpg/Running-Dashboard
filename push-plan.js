@@ -161,6 +161,13 @@ function untypedSteps(description) {
 // -> { planText (or null), description (the rest, sent to Intervals.icu) }
 // It may also have a "Name: <text>" line (before or after Plan:): the event's name in Intervals.icu,
 // for names the file name can't carry (Hebrew, dashes). Neither line is sent in the description.
+// In Intervals.icu workout text "m" means minutes, so "- 200m" is a 200-minute step, not 200 metres
+// (it happened on 27 Dec). A step of 100 minutes or more is almost surely metres: write 0.2km instead.
+function metreLikeSteps(description) {
+  return description.split(/\r?\n/).map(l => l.trim())
+    .filter(l => l.startsWith("- ") && /(^|\s)\d{3,}m(\s|$)/.test(l));
+}
+
 function splitPlanLine(fileText) {
   let rest = fileText.replace(/^\uFEFF/, ""), planText = null, name = null;
   for (;;) {
@@ -420,7 +427,13 @@ async function main() {
     if (!a1 || !a2 || !a3) { console.error("usage: node push-plan.js update <athlete> <eventId> <workout.txt>"); process.exit(1); }
     const ath = resolveAthlete(a1);
     const file = splitPlanLine(fs.readFileSync(a3, "utf8"));
-    const untyped = untypedSteps(file.description);
+    const metres = metreLikeSteps(file.description);
+  if (metres.length) {
+    console.error(`NOT sent: "m" means minutes in Intervals.icu; write metres as km (200m -> 0.2km). On:\n  ${metres.join("\n  ")}`);
+    process.exitCode = 1;
+    return;
+  }
+  const untyped = untypedSteps(file.description);
     if (untyped.length) {
       console.error(`NOT sent: every step needs a Garmin step type (see CLAUDE.md). Missing on:\n  ${untyped.join("\n  ")}`);
       process.exitCode = 1;
@@ -453,6 +466,12 @@ async function main() {
   if (cmd !== "test" && cmd !== "push") { console.error(`Unknown command "${cmd}".`); process.exit(1); }
 
   const file = a3 ? splitPlanLine(fs.readFileSync(a3, "utf8")) : { planText: null, description: WORKOUT_TEXT };
+  const metres = metreLikeSteps(file.description);
+  if (metres.length) {
+    console.error(`NOT sent: "m" means minutes in Intervals.icu; write metres as km (200m -> 0.2km). On:\n  ${metres.join("\n  ")}`);
+    process.exitCode = 1;
+    return;
+  }
   const untyped = untypedSteps(file.description);
   if (untyped.length) {
     console.error(`NOT sent: every step needs a Garmin step type (intensity=warmup|active|recovery|rest|cooldown, see CLAUDE.md). Missing on:\n  ${untyped.join("\n  ")}`);
@@ -474,7 +493,7 @@ async function main() {
   if (cmd === "push") await saveToDashboard(ath, day, file.planText || created.name);
 }
 
-module.exports = { splitPlanLine, planRow, untypedSteps };
+module.exports = { splitPlanLine, planRow, untypedSteps, metreLikeSteps };
 
 if (require.main === module) main().catch(e => {
   console.error(e.message);

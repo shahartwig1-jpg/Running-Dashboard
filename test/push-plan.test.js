@@ -37,3 +37,9 @@ test("splitPlanLine: a Name: line names the event and is left out of the descrip
   assert.strictEqual(r.description, "Warmup\n- 2km intensity=warmup\n");
   assert.strictEqual(splitPlanLine("Warmup\n- 2km intensity=warmup\n").name, null);
 });
+
+test("metreLikeSteps: a 3-digit minute step is flagged as metres; minutes and km pass", () => {
+  const { metreLikeSteps } = require("../push-plan.js");
+  assert.deepEqual(metreLikeSteps("- Easy 200m intensity=recovery\n- 400m 3:10-3:15/km Pace intensity=active"), ["- Easy 200m intensity=recovery", "- 400m 3:10-3:15/km Pace intensity=active"]);
+  assert.deepEqual(metreLikeSteps("- 30m intensity=warmup\n- Easy 0.2km intensity=recovery\n- 1m15s intensity=recovery"), []);
+});
