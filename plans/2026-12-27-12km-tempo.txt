@@ -9,8 +9,8 @@ Main set
 - 2km 4:22-4:28/km Pace intensity=active
 
 Strides 4x
-- Easy 200m intensity=recovery
-- Stride 300m intensity=active
+- Easy 0.2km intensity=recovery
+- Stride 0.3km intensity=active
 
 Cooldown
 - 30m intensity=cooldown

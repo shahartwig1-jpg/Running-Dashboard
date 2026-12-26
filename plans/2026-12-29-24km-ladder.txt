@@ -1,0 +1,22 @@
+Plan: 24 ק"מ | 4 חימום כולל מתגברות | מרכזי 2x[2x2000 ב-3:30-3:35, 2x1000 ב-3:20-3:25, 2x400 ב-3:10-3:15] (1:15 קל בין לבין)
+Name: 24 ק"מ – 2x[2x2000, 2x1000, 2x400]
+
+Warmup
+- 30m intensity=warmup
+
+Main set 2x
+- 2km 3:30-3:35/km Pace intensity=active
+- 1m15s intensity=recovery
+- 2km 3:30-3:35/km Pace intensity=active
+- 1m15s intensity=recovery
+- 1km 3:20-3:25/km Pace intensity=active
+- 1m15s intensity=recovery
+- 1km 3:20-3:25/km Pace intensity=active
+- 1m15s intensity=recovery
+- 0.4km 3:10-3:15/km Pace intensity=active
+- 1m15s intensity=recovery
+- 0.4km 3:10-3:15/km Pace intensity=active
+- 1m15s intensity=recovery
+
+Cooldown
+- 30m intensity=cooldown

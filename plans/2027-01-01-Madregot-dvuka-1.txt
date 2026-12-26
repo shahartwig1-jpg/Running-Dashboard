@@ -1,0 +1,23 @@
+Plan: מדרגות דבוקה 1 - 22 ק"מ
+Name: מדרגות דבוקה 1 – 22 ק"מ
+
+Warmup
+- 30m intensity=warmup
+
+Pickups
+- Walk 2m intensity=recovery
+- 30s 3:37-3:43/km Pace intensity=active
+- 30s 3:27-3:33/km Pace intensity=active
+- 30s 3:17-3:23/km Pace intensity=active
+- Walk 2m intensity=recovery
+
+Strides 2x
+- Strides 20s intensity=active
+- Walk 40s intensity=recovery
+
+Transition
+- Easy 30m intensity=warmup
+
+Main set
+- 10km 4:12-4:18/km Pace intensity=active
+- 5km 3:37-3:43/km Pace intensity=active
