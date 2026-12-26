@@ -157,6 +157,12 @@
   .weeknav { display: flex; align-items: center; gap: 8px; }
   .weeknav b { font-size: 14px; min-width: 120px; text-align: center; }
   .week-nav-btn.icon { width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center; }
+  .wp-list { display: grid; gap: 6px; margin-top: 8px; }
+  .wp-day { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
+  .wp-day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .wp-day .dh { font-size: 13px; line-height: 1.3; }
+  .wp-day .dh span { display: block; color: var(--text-muted); font-size: 12px; }
+  .wp-day .today-empty { padding: 0; }
   .mp-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
   .mp-day { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 10px; min-height: 120px; }
   .mp-day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -202,7 +208,7 @@
   .me-list .txt b { display: block; font-size: 15px; font-weight: 600; }
   .me-list .txt span { font-size: 12px; color: var(--text-muted); }
   .me-signout { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); font: inherit; font-weight: 600; color: var(--accent-strong); cursor: pointer; }
-  @media (max-width: 860px) { .week-grid { grid-template-columns: 1fr; } .week-side { order: -1; } }
+  @media (max-width: 860px) { .week-grid { grid-template-columns: 1fr; } .week-side { order: -1; } .week-grid.ahead .week-side { order: 0; } } /* a coming week: its plan first, today after */
   .view-title { font-size: 24px; font-weight: 750; letter-spacing: -.02em; margin: 4px 0 14px; }
   svg.ic.ii { display: inline-block; vertical-align: -0.15em; margin-inline-end: 4px; }
   h2 svg.ic.ii { color: var(--text-muted); }
@@ -950,6 +956,7 @@
       <div id="barChart"></div>
     </div>
   </div>
+  <div class="card" id="weekPlanCard" style="display:none"></div>
     </div>
     <div class="week-side">
       <div class="card" id="todayCard"></div>
@@ -1235,11 +1242,44 @@ function thisWeekActs() {
   });
 }
 
+// The runner whose plan the week page shows: the one picked in the filter, or a runner looking at their own page.
+const weekFocus = () => selectedRunnerId || (!isCoach() ? myRunner() : null);
+const PLAN_AHEAD_WEEKS = 8; // how far ahead "Next week" can go, and only while a plan is written there
+const planDays = (id, offset) => (PLAN_HISTORY[id] || {})[planWeek(offset).key] || [];
+const hasPlan = (id, offset) => planDays(id, offset).some(t => t && String(t).trim());
+// Past weeks and this week always; a coming week only for a runner in focus who has a plan in it or after it.
+function canBrowseTo(offset) {
+  if (offset <= 0) return true;
+  const id = weekFocus();
+  if (!id || offset > PLAN_AHEAD_WEEKS) return false;
+  for (let o = offset; o <= PLAN_AHEAD_WEEKS; o++) if (hasPlan(id, o)) return true;
+  return false;
+}
+const weekLabel = () => weekOffset === 0 ? " (this week)" : weekOffset === 1 ? " (next week)" : weekOffset > 1 ? " (planned)" : "";
 function renderWeekNav() {
+  if (weekOffset > 0 && !canBrowseTo(weekOffset)) weekOffset = 0; // e.g. the filter moved to a runner with no plan that far ahead
   const { start, end } = weekBounds();
-  document.getElementById("weekRangeSub").textContent =
-    `${fmtDateEn(start)} – ${fmtDateEn(end)}` + (weekOffset === 0 ? " (this week)" : "");
-  document.getElementById("weekNext").disabled = weekOffset >= 0; // can't browse into weeks that haven't happened yet
+  document.getElementById("weekRangeSub").textContent = `${fmtDateEn(start)} – ${fmtDateEn(end)}` + weekLabel();
+  const next = document.getElementById("weekNext"), ok = canBrowseTo(weekOffset + 1);
+  next.disabled = !ok;
+  next.title = ok ? "" : weekOffset >= 0 ? (weekFocus() ? "No plan written for the coming weeks yet" : "Pick a runner to see their coming weeks") : "";
+}
+
+// The focus runner's plan for the viewed week, day by day (plan_history, what the runner sees).
+function renderWeekPlan() {
+  const el = document.getElementById("weekPlanCard"), id = weekFocus();
+  el.closest(".week-grid").classList.toggle("ahead", weekOffset > 0 && !!id);
+  if (!id) { el.style.display = "none"; el.innerHTML = ""; return; }
+  const pw = planWeek(weekOffset), days = planDays(id, weekOffset), r = runnerById(id);
+  const todayIdx = weekOffset === 0 ? israelWeekday() : -1;
+  const title = id === myRunner() ? "My plan" : `Plan · ${esc(r?.name || "")}`;
+  el.style.display = "";
+  el.innerHTML = `<div class="card-head">${icon("calendar-days", 18)}<h2 class="grow">${title}</h2><span class="pill">${esc(fmtDateEn(pw.start))} – ${esc(fmtDateEn(pw.end))}</span></div>
+    <div class="wp-list">${[0, 1, 2, 3, 4, 5, 6].map(i => {
+      const t = days[i] && String(days[i]).trim();
+      return `<div class="wp-day${i === todayIdx ? " today" : ""}"><div class="dh"><b>${WEEKDAY_EN[i]}</b><span>${esc(fmtDateEn(pw.day(i)))}${i === todayIdx ? " · Today" : ""}</span></div>
+        <div>${t ? wsCard(isRestText(t) && t.length < 20 ? { kind: "rest", text: t } : { kind: "text", text: t }) : `<div class="today-empty">No plan</div>`}</div></div>`;
+    }).join("")}</div>`;
 }
 
 // Weekly group highlight: anyone logged in can submit a description + photos for the
@@ -1252,6 +1292,7 @@ function renderHighlights() {
   document.getElementById("highlightSub").textContent =
     `${fmtDateEn(start)} – ${fmtDateEn(end)}` + (weekOffset === 0 ? " (this week)" : "");
 
+  if (weekOffset > 0) { document.getElementById("highlightCard").style.display = "none"; return; } // nothing to share yet
   const forWeek = HIGHLIGHTS.filter(h => h.weekStart === weekStartStr);
   const approved = forWeek.filter(h => h.status === "approved");
   const pending = isCoach() ? forWeek.filter(h => h.status === "pending") : [];
@@ -1462,7 +1503,7 @@ function renderRunnerFilters() {
 function renderBars() {
   const cardsRow = document.getElementById("cardsRow");
   const barCard = document.getElementById("barCard");
-  if (selectedRunnerId !== null) {
+  if (selectedRunnerId !== null || weekOffset > 0) { // one runner, or a coming week with no runs to count
     barCard.style.display = cardsRow.style.display = "none";
     return;
   }
@@ -3141,11 +3182,11 @@ window.addEventListener("storage", e => {
 // Short step count for chart labels: 12k, 8.4k, 950.
 const fmtSteps = v => v >= 10000 ? Math.round(v / 1000) + "k" : v >= 1000 ? (v / 1000).toFixed(1).replace(/.0$/, "") + "k" : String(Math.round(v));
 // Everything that follows the viewed week.
-function refreshWeekViews() { renderWeekNav(); renderBars(); renderHighlights(); updateWeekNavRow(); }
-// The week navigator only drives the weekly highlight and the runner-by-runner km chart: hide it when neither shows.
+function refreshWeekViews() { renderWeekNav(); renderBars(); renderHighlights(); renderWeekPlan(); updateWeekNavRow(); }
+// The week navigator drives the weekly highlight, the runner-by-runner km chart and the week's plan: hide it when none shows.
 function updateWeekNavRow() {
   const shown = id => document.getElementById(id).style.display !== "none";
-  document.getElementById("weekNavRow").style.display = shown("barCard") || shown("highlightCard") ? "flex" : "none";
+  document.getElementById("weekNavRow").style.display = shown("barCard") || shown("highlightCard") || shown("weekPlanCard") ? "flex" : "none";
 }
 
 function renderFeed() {
@@ -4484,7 +4525,7 @@ document.body.addEventListener("click", e => {
   btn.textContent = minimized ? "Expand" : "Minimize";
 }, true);
 
-function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
+function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderWeekPlan(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
 
 document.getElementById("runnerFilters").addEventListener("click", e => {
   const btn = e.target.closest("button[data-runner]");
@@ -4501,7 +4542,7 @@ document.getElementById("weekPrev").addEventListener("click", () => {
   refreshWeekViews();
 });
 document.getElementById("weekNext").addEventListener("click", () => {
-  if (weekOffset >= 0) return; // can't browse into weeks that haven't happened yet
+  if (!canBrowseTo(weekOffset + 1)) return; // coming weeks only where a plan is written
   weekOffset++;
   refreshWeekViews();
 });
