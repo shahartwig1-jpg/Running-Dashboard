@@ -40,6 +40,10 @@ function fixture(now = new Date()) {
   const weekStart = ymd(new Date(sunday.getTime() - DAY * 1000));
   const week = ["Easy 10 km", "Rest", "WU 15' · 6×800 @3:50 r 2' · CD 10'", "Easy 8 km + strides", "Tempo 8 km @4:15", "Rest", "Long run 22 km @5:00-5:20"];
   const plan_history = runners.slice(0, 4).flatMap(r => week.map((text, weekday) => ({ ownerId: r.id, weekStart, weekday, text })));
+  // Next week is planned for the first runner only, to check that "Next week" opens a planned week and stops after it.
+  const nextStart = ymd(new Date(sunday.getTime() + 6 * DAY * 1000));
+  const nextWeek = ["Easy 8 km", "Rest", "WU 2 km · 5×1 km @3:55 r 2' walk · CD 2 km", "", "Easy 10 km", "Rest", "Long run 24 km"];
+  plan_history.push(...nextWeek.map((text, weekday) => ({ ownerId: "r1", weekStart: nextStart, weekday, text: text || null })).filter(x => x.text));
 
   const inDays = n => ymd(new Date(now.getTime() + n * DAY * 1000));
   const races = [
