@@ -1,5 +1,5 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner asked (2026-12-28): #10 set his threshold pace; re-send his Tue 29 Dec event in place so the targets come through.
-pacesettings #10
-update #10 174798687 plans/2026-12-29-Malachiot-G3.txt
-events #10 2026-12-29
+# Read-only (2026-12-28): threshold pace for #2 #5 #8.
+pacesettings #2
+pacesettings #5
+pacesettings #8
