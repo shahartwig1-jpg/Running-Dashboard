@@ -1,0 +1,31 @@
+Plan: אימון מלאכיות (קבוצה 2) | חימום 4 ק"מ כולל מתגברות | 2000, 1200, 2x800, 4x400, 2x800, 1200, 2000 | קצבים: 2000 ב-3:40-3:45, 1200 ב-3:35-3:40, 800 ב-3:30, 400 ב-3:20-3:25 | קל בין לבין: 1:30 אחרי 2000, 1:15 אחרי 1200, 1:00 אחרי 800, 0:45 אחרי 400 | שחרור פתוח
+Name: אימון מלאכיות
+
+Warmup
+- 4km intensity=warmup
+
+Main set
+- 2km 3:40-3:45/km Pace intensity=active
+- Easy 1m30s intensity=recovery
+- 1.2km 3:35-3:40/km Pace intensity=active
+- Easy 1m15s intensity=recovery
+
+800s 2x
+- 0.8km 3:27-3:33/km Pace intensity=active
+- Easy 1m intensity=recovery
+
+400s 4x
+- 0.4km 3:20-3:25/km Pace intensity=active
+- Easy 45s intensity=recovery
+
+800s again 2x
+- 0.8km 3:27-3:33/km Pace intensity=active
+- Easy 1m intensity=recovery
+
+Finish
+- 1.2km 3:35-3:40/km Pace intensity=active
+- Easy 1m15s intensity=recovery
+- 2km 3:40-3:45/km Pace intensity=active
+
+Cooldown
+- 60m intensity=cooldown
