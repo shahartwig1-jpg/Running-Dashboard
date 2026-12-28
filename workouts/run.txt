@@ -1,3 +1,17 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Read-only (2026-12-27): check #1's calendar Dec 27 - Jan 2 has one workout a day.
-events #1 2026-12-27 2027-01-02
+# Read-only (2026-12-28): before Tue 29 Dec group workout for #1 #2 #4 #5 #7 #8 #10.
+roster
+pacesettings #1
+events #1 2026-12-29
+pacesettings #2
+events #2 2026-12-29
+pacesettings #4
+events #4 2026-12-29
+pacesettings #5
+events #5 2026-12-29
+pacesettings #7
+events #7 2026-12-29
+pacesettings #8
+events #8 2026-12-29
+pacesettings #10
+events #10 2026-12-29
