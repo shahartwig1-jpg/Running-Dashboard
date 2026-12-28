@@ -1,10 +1,4 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner asked (2026-12-28): Tue 29 Dec group workout "Malachiot". Group 1: #7 #1. Group 2: #2 #4 #5. Group 3: #8 #10.
-# #1 already has event 174017548 that day: kept as is (owner deciding).
-push #7 2026-12-29 plans/2026-12-29-Malachiot-G1.txt
-push #1 2026-12-29 plans/2026-12-29-Malachiot-G1.txt
-push #2 2026-12-29 plans/2026-12-29-Malachiot-G2.txt
-push #4 2026-12-29 plans/2026-12-29-Malachiot-G2.txt
-push #5 2026-12-29 plans/2026-12-29-Malachiot-G2.txt
-push #8 2026-12-29 plans/2026-12-29-Malachiot-G3.txt
-push #10 2026-12-29 plans/2026-12-29-Malachiot-G3.txt
+# Owner asked (2026-12-28, approved on card): delete #1's old Tue 29 Dec 24 km event 174017548 only; keep 174798611.
+delete #1 174017548
+events #1 2026-12-29
