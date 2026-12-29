@@ -3364,6 +3364,9 @@ const recDate = ts => new Date(ts * 1000).toLocaleDateString("en-US", { month: "
    same distance (±8 %). Blocks less than 90 min apart are one session (warm-up -> main set ->
    cool-down). No GPS is available, so start time + distance is the whole signal. Needs 3+ runners
    because two people starting the same minute with the same distance can be a coincidence.
+   Outside race days, a runner who set off within the same window from the same spot (GPS start within
+   GROUP_START_PLACE_M) is in the group whatever the distance: a shorter open warm-up or cool-down is still
+   the same session (29 Dec 2026: 17.7-21 km, all from one meeting point).
    Race days (a date in the races table) start in waves, so the window is 30 min, and the GPS check
    compares only where each runner started and finished: the 12-point route fingerprint is sampled by
    time, not distance, so long runs at different paces drift apart along the course (Valencia 2026:
@@ -3380,6 +3383,12 @@ const blockOpen = b => groupBlockOverride.has(blockKey(b)) ? groupBlockOverride.
 // each other on average; the closest "different loop in the same town" we measured was 742 m. 250 m sits between.
 let ROUTE_SIGS = {}; // activityId -> [[lat,lng] x 12]
 const GROUP_ROUTE_TOL_M = 250;
+// Same meeting point: the first fingerprint point is where the watch started (rounded to ~10 m).
+const GROUP_START_PLACE_M = 200;
+const sameStartPlace = (a, b) => {
+  const x = ROUTE_SIGS[a.activityId], y = ROUTE_SIGS[b.activityId];
+  return !!(x?.length && y?.length) && haversineM(x[0], y[0]) <= GROUP_START_PLACE_M;
+};
 function haversineM(a, b) {
   const R = 6371000, rad = Math.PI / 180, dLat = (b[0] - a[0]) * rad, dLng = (b[1] - a[1]) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLng / 2) ** 2;
@@ -3401,7 +3410,8 @@ function confirmSameRoute(members, raceDay = false) {
   if (withSig.length < 3) return { members, confirmed: false };
   const total = m => withSig.reduce((t, o) => t + (o === m ? 0 : dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[o.activityId])), 0);
   const centre = withSig.reduce((best, m) => (best === null || total(m) < total(best)) ? m : best, null); // the route closest to everyone else's
-  const ok = new Set(withSig.filter(m => m === centre || dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[centre.activityId]) <= tol).map(m => m.activityId));
+  const ok = new Set(withSig.filter(m => m === centre || dist(ROUTE_SIGS[m.activityId], ROUTE_SIGS[centre.activityId]) <= tol ||
+    (!raceDay && sameStartPlace(m, centre))).map(m => m.activityId));
   return { members: members.filter(m => !ROUTE_SIGS[m.activityId]?.length || ok.has(m.activityId)), confirmed: true };
 }
 
@@ -3422,7 +3432,8 @@ function groupSessions() {
       if (a.startTimeInSeconds - b.start > windowFor(a.startTimeInSeconds)) break; // sorted by start: everything earlier is even further away
       if (b.members.some(m => m.ownerId === a.ownerId)) continue;
       const avg = b.distSum / b.members.length;
-      if (Math.abs(a.distanceInMeters - avg) / avg <= GROUP_DIST_TOL) { home = b; break; }
+      if (Math.abs(a.distanceInMeters - avg) / avg <= GROUP_DIST_TOL ||
+          (!raceDays.has(PD.activityYMD(a.startTimeInSeconds)) && sameStartPlace(a, b.members[0]))) { home = b; break; }
     }
     if (home) { home.members.push(a); home.distSum += a.distanceInMeters; }
     else open.push({ start: a.startTimeInSeconds, members: [a], distSum: a.distanceInMeters });
