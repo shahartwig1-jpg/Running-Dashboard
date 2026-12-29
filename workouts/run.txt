@@ -1,6 +1,5 @@
 # Each line runs as: node push-plan.js <line>  (lines starting with # are skipped)
-# Owner asked (2026-12-28): #5 approved coach access; push Tue 29 Dec group 2 workout.
-pacesettings #5
-events #5 2026-12-29
-push #5 2026-12-29 plans/2026-12-29-Malachiot-G2.txt
-events #5 2026-12-29
+# Read-only (2026-12-29): the merged runner list (secret + app runners table), and the new runner #11.
+roster
+pacesettings #11
+garmin #11

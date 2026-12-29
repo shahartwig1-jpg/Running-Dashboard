@@ -74,6 +74,11 @@ async function getActivityDetail(activityId) {
   return rows && rows.length ? rows[0] : null;
 }
 
+// Runners the app knows (id + name), for the sync's roster (see roster.js).
+async function getRunners() {
+  return request("GET", "runners", { query: "?select=id,name&order=id" });
+}
+
 async function getPlanHistory() {
   return request("GET", "plan_history", {
     query: `?select=ownerId,weekStart,weekday,text&order=ownerId,weekStart,weekday`,
@@ -111,6 +116,6 @@ async function hideActivities(activityIds) {
 
 module.exports = {
   upsertRunners, upsertActivities, upsertSleep, upsertPlanDays,
-  upsertActivityDetail, getActivityDetail, getPlanHistory,
+  upsertActivityDetail, getActivityDetail, getPlanHistory, getRunners,
   getActivityIds, deleteActivities, hideActivities,
 };

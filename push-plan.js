@@ -35,7 +35,19 @@ const PD = require("./plan-dates");
 const BASE = "https://intervals.icu/api/v1";
 const TAG = "[dashboard push test]"; // marks what this script created, so it is easy to spot and delete
 
+// The private roster plus the app's runners table (roster.js), read once at start by main(); "#N" numbers
+// of the private roster never shift, runners added in the app follow it.
+let ROSTER = null;
 function loadRoster() {
+  if (ROSTER) return ROSTER;
+  return maskRoster(loadPrivateRoster());
+}
+function maskRoster(list) {
+  if (process.env.GITHUB_ACTIONS) // hide ids and keys from the public log, whatever prints them
+    for (const r of list) for (const v of [r.id, r.apiKey]) if (v && v !== "0") console.log(`::add-mask::${v}`);
+  return list;
+}
+function loadPrivateRoster() {
   let list = [];
   try {
     if (process.env.ATHLETES_JSON) list = JSON.parse(process.env.ATHLETES_JSON);
@@ -47,8 +59,6 @@ function loadRoster() {
     console.error("The roster is not valid JSON."); // never echo its contents
     process.exit(1);
   }
-  if (process.env.GITHUB_ACTIONS) // hide ids and keys from the public log, whatever prints them
-    for (const r of list) for (const v of [r.id, r.apiKey]) if (v && v !== "0") console.log(`::add-mask::${v}`);
   return list;
 }
 
@@ -211,6 +221,7 @@ async function saveToDashboard(ath, day, text) {
 
 async function main() {
   const [cmd = "test", a1, a2, a3] = process.argv.slice(2);
+  if (haveSupabase()) ROSTER = maskRoster(await require("./roster").withAppRunners(loadPrivateRoster(), require("./supabase").getRunners));
 
   if (cmd === "roster") {
     const roster = loadRoster();
