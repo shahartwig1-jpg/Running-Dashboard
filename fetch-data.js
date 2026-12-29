@@ -406,6 +406,12 @@ if (require.main === module) {
   (async () => {
     const cfg = loadConfig();
     try {
+      // New runners come from the app's runners table too, so the secret roster needn't change for them.
+      if (cfg.athletes && cfg.athletes.length) {
+        const before = cfg.athletes.length;
+        cfg.athletes = await require("./roster").withAppRunners(cfg.athletes, supa.getRunners);
+        if (cfg.athletes.length > before) console.log(`Runner list: ${cfg.athletes.length - before} runner(s) added from the app's runners table.`);
+      }
       if (process.argv[2] === "discover") await discover(cfg);
       else await fetchAll(cfg);
     } catch (e) {
