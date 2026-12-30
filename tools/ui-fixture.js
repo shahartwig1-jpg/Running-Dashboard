@@ -28,7 +28,7 @@ function fixture(now = new Date()) {
         activityId: `f${ri}${String(d).padStart(2, "0")}`, ownerId: r.id,
         activityName: names[(d + ri) % names.length], activityType: d % 11 === 4 ? "Ride" : "Run",
         startTimeInSeconds: start, distanceInMeters: Math.round(km * 1000), durationInSeconds: moving + 40, movingSeconds: moving,
-        averageHeartRateInBeatsPerMinute: 138 + Math.round(rnd() * 25), deviceName: r.device, hidden: false,
+        averageHeartRateInBeatsPerMinute: 138 + Math.round(rnd() * 25), deviceName: r.device, hidden: false, fetchedAt: now.toISOString(),
       });
     }
   });
@@ -95,8 +95,18 @@ function fixture(now = new Date()) {
 // Install the fake backend on a Playwright browser context. role: "coach" | "runner" | "signedOut".
 // groups: true = two training groups (r1-r4 "Main group", r5-r6 "New trainees"); a runner gets only their
 // own group's rows, as the database's row-level security would send them.
-async function installFixture(ctx, { role = "coach", now, groups = false } = {}) {
+// home: "busy" = the runner (r1) also did a strength session today; "empty" = nothing today, no plan today,
+// no thresholds, steps or sleep (the Home page's empty and missing states).
+async function installFixture(ctx, { role = "coach", now, groups = false, home = null } = {}) {
   const F = fixture(now);
+  const todayStart = Math.floor((now || new Date()).getTime() / 1000 / DAY) * DAY;
+  if (home === "busy") F.activities.unshift({ activityId: "fstr", ownerId: "r1", activityName: "Gym: legs and core", activityType: "WeightTraining",
+    startTimeInSeconds: todayStart + 17 * 3600, distanceInMeters: 0, durationInSeconds: 2700, movingSeconds: 2700, hidden: false });
+  if (home === "empty") {
+    F.activities = F.activities.filter(a => !(a.ownerId === "r1" && a.startTimeInSeconds >= todayStart - 2 * 3600));
+    F.plan_history = F.plan_history.filter(p => p.ownerId !== "r1");
+    F.hr_thresholds = []; F.daily_steps = F.daily_steps.filter(x => x.ownerId !== "r1"); F.sleep = F.sleep.filter(x => x.ownerId !== "r1");
+  }
   if (groups) {
     F.runners.forEach((r, i) => { r.group_id = i < 4 ? "main" : "g2"; });
     F.groups = [{ id: "main", name: "Main group" }, { id: "g2", name: "New trainees" }];

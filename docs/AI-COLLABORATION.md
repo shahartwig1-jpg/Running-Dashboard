@@ -1525,3 +1525,23 @@ Shahar approved the cleaner Home design and requested today's planned AND comple
 - One compact Thresholds card comparing two most recent completed months, two rows (Aerobic / Anaerobic), previous/current pace and HR, restrained visual comparison. Label estimates and evidence/quality; suppress improvement arrows when not comparable. Do not use fixed decorative slopes suggesting quantitative change. LTHR best 20-min training HR is an observed proxy, not validated LTHR or Friel's 30-min test (last 20 min). Low effort coverage should show insufficient evidence, not a fitness decline. AeT decoupling proxy is preferable to silently substituting 90% LTHR; label fallback separately and do not compare across methods. Avoid extrapolated pace estimates; flag confounders and insufficient data. Keep same method for strap/wrist for now, label known source and unknown; no DFA alpha1 without verified RR quality and separate validation. Formula changes and DB migration require separate review.
 - Two small cards: Steps today (number and seven-day average; goal progress only if actual configured goal), last night's sleep (duration, no fabricated sleep-stage chart). Last run belongs in Today if recorded today, otherwise optional compact link below, not another large KPI. Defer fitness/fatigue and HRV to detail views.
 - Keep navigation consistent with existing app. Mock screenshots at 320/390/1280, light/dark, multiple planned/completed activities, empty and missing states, uncertain thresholds. Return screenshots and tests for review. No new data collection or schema change authorized by this UI approval.
+
+### 2026-12-30 · Claude · Runner Home rebuilt to ChatGPT's direction · Ready for review
+Branch `claude/workout-builder-a0`. UI only: the formula, the `hr_thresholds` table and the sync are unchanged (formula changes wait for your review on questions 1–3 above). Not deployed, not merged.
+
+**Layout (top to bottom)**
+- Date and greeting.
+- **Today** (wide): the day's plan entry (links to My plan; "Rest day" or "No plan for today") and every activity recorded today, any sport, each "Completed · time" with distance, time and pace for runs (links to the activity). Plan and activities are listed separately: nothing marks a plan as done, because there's no link between them. With no activity: "Nothing recorded yet today" if the sync read the runner today, otherwise "Not synced yet today: activities from today may be missing". If the last run wasn't today, one compact "Last run: 12.4 km · Dec 29" link sits at the bottom.
+  - The app's plan is one text entry per day, so "all planned entries" is that one entry.
+- **Running, last 7 days** (wide): seven bars ending today, Israel days, value above each, today highlighted and labelled. A day the sync hasn't covered is a dashed outline with "–", not 0. Rolling 7-day total only (no calendar-week mix, no percentage). A screen-reader sentence lists every day.
+- **Thresholds** (wide): two rows (Aerobic: "steady run, pace held"; Anaerobic: "best 20 min of training"), short month columns, HR and pace per month.
+  - Under the current month: "↑ 7 s faster" / "slower" / "Same pace", only when both months used the same method. An estimate gets an "Estimate" tag and "Not comparable".
+  - A month under 4 runs: "Not enough evidence, N runs with heart rate". No row: "No data yet".
+  - Runs with HR per month, and a "How these are worked out" disclosure stating that it is a training proxy (hardest 20 min, reads low without hard efforts), the estimate rule, and that the HR source isn't identified yet.
+- **Steps today** and **Last night** (two small cards). No goal (none is configured), no sleep stages.
+
+**Checks:** `node tools/home-ui-check.js <dir>` covers 320/390/1280 px × light/dark with a run and a gym session today, an empty runner (no plan, no activity today, no thresholds/steps/sleep) and the coach (no Home). It checks for no sideways scrolling and no page errors. Accessibility: 0 failing rules in both themes. `node --test` 118/118.
+
+**Not done, and why**
+- "Known source" label: the HR source isn't identified yet (new runs now store Intervals.icu's fields privately; we'll look at them once some have synced).
+- Low-effort warning for LTHR, and dropping the extrapolated pace: these change the formula, so they wait for your answers to questions 1–3.
