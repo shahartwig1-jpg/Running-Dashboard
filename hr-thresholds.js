@@ -9,7 +9,7 @@
 //    No max HR is ever assumed. The run's date is kept as the evidence.
 //  * Aerobic (AeT proxy): the highest average heart rate of a steady run of 40+ minutes whose pace-to-heart-rate
 //    ratio held (aerobic decoupling under 5 % between the two halves, after a 10-minute warm-up; one even pace,
-//    5-minute stretches within 8 % of each other), below 95 % of the anaerobic value. If the month has no such run:
+//    5-minute stretches within 8 % of each other), below 92 % of the anaerobic value (a steady race is not aerobic). If the month has no such run:
 //    90 % of the anaerobic value, a rough estimate ("estimate"), never compared with an observed month.
 //  * Pace at each threshold: a straight line of speed against heart rate over the month's steady 5-minute stretches,
 //    used only when it is sound (FIT_MIN_SEGS stretches from FIT_MIN_RUNS different runs, a heart-rate spread of
@@ -23,11 +23,11 @@
 //  * Fewer than MIN_RUNS runs with heart rate in a month: no numbers ("not enough data"), never a guess.
 const MIN_RUNS = 4;
 const WINDOW_S = 20 * 60, WARMUP_S = 10 * 60, STEADY_MIN_S = 40 * 60, SEGMENT_S = 5 * 60;
-const MAX_GAP_S = 30, DECOUPLING_MAX = 5, AET_CAP = 0.95, AET_ESTIMATE = 0.9;
+const MAX_GAP_S = 30, DECOUPLING_MAX = 5, AET_CAP = 0.92, AET_ESTIMATE = 0.9; // cap 0.95 -> 0.92 after a steady race-pace run read as aerobic in real data
 // Pilot defaults (engineering gates, not validated physiology): see the header.
 const HARD_SHARE = 0.88, FIT_MIN_SEGS = 12, FIT_MIN_RUNS = 3, FIT_MIN_SPREAD = 15, FIT_MIN_R2 = 0.3;
 // Bump when the formula changes: every saved month is then computed again.
-const FORMULA_VERSION = 2;
+const FORMULA_VERSION = 3;
 
 const validHr = h => typeof h === "number" && h >= 70 && h <= 225;
 

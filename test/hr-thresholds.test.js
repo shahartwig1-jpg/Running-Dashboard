@@ -229,3 +229,10 @@ test("pace: the speed-vs-HR line is read only inside the heart-rate range actual
   assert.equal(m.lthrPaceMethod, "observed", "175 bpm is above every steady stretch: the window's own pace");
   assert.ok(Math.abs(m.lthrPace - 267) <= 3, `observed pace ${m.lthrPace}`); // 3.75 m/s average over the reps
 });
+
+test("a steady run near the anaerobic value (a race at even pace) is not the aerobic threshold", () => {
+  const race = run([[600, [130, 176], 3.9], [3000, 176, 4.0]]); // 176 = 94 % of a 187 anaerobic value, drift ~0
+  const month = [easy(145), easy(150), run([[600, [120, 150], 3.0], [1500, 187, 4.3], [600, 140, 2.9]]), race];
+  const m = H.monthThresholds(month, { maxHR: 195 });
+  assert.equal(m.aet, 150);
+});

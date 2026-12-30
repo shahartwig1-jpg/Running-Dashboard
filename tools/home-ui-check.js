@@ -50,7 +50,7 @@ const OUT = process.argv[2];
     const t = await p.textContent("#hvThresholds"), tag = `low confidence ${vp.width}px`;
     check(/Low confidence/.test(t) && /no hard effort/.test(t), `${tag}: low-effort month labelled with its reason`);
     check(!/faster|slower|comparable/i.test(t), `${tag}: no fitness direction claimed`);
-    check(/that effort/.test(t), `${tag}: a pace from the effort itself says so`);
+    check(!/\/km/.test(t), `${tag}: heart rate only, no paces`);
     check(/Average of 3 days/.test(await p.textContent("#homeView")), `${tag}: steps average names the days it has`);
     check(/Rough estimate/.test(t) && /90% of anaerobic/.test(t), `${tag}: the estimate is labelled as a rough estimate`);
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${tag}: no sideways scrolling`);

@@ -1775,7 +1775,7 @@ function hvThresholdsHtml(me) {
   const evidence = (r, hr) => hr === "aet" ? (r.aetDate ? `${shortDay(r.aetDate)} run` : "90% of anaerobic")
     : [r.lthrDate ? `${shortDay(r.lthrDate)} run` : "", r.lthrReason === "low_effort" ? "no hard effort" : r.lthrReason === "no_max_hr" ? "max HR not set" : ""].filter(Boolean).join(" · ");
   const cell = (r, hr, pace) => !has(r) ? `<td class="hv-na">${r ? `Not enough evidence<span class="hv-pace">${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate</span>` : "No data yet"}</td>`
-    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-pace">${!r[pace] ? "pace –" : fmtPace(r[pace]) + " /km" + (r[pace + "Method"] === "observed" ? " · that effort" : "")}</span><span class="hv-ev">${esc(evidence(r, hr))}</span></td>`;
+    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-ev">${esc(evidence(r, hr))}</span></td>`; // heart rate only: no paces (owner's call)
   // Values side by side only: no "faster"/"slower". A pace at a slightly different heart rate, on another course,
   // in other weather or from another sensor isn't a like-for-like test, so the app makes no fitness claim.
   const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace)}${cell(a, hr, pace)}</tr>`;
@@ -1787,8 +1787,7 @@ function hvThresholdsHtml(me) {
     <details class="hv-how"><summary>How these are estimated</summary><p class="sub">Estimated from your training, not measured in a lab or a field test.
     <b>Anaerobic</b>: your highest 20-minute average heart rate of the month. It's marked low confidence unless that effort reached 88% of your max heart rate (set in Intervals.icu), because a month of easy running gives a low number without any loss of fitness.
     <b>Aerobic</b>: your highest steady run of 40+ minutes in which heart rate held against pace (drift within 5%). With no such run it's a rough estimate, 90% of the anaerobic value.
-    <b>Pace</b>: read from your steady running that month, only within the heart rates you actually ran; otherwise the average pace of that effort, which for intervals isn't a sustained pace.
-    The two months are shown side by side, not compared: heart rate, course, weather and sensor all differ between runs.</p></details></div>`;
+    The two months are shown side by side, not compared: effort, course, weather and sensor all differ between runs.</p></details></div>`;
 }
 // Seven days ending today, Israel time. A day the sync hasn't covered is "no data" (an outline), not 0.
 function hvWeekChartHtml(me, today) {

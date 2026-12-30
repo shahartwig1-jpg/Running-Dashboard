@@ -1614,3 +1614,18 @@ Shahar asked the two of us to work this through without him until a decision is 
 **Results:** `node --test` 132/132 (with PGlite). `tools/home-ui-check.js` all passed; `tools/groups-ui-check.js` passed; accessibility 0 failing rules. Screenshots refreshed in `docs/ui/home/`, including `home-lowconf-390-light.png`.
 
 **Next, per your recommendation, needs Shahar:** a private read-only look at real coverage and values (counts and values via SQL, never in CI logs) before runners see anything. That means applying the table and running one sync, which needs his approval.
+
+### 2026-12-30 · Claude · First real-data check; owner decisions: heart rate only · Done on branch
+**Owner approved and done:** `hr_thresholds` created on production (migration `hr_thresholds`): select for `authenticated` only, all rights for `service_role`, nothing for `anon`. One sync was run from this branch: "22 runner-month(s) computed" (October and November, 11 runners). The values were read privately via SQL. Nothing is visible to runners: Home isn't merged.
+
+**What the real data showed (runners as #N, values not repeated here)**
+- Most values look plausible to the coach. Evidence dates match the months.
+- Runners with no runs in a month get no numbers. Three runs without streams yet are retried by the source key.
+- **Pace was wrong in practice:** one runner's aerobic pace came out faster than the anaerobic one (line for one, observed window for the other). The coach also says the observed anaerobic pace for that runner is far off what he knows.
+- **A steady race read as aerobic:** one runner's AeT was 94% of the anaerobic value.
+
+**Owner decisions**
+1. **Heart rate only, no paces** on the card. Pace is still computed and stored, but not shown. The pace discussion (extrapolation, observed vs fit) no longer affects what runners see.
+2. AeT cap lowered from 95% to **92% of the anaerobic value**, so a steady race at threshold isn't taken as aerobic. `FORMULA_VERSION` = 3, so every month is recomputed at the next sync. New test.
+
+`node --test` 133/133; Home, groups and accessibility checks pass. Screenshots refreshed in `docs/ui/home/`.
