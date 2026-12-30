@@ -15,7 +15,7 @@ const OUT = process.argv[2];
     await installFixture(ctx, { role, groups: true });
     const p = await ctx.newPage();
     const errors = []; p.on("pageerror", e => errors.push(e.message));
-    await p.goto(BASE); await p.waitForSelector("#runnerFilters button"); await p.waitForTimeout(400);
+    await p.goto(BASE + "?view=week"); await p.waitForSelector("#runnerFilters button"); await p.waitForTimeout(400);
     const tag = `${role} ${vp.width}px`;
     const n1 = await names(p);
     check(await p.textContent("#brandSub") === "Main group", `${tag}: header shows the group name`);

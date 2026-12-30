@@ -80,7 +80,16 @@ function fixture(now = new Date()) {
     { id: "44444444-4444-4444-8444-444444444444", athlete_id: "r1", requested_date: ymdIn(-2), kind: "text", status: "sent", created_at: now.toISOString(),
       body_text: "6x800", processor_note: null, draft_item: { uid: "wb_cccccccccccccccccccccccc", date: ymdIn(-2), title: "6 × 800 m", steps: [st("work", { type: "distance", meters: 800 })] } },
   ];
-  return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox };
+  // Home page: daily steps for the last week, and heart-rate thresholds for the two completed months (Israel time).
+  const daily_steps = runners.flatMap(r => [0, 1, 2, 3, 4, 5, 6, 7].map(n => ({ ownerId: r.id, date: inDays(-n), steps: 6000 + n * 700 + r.id.length * 300 })));
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
+  const monthBack = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
+  const hr_thresholds = [
+    { ownerId: "r1", month: monthBack(1), runs: 14, lthr: 171, lthrPace: 247, aet: 152, aetPace: 298, aetMethod: "decoupling" },
+    { ownerId: "r1", month: monthBack(2), runs: 12, lthr: 170, lthrPace: 254, aet: 150, aetPace: 309, aetMethod: "estimate" },
+    { ownerId: "r2", month: monthBack(1), runs: 3, lthr: null, lthrPace: null, aet: null, aetPace: null, aetMethod: null },
+  ];
+  return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox, daily_steps, hr_thresholds };
 }
 
 // Install the fake backend on a Playwright browser context. role: "coach" | "runner" | "signedOut".
@@ -116,6 +125,8 @@ async function installFixture(ctx, { role = "coach", now, groups = false } = {})
     }
     if (url.includes("/storage/v1/object/workout-inbox/")) return json({ Key: "ok" });
     if (url.includes("/rest/v1/runners")) return json(F.runners);
+    if (url.includes("/rest/v1/daily_steps")) return json(F.daily_steps);
+    if (url.includes("/rest/v1/hr_thresholds")) return json(F.hr_thresholds);
     if (url.includes("/rest/v1/groups")) return json(F.groups || []);
     if (url.includes("/rest/v1/roles")) return json([{ email: "coach@example.com", role: "coach" }]);
     if (url.includes("/rest/v1/activities")) return json(F.activities);

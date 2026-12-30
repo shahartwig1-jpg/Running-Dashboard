@@ -17,7 +17,7 @@ const BASE = "https://intervals.icu/api/v1";
 const CONFIG_PATH = path.join(__dirname, "config.json");
 const KEY_PATH = path.join(__dirname, "key.txt"); // holds only the key, so there is no syntax to break
 const OUT_PATH = path.join(__dirname, "data.json");
-const DAYS_BACK = 70; // ~10 weeks, enough for the 8-week trend plus slack
+const DAYS_BACK = 100; // two whole completed months (the heart-rate thresholds) plus the current one
 const DETAIL_DIR = path.join(__dirname, "details"); // per-activity laps + streams, one file each
 const STREAM_TYPES = "time,heartrate,distance,altitude,velocity_smooth,latlng";
 const SYNC_SECRET_PATH = path.join(__dirname, "sync-secret.txt"); // never committed — shared with the notify-push Edge Function
@@ -165,6 +165,15 @@ function normalizeStreams(raw) {
   };
 }
 
+// What Intervals.icu says about the run's heart-rate source (chest strap or wrist): the plain fields whose name
+// mentions heart rate, RR/HRV, sensors or the device. Saved with the run's streams, never printed (public CI log).
+function hrMeta(full) {
+  const out = {};
+  for (const [k, v] of Object.entries(full || {}))
+    if (/hr|heart|rr|dfa|strap|sensor|device|source/i.test(k) && v !== null && typeof v !== "object") out[k] = typeof v === "string" ? v.slice(0, 60) : v;
+  return out;
+}
+
 async function fetchDetail(apiKey, activityId) {
   const [full, streamsRaw] = await Promise.all([
     call(apiKey, `/activity/${activityId}?intervals=true`),
@@ -172,6 +181,7 @@ async function fetchDetail(apiKey, activityId) {
   ]);
   const laps = Array.isArray(full.icu_intervals) ? full.icu_intervals.map(normalizeLap) : [];
   const streams = streamsRaw ? normalizeStreams(streamsRaw) : null;
+  if (streams) streams.hrMeta = hrMeta(full);
   return { activityId, laps, streams };
 }
 
@@ -372,6 +382,11 @@ async function fetchAll(cfg) {
   // Profile numbers (supabase/runner_stats.sql). Same rule: never allowed to fail the sync.
   try { await require("./stats").saveStats(); }
   catch (e) { console.error(`Profile stats skipped (${e.message}) — has supabase/runner_stats.sql been run?`); }
+  // Monthly heart-rate thresholds (supabase/hr_thresholds.sql, hr-thresholds.js). Never allowed to fail the sync.
+  try {
+    const maxHr = Object.fromEntries((require("./stats").buildRows().fitness || []).map(r => [r.ownerId, r.maxHR]));
+    await require("./hr-thresholds").saveThresholds(athletes.map(a => String(a.id)).filter(id => id !== "0"), { maxHrOf: id => maxHr[id] || null });
+  } catch (e) { console.error(`Heart-rate thresholds skipped (${e.message.slice(0, 120)}) — has supabase/hr_thresholds.sql been run?`); }
   if (newRuns.length) await notifyNewRuns(newRuns);
   // Save any new personal records (supabase/records.sql). Never lets a missing table or a hiccup fail the sync.
   try { await require("./records").updateRecords(); }
@@ -422,4 +437,4 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { normalize, normalizeLap, normalizeStreams, keepActivity };
+module.exports = { normalize, normalizeLap, normalizeStreams, keepActivity, hrMeta };

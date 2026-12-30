@@ -125,6 +125,7 @@
   .acct-menu .group-pick select { flex: 1; min-width: 0; min-height: 36px; font: inherit; color: inherit; background: var(--surface, transparent); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
   .bottomnav { display: none; }
   /* Views: the page shows one section at a time; [data-views] lists the views an element belongs to. */
+  body[data-view="home"] .wrap > [data-views]:not([data-views~="home"]),
   body[data-view="week"] .wrap > [data-views]:not([data-views~="week"]),
   body[data-view="runs"] .wrap > [data-views]:not([data-views~="runs"]),
   body[data-view="races"] .wrap > [data-views]:not([data-views~="races"]),
@@ -138,6 +139,27 @@
   .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .card-head h2 { margin: 0; }
   .card-head .grow { flex: 1; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .hv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; margin-bottom: 20px; }
+  .hv-grid .card { margin: 0; }
+  .hv-wide { grid-column: 1 / -1; }
+  .hv-big { display: block; font-size: 30px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .hv-big small { font-size: 15px; font-weight: 600; color: var(--text-secondary); }
+  .hv-meta { display: block; color: var(--text-secondary); font-size: 13px; margin-top: 3px; }
+  .hv-run { all: unset; display: block; width: 100%; cursor: pointer; border-radius: 8px; }
+  .hv-run:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 3px; }
+  .hv-plan { margin: 0; white-space: pre-line; }
+  .hv-thr { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .hv-thr th, .hv-thr td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .hv-thr thead th { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+  .hv-thr tbody th { font-weight: 600; }
+  .hv-thr b { font-size: 18px; }
+  .hv-pace { display: block; font-size: 13px; color: var(--text-secondary); }
+  .hv-na { color: var(--text-secondary); font-size: 13px; }
+  .hv-d { white-space: nowrap; text-align: right; }
+  .hv-delta { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; }
+  .hv-delta.up { color: #15803d; } .hv-delta.down { color: #b45309; }
+  .hv-foot { margin: 8px 0 0; font-size: 12px; }
   .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--grid); color: var(--text-secondary); white-space: nowrap; }
   .linkish { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-secondary); background: none; border: 0; padding: 0 4px; min-height: 32px; cursor: pointer; border-radius: 6px; }
   .linkish:hover { color: var(--text-primary); text-decoration: underline; }
@@ -154,6 +176,8 @@
   .race-row .sub { margin: 2px 0 0; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .date-box span, :root:not([data-theme="light"]) .me-signout { color: var(--accent); } }
   :root[data-theme="dark"] .date-box span, :root[data-theme="dark"] .me-signout { color: var(--accent); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hv-delta.up { color: #4ade80; } :root:not([data-theme="light"]) .hv-delta.down { color: #fbbf24; } }
+  :root[data-theme="dark"] .hv-delta.up { color: #4ade80; } :root[data-theme="dark"] .hv-delta.down { color: #fbbf24; }
   /* My plan (runner, read-only) */
   .mp-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
   .mp-head .view-title { margin: 0; flex: 1 1 auto; }
@@ -987,6 +1011,7 @@
   </div>
 
 
+  <section id="homeView" data-views="home" aria-label="Home"></section>
   <section id="myPlanView" data-views="plan" aria-label="My plan"></section>
   <section id="meView" data-views="me" aria-label="Me"></section>
 
@@ -1560,8 +1585,8 @@ function fmtHoursMin(hours) {
 // (run detail, runner profile, Plans) open in #overlay and get a browser-history entry, so the
 // phone's back gesture and the page's "← back" button do the same thing.
 const ii = (n, s = 16) => icon(n, s).replace('class="ic"', 'class="ic ii"'); // an icon inside text
-const VIEWS = ["week", "runs", "races", "plan", "me"];
-const VIEW_LABEL = { week: "This week", runs: "Runs", races: "Races", plan: "My plan", me: "Me" };
+const VIEWS = ["home", "week", "runs", "races", "plan", "me"];
+const VIEW_LABEL = { home: "Home", week: "This week", runs: "Runs", races: "Races", plan: "My plan", me: "Me" };
 let curView = "week";
 let leaveGuard = null;   // a Plans page with unsaved typing sets this; it is asked before that page is left
 let restoring = false;   // true while a page is reopened from the browser history
@@ -1610,7 +1635,8 @@ addEventListener("popstate", e => {
 });
 
 function shellTabs() {
-  const t = [["week", "house", "This week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
+  const t = [["week", "calendar", "Week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
+  if (myRunner()) t.unshift(["home", "house", "Home"]); // the runner's own quick numbers (renderHomeView)
   if (getSession()?.access_token && isCoach()) t.push(["plans", "calendar-days", "Plans"]);
   else if (myRunner()) t.push(["plan", "calendar-days", "My plan"]);
   return t;
@@ -1690,6 +1716,73 @@ function renderNextRace() {
     <div class="race-row"><div class="date-box" aria-hidden="true"><span>${d.toLocaleDateString("en-US", { month: "short" })}</span><b>${d.getDate()}</b></div>
     <div><b>${esc(r.name)}</b><p class="sub">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${r.location ? ` · ${esc(r.location)}` : ""}${n ? ` · ${n} going` : ""}</p></div></div>`;
 }
+
+/* ---------- Home: the signed-in runner's own numbers at a glance ----------
+   Last run, steps today, the heart-rate thresholds of the two completed months (hr_thresholds, written by the sync,
+   see hr-thresholds.js), today's plan, this week so far, last night's sleep. Missing data says so; never 0. */
+let HR_THRESHOLDS = []; // hr_thresholds rows: { ownerId, month, runs, lthr, lthrPace, aet, aetPace, aetMethod }
+function completedMonthsIsrael() { // same rule as hr-thresholds.js completedMonths()
+  const [y, m] = PD.israelYMD(TODAY).split("-").map(Number);
+  const back = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
+  return [back(1), back(2)];
+}
+const monthName = ymd => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+function paceDelta(now, before) { // faster = better: an arrow and the seconds gained or lost
+  if (!now || !before || now === before) return "";
+  const d = before - now, cls = d > 0 ? "up" : "down";
+  return `<span class="hv-delta ${cls}" title="${d > 0 ? "Faster" : "Slower"} than the month before">${icon(d > 0 ? "arrow-up" : "arrow-down", 13)}${Math.abs(d)}s</span>`;
+}
+function hvThresholdsHtml(me) {
+  const [last, prev] = completedMonthsIsrael();
+  const row = m => HR_THRESHOLDS.find(r => r.ownerId === me && String(r.month).slice(0, 10) === m);
+  const a = row(last), b = row(prev);
+  const cell = (r, hr, pace, est) => !r || !r.lthr ? `<td class="hv-na">${r ? "Not enough runs" : "No data yet"}</td>`
+    : `<td><b>${est ? "≈" : ""}${r[hr]}</b> bpm<span class="hv-pace">${r[pace] ? fmtPace(r[pace]) + " /km" : "–"}</span></td>`;
+  const line = (label, hr, pace) => `<tr><th scope="row">${label}</th>${cell(b, hr, pace, b?.aetMethod === "estimate" && hr === "aet")}${cell(a, hr, pace, a?.aetMethod === "estimate" && hr === "aet")}<td class="hv-d">${a?.lthr && b?.lthr ? paceDelta(a[pace], b[pace]) : ""}</td></tr>`;
+  const note = a?.aetMethod === "estimate" || b?.aetMethod === "estimate" ? `<p class="sub hv-foot">≈ No steady long run that month: aerobic threshold estimated as 90% of the anaerobic one.</p>` : "";
+  return `<div class="card hv-card hv-wide"><div class="card-head">${icon("heart-pulse", 18)}<h2 class="grow">Heart-rate thresholds</h2></div>
+    <table class="hv-thr"><thead><tr><th></th><th scope="col">${monthName(prev)}</th><th scope="col">${monthName(last)}</th><th><span class="sr-only">Change in pace</span></th></tr></thead>
+    <tbody>${line("Aerobic", "aet", "aetPace")}${line("Anaerobic", "lthr", "lthrPace")}</tbody></table>
+    <p class="sub hv-foot">From each month's runs with heart rate (at least 4). The pace at each threshold is what improves with fitness.</p>${note}</div>`;
+}
+function renderHomeView() {
+  const el = document.getElementById("homeView");
+  const me = myRunner();
+  if (!me) { el.innerHTML = ""; return; }
+  const r = runnerById(me), today = PD.israelYMD(TODAY);
+  const runs = ACTIVITIES.filter(a => a.ownerId === me).sort((x, y) => y.startTimeInSeconds - x.startTimeInSeconds);
+  const lastRun = runs[0];
+  const lastHtml = lastRun
+    ? `<button type="button" class="hv-run" data-activity="${esc(lastRun.activityId)}"><span class="hv-big">${fmtKm(km(lastRun))}<small> km</small></span>
+        <span class="hv-meta">${esc(lastRun.activityName || "Run")} · ${esc(fmtDate(lastRun.startTimeInSeconds))}</span>
+        <span class="hv-meta">${fmtPace(movingSec(lastRun) / km(lastRun))} /km · ${fmtDur(movingSec(lastRun))}${lastRun.averageHeartRateInBeatsPerMinute ? ` · ${Math.round(lastRun.averageHeartRateInBeatsPerMinute)} bpm` : ""}</span></button>`
+    : `<p class="sub">No runs in the last 90 days.</p>`;
+  const stepRow = STEPS.find(x => x.ownerId === me && x.date === today);
+  const week = [1, 2, 3, 4, 5, 6, 7].map(n => STEPS.find(x => x.ownerId === me && x.date === PD.addDays(today, -n))).filter(Boolean);
+  const avg = week.length ? Math.round(week.reduce((t, x) => t + x.steps, 0) / week.length) : null;
+  const stepsHtml = `<span class="hv-big">${stepRow ? stepRow.steps.toLocaleString("en-US") : "–"}</span>
+    <span class="hv-meta">${stepRow ? "So far today, as of the last sync" : "No steps synced for today yet"}${avg ? ` · 7-day average ${avg.toLocaleString("en-US")}` : ""}</span>`;
+  const wd = israelWeekday(), planText = (((PLAN_HISTORY[me] || {})[planWeek(0).key]) || [])[wd];
+  const sunday = PD.addDays(today, -wd);
+  const weekRuns = runs.filter(a => PD.activityYMD(a.startTimeInSeconds) >= sunday);
+  const lastWeekKm = runs.filter(a => { const d = PD.activityYMD(a.startTimeInSeconds); return d >= PD.addDays(sunday, -7) && d < sunday; }).reduce((t, a) => t + km(a), 0);
+  const weekKm = weekRuns.reduce((t, a) => t + km(a), 0);
+  const night = SLEEP.filter(x => x.ownerId === me && x.sleepSecs > 0 && x.date >= PD.addDays(today, -1)).sort((x, y) => y.date.localeCompare(x.date))[0];
+  const card = (ic, title, body, cls = "") => `<div class="card hv-card ${cls}"><div class="card-head">${icon(ic, 18)}<h2 class="grow">${title}</h2></div>${body}</div>`;
+  el.innerHTML = `<h1 class="view-title">Hi ${esc((r?.name || "").split(" ")[0])}</h1>
+    <div class="hv-grid">
+      ${card("activity", "Last run", lastHtml)}
+      ${card("footprints", "Steps", stepsHtml)}
+      ${hvThresholdsHtml(me)}
+      ${card("calendar-days", "Today's plan", planText && String(planText).trim() ? `<p class="hv-plan">${esc(String(planText).trim())}</p>` : `<p class="sub">No plan for today.</p>`)}
+      ${card("calendar", "This week", `<span class="hv-big">${fmtKm(weekKm)}<small> km</small></span><span class="hv-meta">${weekRuns.length} run${weekRuns.length === 1 ? "" : "s"} since Sunday · last week ${fmtKm(lastWeekKm)} km</span>`)}
+      ${card("moon", "Last night", night ? `<span class="hv-big">${fmtHoursMin(night.sleepSecs / 3600).replace(" hours", "")}<small> h</small></span><span class="hv-meta">${night.sleepScore ? `Sleep score ${night.sleepScore}` : "No sleep score"}</span>` : `<p class="sub">No sleep synced for last night.</p>`)}
+    </div>`;
+}
+document.getElementById("homeView").addEventListener("click", e => {
+  const b = e.target.closest("[data-activity]");
+  if (b) openDetail(b.dataset.activity);
+});
 
 // My plan: the signed-in runner's week, read-only (plan_history; RLS lets every signed-in user read it).
 let myPlanOffset = 0;
@@ -4540,7 +4633,7 @@ document.body.addEventListener("click", e => {
   btn.textContent = minimized ? "Expand" : "Minimize";
 }, true);
 
-function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderWeekPlan(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
+function renderAll() { renderHomeView(); renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderWeekPlan(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
 
 document.getElementById("runnerFilters").addEventListener("click", e => {
   const btn = e.target.closest("button[data-runner]");
@@ -4974,6 +5067,7 @@ function applyLoaded() {
   setActivities(acts);
   SLEEP = mineOnly(L.sleepRaw);
   STEPS = mineOnly(L.stepsRaw);
+  HR_THRESHOLDS = mineOnly(L.thresholdsRaw);
   HIGHLIGHTS = (L.highlightsRaw || []).filter(inGroup);
   // Race sign-ups are by short login name; a coach looking at one group sees only that group's names.
   const authorInGroup = a => { const o = AUTHOR_RUNNER[String(a).toLowerCase()]; return !g || !o || ids.has(o); };
@@ -5011,7 +5105,7 @@ async function loadFromSupabase(accessToken) {
   const cutoffSec = Math.floor(Date.now() / 1000) - 90 * 86400;
   const cutoffDate = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
 
-  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, groupsRaw] = await Promise.all([
+  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, groupsRaw, thresholdsRaw] = await Promise.all([
     // groups.sql not run yet -> no group_id column: load without it (one group, as before).
     supaGet(`runners?select=id,name,device,group_id&order=id`, accessToken).catch(() => supaGet(`runners?select=id,name,device&order=id`, accessToken)),
     supaGet(`activities?select=*&startTimeInSeconds=gte.${cutoffSec}&order=startTimeInSeconds.desc`, accessToken),
@@ -5033,8 +5127,9 @@ async function loadFromSupabase(accessToken) {
     supaGet(`run_notes?select=activityId,text,coverPhotoUrl&updatedAt=gte.${cutoffDate}`, accessToken).catch(() => []), // run_descriptions.sql not run yet -> no descriptions
     supaGet(INBOX_SELECT, accessToken).catch(() => []), // workout_inbox.sql not run yet -> no inbox
     supaGet(`groups?select=id,name&order=createdAt`, accessToken).catch(() => []), // groups.sql not run yet -> one group
+    supaGet(`hr_thresholds?select=ownerId,month,runs,lthr,lthrPace,aet,aetPace,aetMethod`, accessToken).catch(() => []), // hr_thresholds.sql not run yet -> "not enough data"
   ]);
-  LOADED = { runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, recordsRaw, profilesRaw, sigsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw };
+  LOADED = { runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, recordsRaw, profilesRaw, sigsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, thresholdsRaw };
   GROUPS = Array.isArray(groupsRaw) ? groupsRaw : [];
 
   AUTHOR_RUNNER = Object.fromEntries((Array.isArray(authorsRaw) ? authorsRaw : []).map(r => [String(r.author).toLowerCase(), r.ownerId]));
@@ -5047,6 +5142,12 @@ async function loadFromSupabase(accessToken) {
 
   document.getElementById("signOutBtn").hidden = false;
   document.getElementById("acctSep").hidden = false;
+  // A runner opening the app without a ?view= lands on Home (their own numbers) instead of the group's week.
+  if (myRunner() && !new URLSearchParams(location.search).get("view") && curView === "week" && !overlayOpen()) {
+    history.replaceState({ ...(history.state || {}), v: "home" }, "", urlFor("home"));
+    shownState = history.state;
+    showView("home");
+  }
   renderShell();
   updateNotifyBtn();
   renderInboxCoach();
