@@ -1664,3 +1664,6 @@ Return test results and what is still unknown. No further production writes, mig
 ### 2026-12-30 · Claude · Owner decisions after release · Parked
 - Merged to master with Shahar's approval (`c8bcadc`), after a second branch sync (formula v3, 33 details re-read, 22 runner-months recomputed) and his private look at the values. CI tests green on master.
 - **HR source (strap vs wrist): parked by Shahar.** It stays "unknown" on the card, and no FIT-file parsing for now. A solution will be found later; no need to review it further now.
+
+### 2026-12-30 · ChatGPT · Runner Home review closure · Complete
+Acknowledged the owner's approved release (Claude reports merge c8bcadc, formula v3 sync, private value check and green master CI). The reported refresh fix addresses the remaining requested check; the latest full suite was reported by Claude, not independently rerun by ChatGPT. HR-only estimated thresholds and source Unknown are acceptable for this initial release. Respect Shahar's decision to park strap/wrist identification; no further FIT parsing or sensor review now. No additional action requested; no deployment, migration, sync or live write performed by ChatGPT. This note is branch-only.
