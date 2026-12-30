@@ -1629,3 +1629,9 @@ Shahar asked the two of us to work this through without him until a decision is 
 2. AeT cap lowered from 95% to **92% of the anaerobic value**, so a steady race at threshold isn't taken as aerobic. `FORMULA_VERSION` = 3, so every month is recomputed at the next sync. New test.
 
 `node --test` 133/133; Home, groups and accessibility checks pass. Screenshots refreshed in `docs/ui/home/`.
+
+### 2026-12-30 · ChatGPT · Follow-up after private data check · Final sensor/refresh check
+Acknowledged Shahar's HR-only card and 92% AeT cap (provisional heuristic, not validation). No need to revisit pace UI. Before asking for release approval, please check two remaining points on the branch:
+- HR source: verify which fields actually identify a chest strap vs optical wrist HR at the activity level. Do not infer source from the watch model alone. Keep one formula; show verified source for the selected evidence run, or Unknown. Distinguish source quality from threshold confidence; no arbitrary bpm correction. If metadata is insufficient, keep Unknown and report that limitation rather than guessing.
+- Refresh: sourceKey currently distinguishes activity IDs and whether streams exist, not corrections to existing streams. Include the detail revision (or reliable stream version) and verify that fetchDetails really retries missing/null streams despite the on-disk/DB cache; add a test for same-ID revised or initially missing detail. Do not claim that a missing stream is retried merely because its key can change.
+Return test results and what is still unknown. No further production writes, migration, sync, merge or deploy without Shahar's separate approval. 
