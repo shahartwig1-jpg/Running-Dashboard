@@ -187,7 +187,6 @@
     .hv-thr tbody th { grid-column: 1 / -1; padding-bottom: 0; }
     .hv-thr tbody th .hv-pace { display: inline; margin-left: 6px; }
   }
-  .hv-cmp { display: flex; align-items: center; gap: 2px; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
   .hv-ev { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
   .hv-how { margin-top: 6px; font-size: 12px; }
   .hv-how summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; min-height: 24px; }
@@ -1771,32 +1770,25 @@ function hvThresholdsHtml(me) {
   const shortDay = ymd => ymd ? new Date(String(ymd).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
   // Is this month's value sound enough to compare? Anaerobic: a hard enough effort with max HR known.
   // Aerobic: observed from a steady run (an estimate never is). Rows from before these fields count as not sound.
-  const sound = (r, hr) => has(r) && (hr === "lthr" ? r.lthrConfidence === "ok" : r.aetMethod === "decoupling");
   const tags = (r, hr) => hr === "aet" && r.aetMethod === "estimate" ? `<span class="hv-tag">Rough estimate</span>`
-    : hr === "lthr" && r.lthrConfidence !== "ok" ? `<span class="hv-tag">Low confidence</span>` : "";
+    : r[hr + "Confidence"] !== "ok" ? `<span class="hv-tag">Low confidence</span>` : "";
   const evidence = (r, hr) => hr === "aet" ? (r.aetDate ? `${shortDay(r.aetDate)} run` : "90% of anaerobic")
     : [r.lthrDate ? `${shortDay(r.lthrDate)} run` : "", r.lthrReason === "low_effort" ? "no hard effort" : r.lthrReason === "no_max_hr" ? "max HR not set" : ""].filter(Boolean).join(" · ");
   const cell = (r, hr, pace) => !has(r) ? `<td class="hv-na">${r ? `Not enough evidence<span class="hv-pace">${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate</span>` : "No data yet"}</td>`
-    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-pace">${r[pace] ? fmtPace(r[pace]) + " /km" : "pace –"}</span><span class="hv-ev">${esc(evidence(r, hr))}</span></td>`;
-  const change = (hr, pace) => {
-    if (!has(a) || !has(b)) return "";
-    // Compared only when both months are sound and their paces were found the same way.
-    if (!sound(a, hr) || !sound(b, hr) || !a[pace] || !b[pace] || a[pace + "Method"] !== b[pace + "Method"]) return `<span class="hv-cmp">Not comparable</span>`;
-    const d = b[pace] - a[pace];
-    if (!d) return `<span class="hv-cmp">Same pace</span>`;
-    return `<span class="hv-cmp">${icon(d > 0 ? "arrow-up" : "arrow-down", 12)}${Math.abs(d)} s ${d > 0 ? "faster" : "slower"}</span>`;
-  };
-  const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace)}${cell(a, hr, pace).replace(/<\/td>$/, change(hr, pace) + "</td>")}</tr>`;
+    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-pace">${!r[pace] ? "pace –" : fmtPace(r[pace]) + " /km" + (r[pace + "Method"] === "observed" ? " · that effort" : "")}</span><span class="hv-ev">${esc(evidence(r, hr))}</span></td>`;
+  // Values side by side only: no "faster"/"slower". A pace at a slightly different heart rate, on another course,
+  // in other weather or from another sensor isn't a like-for-like test, so the app makes no fitness claim.
+  const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace)}${cell(a, hr, pace)}</tr>`;
   const runsLine = [b, a].map((r, i) => `${monthName(i ? last : prev)}: ${r ? `${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate` : "no data"}`).join(" · ");
-  return `<div class="card hv-card hv-wide" id="hvThresholds"><div class="card-head">${icon("heart-pulse", 18)}<h2 class="grow">Thresholds</h2></div>
+  return `<div class="card hv-card hv-wide" id="hvThresholds"><div class="card-head">${icon("heart-pulse", 18)}<h2 class="grow">Estimated thresholds</h2></div>
     <table class="hv-thr"><thead><tr><th><span class="sr-only">Threshold</span></th><th scope="col">${monthName(prev, "short")}</th><th scope="col">${monthName(last, "short")}</th></tr></thead>
-    <tbody>${line("Aerobic", "Steady run, pace held", "aet", "aetPace")}${line("Anaerobic", "Best 20 min of training", "lthr", "lthrPace")}</tbody></table>
+    <tbody>${line("Aerobic", "Steady run, pace held", "aet", "aetPace")}${line("Anaerobic", "Highest 20-min heart rate", "lthr", "lthrPace")}</tbody></table>
     <p class="sub hv-foot">${esc(runsLine)}. Heart-rate source (chest strap or wrist): unknown.</p>
-    <details class="hv-how"><summary>How these are worked out</summary><p class="sub">These come from your training, not a lab or field test.
-    <b>Anaerobic</b>: your hardest 20 continuous minutes of the month. It counts as reliable only when that effort reached 88% of your max heart rate (set in Intervals.icu); otherwise it's marked low confidence, because an easy month reads low without you losing fitness.
-    <b>Aerobic</b>: your hardest steady run of 40+ minutes in which heart rate held against pace (drift under 5%). With no such run it's a rough estimate, 90% of the anaerobic value.
-    <b>Pace</b>: read from all your steady running that month, only within the heart rates you actually ran; otherwise the pace of that run itself.
-    Months are compared only when both are reliable and measured the same way.</p></details></div>`;
+    <details class="hv-how"><summary>How these are estimated</summary><p class="sub">Estimated from your training, not measured in a lab or a field test.
+    <b>Anaerobic</b>: your highest 20-minute average heart rate of the month. It's marked low confidence unless that effort reached 88% of your max heart rate (set in Intervals.icu), because a month of easy running gives a low number without any loss of fitness.
+    <b>Aerobic</b>: your highest steady run of 40+ minutes in which heart rate held against pace (drift within 5%). With no such run it's a rough estimate, 90% of the anaerobic value.
+    <b>Pace</b>: read from your steady running that month, only within the heart rates you actually ran; otherwise the average pace of that effort, which for intervals isn't a sustained pace.
+    The two months are shown side by side, not compared: heart rate, course, weather and sensor all differ between runs.</p></details></div>`;
 }
 // Seven days ending today, Israel time. A day the sync hasn't covered is "no data" (an outline), not 0.
 function hvWeekChartHtml(me, today) {
@@ -1844,6 +1836,7 @@ function renderHomeView() {
   const stepRow = STEPS.find(x => x.ownerId === me && x.date === today);
   const week = [1, 2, 3, 4, 5, 6, 7].map(n => STEPS.find(x => x.ownerId === me && x.date === PD.addDays(today, -n))).filter(Boolean);
   const avg = week.length ? Math.round(week.reduce((t, x) => t + x.steps, 0) / week.length) : null;
+  const avgLabel = avg ? `${week.length === 7 ? "7-day average" : `Average of ${week.length} day${week.length > 1 ? "s" : ""}`} ${avg.toLocaleString("en-US")}` : "";
   const night = SLEEP.filter(x => x.ownerId === me && x.sleepSecs > 0 && x.date >= PD.addDays(today, -1)).sort((x, y) => y.date.localeCompare(x.date))[0];
   const small = (ic, title, body) => `<div class="card hv-card hv-small"><div class="card-head">${icon(ic, 16)}<h2 class="grow">${title}</h2></div>${body}</div>`;
   const dateLine = new Date(today + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -1853,7 +1846,7 @@ function renderHomeView() {
         <div class="hv-list">${planned}${done || noneYet}</div>${lastLink}</div>
       ${hvWeekChartHtml(me, today)}
       ${hvThresholdsHtml(me)}
-      ${small("footprints", "Steps today", stepRow ? `<span class="hv-big">${stepRow.steps.toLocaleString("en-US")}</span><span class="hv-meta">${avg ? `7-day average ${avg.toLocaleString("en-US")}` : "No 7-day average yet"}</span>` : `<span class="hv-big">–</span><span class="hv-meta">${avg ? `No steps synced for today yet · 7-day average ${avg.toLocaleString("en-US")}` : "No step data"}</span>`)}
+      ${small("footprints", "Steps today", stepRow ? `<span class="hv-big">${stepRow.steps.toLocaleString("en-US")}</span><span class="hv-meta">${avg ? avgLabel : "No earlier days yet"}</span>` : `<span class="hv-big">–</span><span class="hv-meta">${avg ? `No steps synced for today yet · ${avgLabel}` : "No step data"}</span>`)}
       ${small("moon", "Last night", night ? `<span class="hv-big">${fmtHoursMin(night.sleepSecs / 3600).replace(" hours", "")}<small> h</small></span><span class="hv-meta">Sleep</span>` : `<span class="hv-big">–</span><span class="hv-meta">No sleep synced for last night</span>`)}
     </div>`;
 }
@@ -1861,7 +1854,7 @@ document.getElementById("homeView").addEventListener("click", e => {
   const b = e.target.closest("[data-activity]");
   if (b) { openDetail(b.dataset.activity); return; }
   const g = e.target.closest("[data-go]");
-  if (g) go(g.dataset.go);
+  if (g) { if (g.dataset.go === "plan") { myPlanOffset = 0; renderMyPlan(); } go(g.dataset.go); } // today's plan: the current week
 });
 
 // My plan: the signed-in runner's week, read-only (plan_history; RLS lets every signed-in user read it).

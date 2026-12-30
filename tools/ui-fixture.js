@@ -86,9 +86,9 @@ function fixture(now = new Date()) {
   const monthBack = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
   const hr_thresholds = [
     { ownerId: "r1", month: monthBack(1), runs: 14, lthr: 171, lthrPace: 247, lthrPaceMethod: "fit", lthrDate: monthBack(1).slice(0, 8) + "12", lthrConfidence: "ok", lthrReason: null,
-      aet: 152, aetPace: 298, aetPaceMethod: "fit", aetDate: monthBack(1).slice(0, 8) + "21", aetMethod: "decoupling" },
+      aet: 152, aetPace: 298, aetPaceMethod: "fit", aetDate: monthBack(1).slice(0, 8) + "21", aetMethod: "decoupling", aetConfidence: "ok" },
     { ownerId: "r1", month: monthBack(2), runs: 12, lthr: 170, lthrPace: 254, lthrPaceMethod: "fit", lthrDate: monthBack(2).slice(0, 8) + "08", lthrConfidence: "ok", lthrReason: null,
-      aet: 150, aetPace: 309, aetPaceMethod: null, aetDate: null, aetMethod: "estimate" },
+      aet: 150, aetPace: null, aetPaceMethod: null, aetDate: null, aetMethod: "estimate", aetConfidence: "low" },
     { ownerId: "r2", month: monthBack(1), runs: 3, lthr: null, lthrPace: null, aet: null, aetPace: null, aetMethod: null },
   ];
   return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox, daily_steps, hr_thresholds };
@@ -105,7 +105,12 @@ async function installFixture(ctx, { role = "coach", now, groups = false, home =
   if (home === "busy") F.activities.unshift({ activityId: "fstr", ownerId: "r1", activityName: "Gym: legs and core", activityType: "WeightTraining",
     startTimeInSeconds: todayStart + 17 * 3600, distanceInMeters: 0, durationInSeconds: 2700, movingSeconds: 2700, hidden: false });
   // "lowconf": last month had no hard effort (anaerobic low confidence), so nothing is compared.
-  if (home === "lowconf") Object.assign(F.hr_thresholds[0], { lthr: 158, lthrPace: 281, lthrPaceMethod: "observed", lthrConfidence: "low", lthrReason: "low_effort" });
+  // It also has only 3 earlier days of steps ("Average of 3 days").
+  if (home === "lowconf") {
+    Object.assign(F.hr_thresholds[0], { lthr: 158, lthrPace: 281, lthrPaceMethod: "observed", lthrConfidence: "low", lthrReason: "low_effort", aetConfidence: "low" });
+    const r1Days = F.daily_steps.filter(x => x.ownerId === "r1").map(x => x.date).sort().reverse().slice(0, 4); // today + 3 days
+    F.daily_steps = F.daily_steps.filter(x => x.ownerId !== "r1" || r1Days.includes(x.date));
+  }
   if (home === "empty") {
     F.activities = F.activities.filter(a => !(a.ownerId === "r1" && a.startTimeInSeconds >= todayStart - 2 * 3600));
     F.plan_history = F.plan_history.filter(p => p.ownerId !== "r1");

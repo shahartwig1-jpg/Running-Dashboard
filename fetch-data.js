@@ -382,11 +382,6 @@ async function fetchAll(cfg) {
   // Profile numbers (supabase/runner_stats.sql). Same rule: never allowed to fail the sync.
   try { await require("./stats").saveStats(); }
   catch (e) { console.error(`Profile stats skipped (${e.message}) — has supabase/runner_stats.sql been run?`); }
-  // Monthly heart-rate thresholds (supabase/hr_thresholds.sql, hr-thresholds.js). Never allowed to fail the sync.
-  try {
-    const maxHr = Object.fromEntries((require("./stats").buildRows().fitness || []).map(r => [r.ownerId, r.maxHR]));
-    await require("./hr-thresholds").saveThresholds(athletes.map(a => String(a.id)).filter(id => id !== "0"), { maxHrOf: id => maxHr[id] || null });
-  } catch (e) { console.error(`Heart-rate thresholds skipped (${e.message.slice(0, 120)}) — has supabase/hr_thresholds.sql been run?`); }
   if (newRuns.length) await notifyNewRuns(newRuns);
   // Save any new personal records (supabase/records.sql). Never lets a missing table or a hiccup fail the sync.
   try { await require("./records").updateRecords(); }
@@ -413,6 +408,12 @@ async function fetchAll(cfg) {
     ` (+ ${sleep.length} night(s) of sleep data, ${planHistoryRows.length} plan-history row(s) total)`);
 
   await fetchDetails(activities, ownerId => keyByAthlete[ownerId]);
+  // Monthly heart-rate thresholds (supabase/hr_thresholds.sql, hr-thresholds.js), after the new runs' streams are
+  // stored so they count this time. Never allowed to fail the sync.
+  try {
+    const maxHr = Object.fromEntries((require("./stats").buildRows().fitness || []).map(r => [r.ownerId, r.maxHR]));
+    await require("./hr-thresholds").saveThresholds(athletes.map(a => String(a.id)).filter(id => id !== "0"), { maxHrOf: id => maxHr[id] || null });
+  } catch (e) { console.error(`Heart-rate thresholds skipped (${e.message.slice(0, 120)}) — has supabase/hr_thresholds.sql been run?`); }
   console.log("Refresh the dashboard to see them.");
 }
 

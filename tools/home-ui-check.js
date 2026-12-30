@@ -23,12 +23,21 @@ const OUT = process.argv[2];
     const { ctx, p, errors } = await open(vp, { home: "busy" }, theme);
     const tag = `busy ${vp.width}px ${theme}`, text = await p.textContent("#homeView");
     check(new URL(p.url()).searchParams.get("view") === "home", `${tag}: lands on Home`);
-    for (const t of ["Today", "Planned", "Completed", "Gym: legs and core", "Running, last 7 days", "Thresholds", "Steps today", "Last night"]) check(text.includes(t), `${tag}: shows "${t}"`);
+    for (const t of ["Today", "Planned", "Completed", "Gym: legs and core", "Running, last 7 days", "Estimated thresholds", "Steps today", "7-day average", "Last night"]) check(text.includes(t), `${tag}: shows "${t}"`);
     check(await p.$$eval("#homeView .hv-label.done", x => x.length) === 2, `${tag}: two completed activities today (run + gym)`);
     check(await p.$$eval(".hv-bar", x => x.length) === 7 && await p.$$eval(".hv-bar.today", x => x.length) === 1, `${tag}: 7 bars, today highlighted`);
-    check(/Not comparable/.test(text) && /7 s faster/.test(text) && /Rough estimate/.test(text) && /run/.test(text), `${tag}: estimate labelled and not compared; sound months compared; evidence dates shown`);
+    check(/Rough estimate/.test(text) && /\w{3} \d+ run/.test(text), `${tag}: estimate labelled, evidence dates shown`);
+    check(!/faster|slower|comparable|improv|declin/i.test(text) && !(await p.$("#hvThresholds .lucide-arrow-up, #hvThresholds .lucide-arrow-down, #hvThresholds svg[data-icon^=arrow]")), `${tag}: no fitness direction claimed`);
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${tag}: no sideways scrolling`);
     await shot(p, `home-busy-${vp.width}-${theme}`);
+    if (vp.width === 390 && theme === "dark") {
+      // After paging My plan back a week, "Planned" on Home still opens this week.
+      await p.evaluate(() => go("plan")); await p.waitForTimeout(200);
+      await p.click('[data-mp="-1"]'); await p.waitForTimeout(200);
+      await p.evaluate(() => go("home")); await p.waitForTimeout(300);
+      await p.click('#homeView [data-go="plan"]'); await p.waitForTimeout(400);
+      check(new URL(p.url()).searchParams.get("view") === "plan" && await p.evaluate(() => myPlanOffset === 0), `${tag}: Today's plan opens the current week`);
+    }
     if (vp.width === 390 && theme === "light") {
       await p.click('#homeView [data-activity="fstr"]'); await p.waitForTimeout(600);
       check(await p.evaluate(() => document.getElementById("overlay").style.display === "block"), `${tag}: a completed activity opens its page`);
@@ -40,7 +49,9 @@ const OUT = process.argv[2];
     const { ctx, p, errors } = await open(vp, { home: "lowconf" }, "light");
     const t = await p.textContent("#hvThresholds"), tag = `low confidence ${vp.width}px`;
     check(/Low confidence/.test(t) && /no hard effort/.test(t), `${tag}: low-effort month labelled with its reason`);
-    check(!/ s (faster|slower)/.test(t) && (t.match(/Not comparable/g) || []).length === 2, `${tag}: no arrows, both rows "Not comparable"`);
+    check(!/faster|slower|comparable/i.test(t), `${tag}: no fitness direction claimed`);
+    check(/that effort/.test(t), `${tag}: a pace from the effort itself says so`);
+    check(/Average of 3 days/.test(await p.textContent("#homeView")), `${tag}: steps average names the days it has`);
     check(/Rough estimate/.test(t) && /90% of anaerobic/.test(t), `${tag}: the estimate is labelled as a rough estimate`);
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${tag}: no sideways scrolling`);
     await shot(p, `home-lowconf-${vp.width}-light`);
@@ -51,7 +62,7 @@ const OUT = process.argv[2];
     const { ctx, p, errors } = await open({ width: 390, height: 844 }, { home: "empty" }, "light");
     const text = await p.textContent("#homeView");
     for (const t of ["No plan for today", "Nothing recorded yet today", "No data yet", "No step data", "No sleep synced for last night", "Last run:"]) check(text.includes(t), `empty 390px: shows "${t}"`);
-    check(!/ s (faster|slower)/.test(text), "empty 390px: no comparison without data");
+    check(!/faster|slower/.test(text), "empty 390px: no comparison without data");
     await shot(p, "home-empty-390-light");
     check(errors.length === 0, "empty 390px: no page errors");
     await ctx.close();

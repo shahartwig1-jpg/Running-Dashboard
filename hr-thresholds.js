@@ -12,14 +12,22 @@
 //    5-minute stretches within 8 % of each other), below 95 % of the anaerobic value. If the month has no such run:
 //    90 % of the anaerobic value, a rough estimate ("estimate"), never compared with an observed month.
 //  * Pace at each threshold: a straight line of speed against heart rate over the month's steady 5-minute stretches,
-//    used only when it is sound (FIT_MIN_SEGS stretches, a heart-rate spread of FIT_MIN_SPREAD bpm, R² of FIT_MIN_R2
-//    or more, rising speed with heart rate) and only inside the heart-rate range actually run: never extrapolated.
-//    Otherwise the pace actually run in that 20-minute window or steady run is used ("observed"), or none.
+//    used only when it is sound (FIT_MIN_SEGS stretches from FIT_MIN_RUNS different runs, a heart-rate spread of
+//    FIT_MIN_SPREAD bpm, R² of FIT_MIN_R2 or more, rising speed with heart rate) and only inside the heart-rate range
+//    actually run: never extrapolated. These are provisional pilot gates, not validated physiology. Otherwise the
+//    pace of the selected effort itself ("observed"; for intervals that's an average, not a sustained pace), or none.
+//  * Steady runs need clean data: time only moving forward, distance never going back, no recording gap over
+//    MAX_GAP_S, and heart-rate drift within ±5 % (a large negative drift is as suspect as a positive one).
+//  * The app shows the values side by side and makes no claim of improvement or decline: a pace at a slightly
+//    different heart rate, on another course, in other weather or with another sensor isn't a like-for-like test.
 //  * Fewer than MIN_RUNS runs with heart rate in a month: no numbers ("not enough data"), never a guess.
 const MIN_RUNS = 4;
 const WINDOW_S = 20 * 60, WARMUP_S = 10 * 60, STEADY_MIN_S = 40 * 60, SEGMENT_S = 5 * 60;
 const MAX_GAP_S = 30, DECOUPLING_MAX = 5, AET_CAP = 0.95, AET_ESTIMATE = 0.9;
-const HARD_SHARE = 0.88, FIT_MIN_SEGS = 12, FIT_MIN_SPREAD = 15, FIT_MIN_R2 = 0.3;
+// Pilot defaults (engineering gates, not validated physiology): see the header.
+const HARD_SHARE = 0.88, FIT_MIN_SEGS = 12, FIT_MIN_RUNS = 3, FIT_MIN_SPREAD = 15, FIT_MIN_R2 = 0.3;
+// Bump when the formula changes: every saved month is then computed again.
+const FORMULA_VERSION = 2;
 
 const validHr = h => typeof h === "number" && h >= 70 && h <= 225;
 
@@ -28,7 +36,9 @@ const validHr = h => typeof h === "number" && h >= 70 && h <= 225;
 function samples(streams) {
   const t = streams?.timeInSeconds || [], hr = streams?.heartrate || [], d = streams?.distanceInMeters || [];
   const s = [];
-  for (let i = 0; i < t.length; i++) if (typeof t[i] === "number" && validHr(hr[i])) s.push({ t: t[i], hr: hr[i], d: typeof d[i] === "number" ? d[i] : null });
+  for (let i = 0; i < t.length; i++) if (Number.isFinite(t[i]) && validHr(hr[i])) s.push({ t: t[i], hr: hr[i], d: Number.isFinite(d[i]) ? d[i] : null });
+  // Time must only go forward and distance must never go back; a stream that breaks either is unusable for pace.
+  s.bad = s.some((x, k) => k > 0 && (x.t <= s[k - 1].t || (x.d != null && s[k - 1].d != null && x.d < s[k - 1].d)));
   s.hrdt = [0]; s.dt = [0]; s.gaps = [0];
   for (let k = 1; k < s.length; k++) {
     const dt = s[k].t - s[k - 1].t, gap = dt > MAX_GAP_S;
@@ -69,7 +79,7 @@ function best20(streams) {
 // Steady 5-minute stretches after the warm-up: [{ hr, speed }]; a stretch whose 1-minute speeds vary more than 8 %
 // (intervals, stops) or that is slower than 1.5 m/s (walking) is left out.
 function segments(streams, s = samples(streams)) {
-  if (s.length < 2 || s[0].d == null) return [];
+  if (s.bad || s.length < 2 || s[0].d == null) return [];
   const t0 = s[0].t, out = [];
   for (let start = t0 + WARMUP_S; ; start += SEGMENT_S) {
     const i = at(s, start), j = at(s, start + SEGMENT_S);
@@ -92,11 +102,11 @@ function segments(streams, s = samples(streams)) {
 // One run's aerobic decoupling: halves after the warm-up, efficiency = speed / heart rate.
 function decoupling(streams) {
   const s = samples(streams);
-  if (s.length < 2 || s[0].d == null || s[s.length - 1].t - s[0].t < STEADY_MIN_S) return null;
+  if (s.bad || s.length < 2 || s[0].d == null || s[s.length - 1].t - s[0].t < STEADY_MIN_S) return null;
   const i0 = at(s, s[0].t + WARMUP_S), last = s.length - 1;
   const mid = at(s, (s[i0].t + s[last].t) / 2);
   const a = stretch(s, i0, mid), b = stretch(s, mid, last), all = stretch(s, i0, last);
-  if (!a.speed || !b.speed || !a.hr || !b.hr) return null;
+  if (all.gap || !a.speed || !b.speed || !a.hr || !b.hr) return null; // a recording gap: not a measured steady run
   const ef1 = a.speed / a.hr, ef2 = b.speed / b.hr;
   const segs = segments(streams, s);
   const steadyShare = segs.length * SEGMENT_S / Math.max(1, s[last].t - s[i0].t);
@@ -109,7 +119,7 @@ function decoupling(streams) {
 // Least-squares line speed = a + b * hr over the month's steady stretches. Returns a reader that gives null outside
 // the heart-rate range of those stretches, or null when the line isn't sound (see the header).
 function fitSpeed(segs) {
-  if (segs.length < FIT_MIN_SEGS) return null;
+  if (segs.length < FIT_MIN_SEGS || new Set(segs.map(g => g.run)).size < FIT_MIN_RUNS) return null;
   const hrs = segs.map(s => s.hr), lo = Math.min(...hrs), hi = Math.max(...hrs);
   if (hi - lo < FIT_MIN_SPREAD) return null;
   const n = segs.length, mx = hrs.reduce((x, h) => x + h, 0) / n, my = segs.reduce((x, s) => x + s.speed, 0) / n;
@@ -122,6 +132,9 @@ function fitSpeed(segs) {
   read.range = [lo, hi]; read.r2 = r2;
   return read;
 }
+
+// Running only, by the dashboard's own rule (index.html sportOf): no type counts as a run, as there.
+const isRun = type => /run/i.test(type || "Run");
 
 const paceOf = speed => (speed && speed > 0 ? Math.round(1000 / speed) : null); // sec per km
 
@@ -143,9 +156,9 @@ function monthThresholds(runs, { maxHR = null } = {}) {
   let aet = null;
   for (const r of withHr) {
     const d = decoupling(r.streams);
-    if (d && d.steady && d.pct < DECOUPLING_MAX && d.hr < lt.hr * AET_CAP && (!aet || d.hr > aet.hr)) aet = { ...d, start: r.start };
+    if (d && d.steady && Math.abs(d.pct) < DECOUPLING_MAX && d.hr < lt.hr * AET_CAP && (!aet || d.hr > aet.hr)) aet = { ...d, start: r.start };
   }
-  const line = fitSpeed(withHr.flatMap(r => segments(r.streams)));
+  const line = fitSpeed(withHr.flatMap((r, k) => segments(r.streams).map(g => ({ ...g, run: k }))));
   const lthr = Math.round(lt.hr);
   const aetHr = aet ? Math.round(aet.hr) : Math.round(lt.hr * AET_ESTIMATE);
   // Pace: the line when it covers that heart rate, else what was actually run (an estimate has nothing observed).
@@ -157,6 +170,8 @@ function monthThresholds(runs, { maxHR = null } = {}) {
     lthrConfidence: lthrReason ? "low" : "ok", lthrReason,
     aet: aetHr, aetPace: ap.pace, aetPaceMethod: ap.how, aetDate: aet ? dayOf(aet.start) : null,
     aetMethod: aet ? "decoupling" : "estimate",
+    // The aerobic value leans on the anaerobic one (its 95 % cap, or the 90 % estimate), so it is no surer than it.
+    aetConfidence: aet && !lthrReason ? "ok" : "low",
   };
 }
 
@@ -167,50 +182,56 @@ function completedMonths(now = new Date()) {
   const back = k => { const d = new Date(Date.UTC(y, m - 1 - k, 1)); return d.toISOString().slice(0, 10); };
   return [back(1), back(2)];
 }
-// Epoch-second range [start, end) of a month in Israel time (a run belongs to the month it started in, locally).
+// Range [start, end) of a month in the stored start times. startTimeInSeconds is the watch's local wall-clock time
+// written as if it were UTC (fetch-data.js), so a month is plain UTC midnight to UTC midnight in that field: a run
+// at 23:00 local on Oct 31 is stored as Oct 31 23:00 "UTC" and belongs to October.
 function monthRange(monthStart) {
   const [y, m] = monthStart.split("-").map(Number);
-  const israelMidnight = (yy, mm) => {
-    const guess = Date.UTC(yy, mm - 1, 1);
-    const off = new Date(guess).toLocaleString("en-US", { timeZone: "Asia/Jerusalem", hour12: false, hour: "2-digit" });
-    return Math.floor(guess / 1000) - (Number(off) % 24) * 3600; // Israel is ahead of UTC: midnight there is the evening before
-  };
-  return [israelMidnight(y, m), israelMidnight(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1)];
+  return [Date.UTC(y, m - 1, 1) / 1000, Date.UTC(y, m, 1) / 1000];
 }
 
-module.exports = { monthThresholds, best20, decoupling, segments, fitSpeed, completedMonths, monthRange, MIN_RUNS, HARD_SHARE };
+module.exports = { monthThresholds, best20, decoupling, segments, fitSpeed, completedMonths, monthRange, isRun, MIN_RUNS, HARD_SHARE, FORMULA_VERSION };
 
 // ---------- Sync step (fetch-data.js): compute and save the two completed months for every runner ----------
-// A month is computed again while runs can still arrive late (until 7 days after it ended) or when its number of
-// runs in Supabase changed; after that the saved row stands, so the sync doesn't re-read every stream each time.
+// Runs after the sync has stored the new runs' streams. A month is computed again whenever what it would be computed
+// from changes: its key lists the formula version, the runner's max HR and every running activity of the month with
+// its stream-detail state (stored or not yet). So a late stream, a replaced run, a new max HR or a formula change
+// all trigger a fresh calculation, and an unchanged month isn't re-read. Runs still without streams are simply not
+// in the result yet; they're retried on every sync by the same key.
 // Runner ids and numbers stay out of the log (the CI log is public): it prints counts only.
-const LATE_DAYS = 7;
 async function saveThresholds(ownerIds, { now = new Date(), maxHrOf = () => null } = {}) {
   const { rest } = require("./records");
   const months = completedMonths(now);
-  const saved = await rest("GET", `hr_thresholds?select=ownerId,month,activityCount,updatedAt&month=in.(${months.join(",")})`);
-  const savedAt = Object.fromEntries(saved.map(r => [`${r.ownerId}|${r.month}`, r]));
+  const saved = await rest("GET", `hr_thresholds?select=ownerId,month,sourceKey&month=in.(${months.join(",")})`);
+  const keyOf = Object.fromEntries(saved.map(r => [`${r.ownerId}|${r.month}`, r.sourceKey]));
   let computed = 0, kept = 0;
   for (const ownerId of ownerIds) for (const month of months) {
     const [from, to] = monthRange(month);
-    const acts = await rest("GET", `activities?select=activityId,startTimeInSeconds&ownerId=eq.${encodeURIComponent(ownerId)}` +
-      `&startTimeInSeconds=gte.${from}&startTimeInSeconds=lt.${to}&or=(hidden.is.null,hidden.eq.false)`);
-    const prev = savedAt[`${ownerId}|${month}`];
-    const settled = prev && new Date(prev.updatedAt).getTime() / 1000 > to + LATE_DAYS * 86400;
-    if (prev && settled && prev.activityCount === acts.length) { kept++; continue; }
-    const runs = [], startOf = Object.fromEntries(acts.map(a => [String(a.activityId), a.startTimeInSeconds]));
-    for (let i = 0; i < acts.length; i += 25) {
-      const ids = acts.slice(i, i + 25).map(a => `"${String(a.activityId).replace(/"/g, "")}"`).join(",");
-      const rows = await rest("GET", `activity_details?select=activityId,t:streams->timeInSeconds,hr:streams->heartrate,d:streams->distanceInMeters&activityId=in.(${ids})`);
+    const acts = (await rest("GET", `activities?select=activityId,activityType,startTimeInSeconds&ownerId=eq.${encodeURIComponent(ownerId)}` +
+      `&startTimeInSeconds=gte.${from}&startTimeInSeconds=lt.${to}&or=(hidden.is.null,hidden.eq.false)`)).filter(a => isRun(a.activityType));
+    const inList = list => list.map(a => `"${String(a.activityId).replace(/"/g, "")}"`).join(",");
+    const stored = new Set();
+    for (let i = 0; i < acts.length; i += 100) {
+      const rows = await rest("GET", `activity_details?select=activityId&streams=not.is.null&activityId=in.(${inList(acts.slice(i, i + 100))})`);
+      for (const r of rows) stored.add(String(r.activityId));
+    }
+    const maxHR = maxHrOf(ownerId) || null;
+    const ids = acts.map(a => String(a.activityId)).sort();
+    const sourceKey = `v${FORMULA_VERSION}|max${maxHR || "-"}|` + ids.map(id => id + (stored.has(id) ? "" : "?")).join(",");
+    if (keyOf[`${ownerId}|${month}`] === sourceKey) { kept++; continue; }
+    const startOf = Object.fromEntries(acts.map(a => [String(a.activityId), a.startTimeInSeconds]));
+    const withStreams = ids.filter(id => stored.has(id)), runs = [];
+    for (let i = 0; i < withStreams.length; i += 25) {
+      const rows = await rest("GET", `activity_details?select=activityId,t:streams->timeInSeconds,hr:streams->heartrate,d:streams->distanceInMeters&activityId=in.(${inList(withStreams.slice(i, i + 25).map(activityId => ({ activityId })))})`);
       for (const r of rows) runs.push({ start: startOf[String(r.activityId)], streams: { timeInSeconds: r.t || [], heartrate: r.hr || [], distanceInMeters: r.d || [] } });
     }
-    const m = monthThresholds(runs, { maxHR: maxHrOf(ownerId) });
+    const m = monthThresholds(runs, { maxHR });
     await rest("POST", "hr_thresholds?on_conflict=ownerId,month", {
       body: [{
-        ownerId, month, activityCount: acts.length, runs: m.runs,
+        ownerId, month, activityCount: acts.length, runs: m.runs, sourceKey,
         lthr: m.lthr ?? null, lthrPace: m.lthrPace ?? null, aet: m.aet ?? null, aetPace: m.aetPace ?? null,
         aetMethod: m.aetMethod ?? null, lthrDate: m.lthrDate ?? null, aetDate: m.aetDate ?? null,
-        lthrConfidence: m.lthrConfidence ?? null, lthrReason: m.lthrReason ?? null,
+        lthrConfidence: m.lthrConfidence ?? null, lthrReason: m.lthrReason ?? null, aetConfidence: m.aetConfidence ?? null,
         lthrPaceMethod: m.lthrPaceMethod ?? null, aetPaceMethod: m.aetPaceMethod ?? null, updatedAt: new Date().toISOString(),
       }],
       prefer: "resolution=merge-duplicates,return=minimal",

@@ -50,35 +50,138 @@ test("gaps in the recording don't make a 20-minute window", () => {
   assert.equal(H.best20(s), null);
 });
 
-test("the two completed months, in Israel time", () => {
+test("which months are completed is decided in Israel time", () => {
   assert.deepEqual(H.completedMonths(new Date("2027-01-15T10:00:00Z")), ["2026-12-01", "2026-11-01"]);
   assert.deepEqual(H.completedMonths(new Date("2026-12-31T22:30:00Z")), ["2026-12-01", "2026-11-01"]); // already 1 Jan in Israel
-  assert.deepEqual(H.completedMonths(new Date("2026-03-10T10:00:00Z")), ["2026-02-01", "2026-01-01"]);
-  const [a, b] = H.monthRange("2026-12-01");
-  assert.equal(new Date(a * 1000).toISOString(), "2026-11-30T22:00:00.000Z");
-  assert.equal(new Date(b * 1000).toISOString(), "2026-12-31T22:00:00.000Z");
-  assert.equal(new Date(H.monthRange("2026-07-01")[0] * 1000).toISOString(), "2026-06-30T21:00:00.000Z"); // summer time
+  assert.deepEqual(H.completedMonths(new Date("2026-03-31T21:30:00Z")), ["2026-03-01", "2026-02-01"]); // summer time: 1 Apr 00:30 there
+  assert.deepEqual(H.completedMonths(new Date("2026-10-31T21:30:00Z")), ["2026-09-01", "2026-08-01"]); // winter time again: still 31 Oct (23:30) there
+  assert.deepEqual(H.completedMonths(new Date("2026-10-31T22:30:00Z")), ["2026-10-01", "2026-09-01"]); // 1 Nov 00:30 there
 });
 
-test("sync step: computes each runner's two months, saves them, and leaves settled months alone", async () => {
-  process.env.SUPABASE_URL = "https://db.example"; process.env.SUPABASE_SERVICE_KEY = "test-key";
-  const realFetch = global.fetch, posted = [];
-  const runs = [easy(145), easy(150), tempo(), drifting()].map(r => ({ t: r.streams.timeInSeconds, hr: r.streams.heartrate, d: r.streams.distanceInMeters }));
-  const settledAt = "2027-01-20T00:00:00Z";
-  global.fetch = async (url, opts = {}) => {
-    const u = decodeURIComponent(String(url)), ok = body => ({ ok: true, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
-    if (opts.method === "POST") { posted.push(...JSON.parse(opts.body)); return ok(); }
-    if (u.includes("/hr_thresholds?")) return ok([{ ownerId: "i2", month: "2026-11-01", activityCount: 4, updatedAt: settledAt }]);
-    if (u.includes("/activities?")) return ok([1, 2, 3, 4].map(n => ({ activityId: `a${n}` })));
-    if (u.includes("/activity_details?")) return ok(runs);
+test("a month's runs: stored start times are wall-clock time written as UTC, so months split at UTC midnight", () => {
+  const stored = (y, m, d, h, min = 0) => Date.UTC(y, m - 1, d, h, min) / 1000; // what fetch-data.js stores for that local time
+  const inMonth = (month, t) => { const [a, b] = H.monthRange(month); return t >= a && t < b; };
+  for (const [month, t, yes] of [
+    ["2026-10-01", stored(2026, 10, 31, 23, 0), true],  // 23:00 on Oct 31 is October (was November before the fix)
+    ["2026-11-01", stored(2026, 10, 31, 23, 0), false],
+    ["2026-11-01", stored(2026, 11, 30, 23, 0), true],  // 23:00 on Nov 30 is November (was excluded before the fix)
+    ["2026-11-01", stored(2026, 11, 1, 0, 0), true],
+    ["2026-03-01", stored(2026, 3, 31, 23, 59), true],  // a summer-time month end
+    ["2026-04-01", stored(2026, 4, 1, 0, 30), true],
+  ]) assert.equal(inMonth(month, t), yes, `${month} ${new Date(t * 1000).toISOString()}`);
+  // The evidence date shown on the card agrees with the month the run was counted in.
+  const late = { ...tempo(), start: stored(2026, 11, 30, 23, 0) };
+  assert.equal(H.monthThresholds([easy(145), easy(150), late, drifting()], { maxHR: 190 }).lthrDate, "2026-11-30");
+});
+
+// An in-memory database behind the REST calls saveThresholds makes (activities, activity_details, hr_thresholds).
+function fakeDb() {
+  const db = { activities: [], details: {}, saved: {}, posts: 0, streamReads: 0 };
+  const ok = body => ({ ok: true, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
+  db.fetch = async (url, opts = {}) => {
+    const u = decodeURIComponent(String(url)), q = u.split("?")[1] || "";
+    const param = k => (q.split("&").find(x => x.startsWith(k + "=")) || "").slice(k.length + 1);
+    if (u.includes("/hr_thresholds")) {
+      if (opts.method === "POST") { for (const r of JSON.parse(opts.body)) { db.saved[`${r.ownerId}|${r.month}`] = r; db.posts++; } return ok(); }
+      return ok(Object.values(db.saved).map(r => ({ ownerId: r.ownerId, month: r.month, sourceKey: r.sourceKey })));
+    }
+    if (u.includes("/activities?")) {
+      const owner = param("ownerId").slice(3), gte = +q.match(/startTimeInSeconds=gte\.(\d+)/)[1], lt = +q.match(/startTimeInSeconds=lt\.(\d+)/)[1];
+      return ok(db.activities.filter(a => a.ownerId === owner && a.startTimeInSeconds >= gte && a.startTimeInSeconds < lt));
+    }
+    if (u.includes("/activity_details?")) {
+      const ids = param("activityId").slice(4, -1).split(",").map(x => x.replace(/"/g, ""));
+      const have = ids.filter(id => db.details[id]);
+      if (!q.includes("streams->")) return ok(have.map(activityId => ({ activityId })));
+      db.streamReads += have.length;
+      return ok(have.map(id => { const s = db.details[id]; return { activityId: id, t: s.timeInSeconds, hr: s.heartrate, d: s.distanceInMeters }; }));
+    }
     throw new Error("unexpected " + u);
   };
-  try {
-    await H.saveThresholds(["i1", "i2"], { now: new Date("2027-01-15T10:00:00Z") });
-  } finally { global.fetch = realFetch; }
-  assert.deepEqual(posted.map(r => `${r.ownerId} ${r.month}`).sort(), ["i1 2026-11-01", "i1 2026-12-01", "i2 2026-12-01"]);
-  const row = posted.find(r => r.ownerId === "i1" && r.month === "2026-12-01");
-  assert.equal(row.runs, 4); assert.equal(row.activityCount, 4); assert.equal(row.aet, 150); assert.equal(row.aetMethod, "decoupling");
+  db.add = (ownerId, id, day, r, type = "Run") => {
+    db.activities.push({ ownerId, activityId: id, activityType: type, startTimeInSeconds: Date.UTC(2026, 10, day, 7) / 1000 });
+    if (r) db.details[id] = r.streams;
+  };
+  return db;
+}
+async function sync(db, opts = {}) {
+  process.env.SUPABASE_URL = "https://db.example"; process.env.SUPABASE_SERVICE_KEY = "test-key";
+  const real = global.fetch; global.fetch = db.fetch;
+  const before = db.posts;
+  try { await H.saveThresholds(["i1"], { now: new Date("2027-01-15T10:00:00Z"), ...opts }); } finally { global.fetch = real; }
+  return db.posts - before; // months written by this sync
+}
+const nov = db => db.saved["i1|2026-11-01"];
+
+test("sync step: computes the completed months, then leaves them alone while nothing they depend on changed", async () => {
+  const db = fakeDb();
+  [easy(145), easy(150), tempo(), drifting()].forEach((r, k) => db.add("i1", `a${k}`, 3 + k * 5, r));
+  assert.equal(await sync(db, { maxHrOf: () => 190 }), 2); // November, and December (no runs: not enough)
+  assert.equal(nov(db).runs, 4); assert.equal(nov(db).aet, 150); assert.equal(nov(db).lthrConfidence, "ok");
+  assert.equal(db.saved["i1|2026-12-01"].runs, 0);
+  const reads = db.streamReads;
+  assert.equal(await sync(db, { maxHrOf: () => 190 }), 0, "nothing changed: no recalculation");
+  assert.equal(db.streamReads, reads, "and no streams re-read");
+});
+
+test("sync step: a stream that arrives late is counted, even with the same number of runs", async () => {
+  const db = fakeDb();
+  [easy(145), easy(150), drifting()].forEach((r, k) => db.add("i1", `a${k}`, 3 + k * 5, r));
+  db.add("i1", "late", 25, null); // the run is there, its stream not yet
+  await sync(db, { maxHrOf: () => 190 });
+  assert.equal(nov(db).lthr, null, "3 runs with streams: not enough yet");
+  assert.equal(nov(db).activityCount, 4);
+  db.details.late = tempo().streams;
+  assert.equal(await sync(db, { maxHrOf: () => 190 }), 1);
+  assert.equal(nov(db).runs, 4); assert.ok(Math.abs(nov(db).lthr - 172) <= 1);
+});
+
+test("sync step: a replaced run, a new max HR or a new formula version means computing again", async () => {
+  const db = fakeDb();
+  [easy(145), easy(150), tempo(), drifting()].forEach((r, k) => db.add("i1", `a${k}`, 3 + k * 5, r));
+  await sync(db, { maxHrOf: () => 190 });
+  // Same count, different run: the tempo run was deleted and an easy one uploaded.
+  db.activities = db.activities.filter(a => a.activityId !== "a2"); db.add("i1", "b2", 13, easy(140));
+  assert.equal(await sync(db, { maxHrOf: () => 190 }), 1);
+  assert.equal(nov(db).lthrConfidence, "low", "no hard effort left in the month");
+  assert.equal(await sync(db, { maxHrOf: () => 160 }), 2, "max HR changed: both months");
+  assert.equal(nov(db).lthrConfidence, "ok");
+  nov(db).sourceKey = nov(db).sourceKey.replace(/^v\d+/, "v1"); // a row saved by an older formula
+  assert.equal(await sync(db, { maxHrOf: () => 160 }), 1, "formula version changed");
+});
+
+test("sync step: rides, swims and gym sessions never touch a running threshold", async () => {
+  const db = fakeDb(), alone = fakeDb();
+  for (const d of [db, alone]) [easy(145), easy(150), tempo(), drifting()].forEach((r, k) => d.add("i1", `a${k}`, 3 + k * 5, r));
+  db.add("i1", "ride", 22, run([[600, 120, 8], [3000, 185, 11]]), "Ride"); // high heart rate, high speed
+  db.add("i1", "gym", 23, run([[2400, 178, 0]]), "WeightTraining");
+  await sync(db, { maxHrOf: () => 190 }); await sync(alone, { maxHrOf: () => 190 });
+  for (const k of ["runs", "activityCount", "lthr", "lthrPace", "aet", "aetPace"]) assert.equal(nov(db)[k], nov(alone)[k], k);
+  assert.ok(!nov(db).sourceKey.includes("ride") && !nov(db).sourceKey.includes("gym"));
+});
+
+test("steady runs need clean data: no recording gap, no large drift either way, time and distance moving forward", () => {
+  const steady = run([[600, [120, 148], 3.0], [3000, 148, 3.0]]);
+  assert.equal(H.decoupling(steady.streams).steady, true);
+  // A 120-second hole in the middle of the recording.
+  const holed = JSON.parse(JSON.stringify(steady.streams));
+  for (const k of ["timeInSeconds", "heartrate", "distanceInMeters"]) holed[k].splice(2000, 120);
+  assert.equal(H.decoupling(holed), null);
+  // Heart rate falling at the same pace (negative drift) is as suspect as rising.
+  const falling = run([[600, 150, 3.0], [3000, [165, 140], 3.0]]);
+  assert.ok(H.decoupling(falling.streams).pct < -5, `drift ${H.decoupling(falling.streams).pct}`);
+  assert.equal(H.monthThresholds([easy(145), easy(150), tempo(), falling], { maxHR: 190 }).aet, 150, "the falling run isn't the aerobic threshold");
+  // Time going backwards, or distance shrinking: unusable.
+  const back = JSON.parse(JSON.stringify(steady.streams)); back.timeInSeconds[1500] = 10;
+  assert.equal(H.decoupling(back), null);
+  const shrink = JSON.parse(JSON.stringify(steady.streams)); shrink.distanceInMeters[1500] -= 50;
+  assert.equal(H.decoupling(shrink), null);
+});
+
+test("the aerobic value is no surer than the anaerobic one it leans on", () => {
+  assert.equal(H.monthThresholds([easy(145), easy(150), tempo(), drifting()], { maxHR: 190 }).aetConfidence, "ok");
+  assert.equal(H.monthThresholds([easy(145), easy(150), tempo(), drifting()]).aetConfidence, "low"); // no max HR
+  assert.equal(H.monthThresholds([tempo(), tempo(), tempo(), drifting()], { maxHR: 190 }).aetConfidence, "low"); // an estimate
 });
 
 const at = (r, start) => ({ ...r, start });
@@ -108,13 +211,14 @@ test("a month without a hard effort is low confidence, not a lower threshold", (
 });
 
 test("pace: the speed-vs-HR line is read only inside the heart-rate range actually run", () => {
-  const segs = Array.from({ length: 14 }, (_, k) => ({ hr: 130 + k * 2, speed: 2.6 + k * 0.05 })); // 130-156 bpm
+  const segs = Array.from({ length: 14 }, (_, k) => ({ hr: 130 + k * 2, speed: 2.6 + k * 0.05, run: k % 4 })); // 130-156 bpm, 4 runs
+  assert.equal(H.fitSpeed(segs.map(g => ({ ...g, run: 0 }))), null, "all stretches from one run");
   const line = H.fitSpeed(segs);
   assert.ok(line(140) > 2.6);
   assert.equal(line(172), null, "172 bpm is outside 130-156: no extrapolation");
   assert.equal(H.fitSpeed(segs.slice(0, 11)), null, "under 12 stretches");
-  assert.equal(H.fitSpeed(segs.map((g, k) => ({ hr: 140 + (k % 5), speed: g.speed }))), null, "heart rates within 15 bpm");
-  assert.equal(H.fitSpeed(segs.map((g, k) => ({ hr: g.hr, speed: 3 + (k % 2 ? 0.4 : -0.4) }))), null, "poor fit (R² under 0.3)");
+  assert.equal(H.fitSpeed(segs.map((g, k) => ({ ...g, hr: 140 + (k % 5) }))), null, "heart rates within 15 bpm");
+  assert.equal(H.fitSpeed(segs.map((g, k) => ({ ...g, speed: 3 + (k % 2 ? 0.4 : -0.4) }))), null, "poor fit (R² under 0.3)");
   // In a month, a threshold above the steady range takes the pace actually run in that window.
   // Intervals: 60 s at 4.5 m/s, 60 s at 3.0 m/s, heart rate 175 throughout; no stretch of it is steady.
   const reps = run([[600, [120, 150], 3.0], ...Array.from({ length: 24 }, (_, k) => [60, 175, k % 2 ? 3.0 : 4.5]), [600, 140, 2.9]]);
