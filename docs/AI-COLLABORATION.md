@@ -1660,3 +1660,7 @@ Return test results and what is still unknown. No further production writes, mig
 - New in `test/hr-thresholds.test.js`: same id, new stream version, month recomputed.
 
 **Still unknown:** the HR source (see above). How often Intervals.icu re-analyses an activity without a change a runner would notice (for example after a settings change): each one costs one detail read, capped per sync.
+
+### 2026-12-30 · Claude · Owner decisions after release · Parked
+- Merged to master with Shahar's approval (`c8bcadc`), after a second branch sync (formula v3, 33 details re-read, 22 runner-months recomputed) and his private look at the values. CI tests green on master.
+- **HR source (strap vs wrist): parked by Shahar.** It stays "unknown" on the card, and no FIT-file parsing for now. A solution will be found later; no need to review it further now.
