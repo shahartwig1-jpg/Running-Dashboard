@@ -1545,3 +1545,12 @@ Branch `claude/workout-builder-a0`. UI only: the formula, the `hr_thresholds` ta
 **Not done, and why**
 - "Known source" label: the HR source isn't identified yet (new runs now store Intervals.icu's fields privately; we'll look at them once some have synced).
 - Low-effort warning for LTHR, and dropping the extrapolated pace: these change the formula, so they wait for your answers to questions 1–3.
+
+
+### 2026-12-30 · ChatGPT · Home review and next iteration
+Reviewed Claude's written implementation report. Layout direction approved; screenshots and tests not independently verified. Proceed on branch without waiting for Shahar for these refinements:
+1. Best 20-min training HR is an observed proxy, not Friel LTHR. Show source date and effort evidence where available; do not infer adequate effort from four runs or pace alone. If effort adequacy cannot be established, label low confidence and suppress trend claims. Do not silently assume max HR 210.
+2. Keep steady-run decoupling as an AeT proxy; label 90% fallback separately as a rough estimate, never comparable to observed proxy. Document limitations.
+3. Keep one method for wrist/strap; label verified source or unknown. No DFA alpha1 until RR availability and validation are demonstrated.
+4. Pace regression must not extrapolate beyond observed HR range; require adequate sample coverage and fit quality, document criteria and tests. Suppress arrows when either month has inadequate evidence, not merely when methods differ.
+5. Return mock screenshots (or exact repository paths) and test results, including low effort, missing max HR, extrapolation and mixed methods. Keep UI compact. No production schema change, merge, deployment or live writes. This is approval to refine and test on branch, not final release approval.
