@@ -72,7 +72,8 @@ async function call(apiKey, endpoint) {
   const res = await fetch(BASE + endpoint, { headers: { Authorization: authHeader(apiKey) } });
   const body = await res.text();
   if (!res.ok) {
-    const err = new Error(`HTTP ${res.status} on ${endpoint}`);
+    // The message goes to the public CI log: athlete and activity ids are masked out of the path.
+    const err = new Error(`HTTP ${res.status} on ${endpoint.split("?")[0].replace(/\/(athlete|activity)\/[^/]+/g, "/$1/…")}`);
     err.status = res.status;
     err.body = body.slice(0, 300);
     throw err;
@@ -219,7 +220,7 @@ async function fetchDetails(activities, keyOf, revOf = () => null) {
       await supa.upsertActivityDetail(String(a.activityId), detail.laps, detail.streams, new Date().toISOString());
       fetched++;
     } catch (e) {
-      console.error(`  ${a.activityId}: detail fetch failed (${e.message})`);
+      console.error(`  a run's detail fetch failed (${e.message})`); // no ids in the public log
       failed++;
     }
   }
@@ -315,7 +316,7 @@ async function fetchAll(cfg) {
       const device = (mine.find(a => isRun(a) && a.deviceName) || mine.find(a => a.deviceName))?.deviceName || ""; // the running watch, not a bike computer
       runners.push({ id: ath.id, name: ath.name || ath.id, device, slot: (i % 8) + 1 });
       const runCount = mine.filter(isRun).length;
-      console.log(`${ath.name || ath.id}: ${runCount} runs${mine.length > runCount ? `, ${mine.length - runCount} other workout(s)` : ""}`);
+      console.log(`#${i + 1}: ${runCount} runs${mine.length > runCount ? `, ${mine.length - runCount} other workout(s)` : ""}`);
 
       try {
         // "Missing from the list endpoint" is NOT reliable proof of deletion — confirmed
@@ -347,28 +348,28 @@ async function fetchAll(cfg) {
         }
         if (confirmedGoneIds.length) {
           await supa.deleteActivities(confirmedGoneIds);
-          console.log(`${ath.name || ath.id}: removed ${confirmedGoneIds.length} run(s) confirmed deleted on Intervals.icu`);
+          console.log(`#${i + 1}: removed ${confirmedGoneIds.length} run(s) confirmed deleted on Intervals.icu`);
         }
         if (stillExistsIds.length) {
           await supa.hideActivities(stillExistsIds);
-          console.log(`${ath.name || ath.id}: hid ${stillExistsIds.length} run(s) missing from the list but not confirmed deleted`);
+          console.log(`#${i + 1}: hid ${stillExistsIds.length} run(s) missing from the list but not confirmed deleted`);
         }
       } catch (e) {
-        console.error(`${ath.name || ath.id}: deleted-run check failed (${e.message})`);
+        console.error(`#${i + 1}: deleted-run check failed (${e.message})`);
       }
 
       try {
         const nights = await fetchWellness(key, ath.id, oldest, newest);
         for (const n of nights) sleep.push({ ownerId: ath.id, ...n });
-        console.log(`${ath.name || ath.id}: ${nights.length} night(s) of sleep data`);
+        console.log(`#${i + 1}: ${nights.length} night(s) of sleep data`);
       } catch (e) {
-        console.error(`${ath.name || ath.id}: sleep fetch failed (${e.message})`);
+        console.error(`#${i + 1}: sleep fetch failed (${e.message})`);
       }
 
       try { require("./stats").noteAthlete(ath.id, await call(key, `/athlete/${ath.id}`)); } // weight, max HR, threshold HR/pace
-      catch (e) { console.error(`${ath.name || ath.id}: athlete settings not readable (${e.message})`); }
+      catch (e) { console.error(`#${i + 1}: athlete settings not readable (${e.message})`); }
     } catch (e) {
-      console.error(`${ath.name || ath.id}: FAILED (${e.message}) ${e.body || ""}`);
+      console.error(`#${i + 1}: FAILED (${e.message}) ${e.body || ""}`);
     }
   }
 
