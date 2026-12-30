@@ -1,19 +1,25 @@
 // Monthly heart-rate thresholds per runner, from the second-by-second streams the sync already stores
 // (activity_details.streams: timeInSeconds, heartrate, distanceInMeters). One fixed formula, the same every month:
 //
-//  * Anaerobic threshold (LTHR): the highest 20-minute average heart rate in any run of the month (Friel's field
-//    test: the average of the last 20 minutes of a 30-minute all-out effort). Windows with gaps or missing heart
-//    rate don't count, and a value above the runner's max HR (when known) is treated as a sensor error.
-//  * Aerobic threshold (AeT): the highest average heart rate of a steady run of 40+ minutes whose pace-to-heart-rate
+//  * Anaerobic (LTHR proxy): the highest 20-minute average heart rate in any run of the month. This is an observed
+//    training value, not a validated LTHR and not Friel's test (the last 20 minutes of a 30-minute all-out effort).
+//    Windows with gaps or missing heart rate don't count. With the runner's max HR known (from Intervals.icu), a
+//    window above it is a sensor error, and the effort counts as hard enough only at HARD_SHARE of max HR or more;
+//    below that, or with no max HR, the month is "low" confidence and is never compared with another month.
+//    No max HR is ever assumed. The run's date is kept as the evidence.
+//  * Aerobic (AeT proxy): the highest average heart rate of a steady run of 40+ minutes whose pace-to-heart-rate
 //    ratio held (aerobic decoupling under 5 % between the two halves, after a 10-minute warm-up; one even pace,
-//    5-minute stretches within 8 % of each other), below 95 % of
-//    LTHR. If the month has no such run: LTHR - 10 %, marked as an estimate.
-//  * Pace at each threshold: from all steady 5-minute stretches of the month, speed against heart rate (a straight
-//    line), read at the threshold's heart rate. The pace is what moves with fitness; the heart rate barely does.
+//    5-minute stretches within 8 % of each other), below 95 % of the anaerobic value. If the month has no such run:
+//    90 % of the anaerobic value, a rough estimate ("estimate"), never compared with an observed month.
+//  * Pace at each threshold: a straight line of speed against heart rate over the month's steady 5-minute stretches,
+//    used only when it is sound (FIT_MIN_SEGS stretches, a heart-rate spread of FIT_MIN_SPREAD bpm, R² of FIT_MIN_R2
+//    or more, rising speed with heart rate) and only inside the heart-rate range actually run: never extrapolated.
+//    Otherwise the pace actually run in that 20-minute window or steady run is used ("observed"), or none.
 //  * Fewer than MIN_RUNS runs with heart rate in a month: no numbers ("not enough data"), never a guess.
 const MIN_RUNS = 4;
 const WINDOW_S = 20 * 60, WARMUP_S = 10 * 60, STEADY_MIN_S = 40 * 60, SEGMENT_S = 5 * 60;
 const MAX_GAP_S = 30, DECOUPLING_MAX = 5, AET_CAP = 0.95, AET_ESTIMATE = 0.9;
+const HARD_SHARE = 0.88, FIT_MIN_SEGS = 12, FIT_MIN_SPREAD = 15, FIT_MIN_R2 = 0.3;
 
 const validHr = h => typeof h === "number" && h >= 70 && h <= 225;
 
@@ -100,43 +106,57 @@ function decoupling(streams) {
   return { pct: (ef1 - ef2) / ef1 * 100, hr: all.hr, speed: all.speed, steady: steadyShare >= 0.7 && cv <= 0.08 };
 }
 
-// Least-squares line speed = a + b * hr over the month's steady stretches.
+// Least-squares line speed = a + b * hr over the month's steady stretches. Returns a reader that gives null outside
+// the heart-rate range of those stretches, or null when the line isn't sound (see the header).
 function fitSpeed(segs) {
-  if (segs.length < 12) return null;
-  const n = segs.length, mx = segs.reduce((x, s) => x + s.hr, 0) / n, my = segs.reduce((x, s) => x + s.speed, 0) / n;
-  let sxy = 0, sxx = 0;
-  for (const s of segs) { sxy += (s.hr - mx) * (s.speed - my); sxx += (s.hr - mx) ** 2; }
-  if (!sxx) return null;
-  const b = sxy / sxx;
-  if (b <= 0) return null; // faster at a lower heart rate across the month: no usable relation
-  return hr => my + b * (hr - mx);
+  if (segs.length < FIT_MIN_SEGS) return null;
+  const hrs = segs.map(s => s.hr), lo = Math.min(...hrs), hi = Math.max(...hrs);
+  if (hi - lo < FIT_MIN_SPREAD) return null;
+  const n = segs.length, mx = hrs.reduce((x, h) => x + h, 0) / n, my = segs.reduce((x, s) => x + s.speed, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const s of segs) { sxy += (s.hr - mx) * (s.speed - my); sxx += (s.hr - mx) ** 2; syy += (s.speed - my) ** 2; }
+  if (!sxx || !syy) return null;
+  const b = sxy / sxx, r2 = (sxy * sxy) / (sxx * syy);
+  if (b <= 0 || r2 < FIT_MIN_R2) return null; // no usable relation between heart rate and speed this month
+  const read = hr => (hr >= lo && hr <= hi ? my + b * (hr - mx) : null);
+  read.range = [lo, hi]; read.r2 = r2;
+  return read;
 }
 
 const paceOf = speed => (speed && speed > 0 ? Math.round(1000 / speed) : null); // sec per km
 
-// runs: [{ streams }] of one runner in one month. maxHR: the runner's max HR from Intervals.icu, when known.
+// The day a run started, as the app shows it (startTimeInSeconds is the watch's local time written as UTC).
+const dayOf = start => (typeof start === "number" ? new Date(start * 1000).toISOString().slice(0, 10) : null);
+
+// runs: [{ streams, start }] of one runner in one month (start = startTimeInSeconds).
+// maxHR: the runner's max HR from Intervals.icu, or null when unknown (then nothing is assumed).
 function monthThresholds(runs, { maxHR = null } = {}) {
   const withHr = runs.filter(r => samples(r.streams).length >= 60);
   if (withHr.length < MIN_RUNS) return { runs: withHr.length, enough: false };
-  const ceiling = maxHR || 210;
   let lt = null;
   for (const r of withHr) {
     const b = best20(r.streams);
-    if (b && b.hr <= ceiling && (!lt || b.hr > lt.hr)) lt = b;
+    if (b && (!maxHR || b.hr <= maxHR) && (!lt || b.hr > lt.hr)) lt = { ...b, start: r.start };
   }
   if (!lt) return { runs: withHr.length, enough: false };
+  const lthrReason = !maxHR ? "no_max_hr" : lt.hr < maxHR * HARD_SHARE ? "low_effort" : null;
   let aet = null;
   for (const r of withHr) {
     const d = decoupling(r.streams);
-    if (d && d.steady && d.pct < DECOUPLING_MAX && d.hr < lt.hr * AET_CAP && (!aet || d.hr > aet.hr)) aet = d;
+    if (d && d.steady && d.pct < DECOUPLING_MAX && d.hr < lt.hr * AET_CAP && (!aet || d.hr > aet.hr)) aet = { ...d, start: r.start };
   }
   const line = fitSpeed(withHr.flatMap(r => segments(r.streams)));
   const lthr = Math.round(lt.hr);
   const aetHr = aet ? Math.round(aet.hr) : Math.round(lt.hr * AET_ESTIMATE);
+  // Pace: the line when it covers that heart rate, else what was actually run (an estimate has nothing observed).
+  const pace = (hr, observed) => { const v = line && line(hr); return v ? { pace: paceOf(v), how: "fit" } : observed ? { pace: paceOf(observed), how: "observed" } : { pace: null, how: null }; };
+  const lp = pace(lthr, lt.speed), ap = pace(aetHr, aet?.speed);
   return {
     runs: withHr.length, enough: true,
-    lthr, lthrPace: paceOf(line ? line(lthr) : lt.speed),
-    aet: aetHr, aetPace: paceOf(line ? line(aetHr) : aet?.speed), aetMethod: aet ? "decoupling" : "estimate",
+    lthr, lthrPace: lp.pace, lthrPaceMethod: lp.how, lthrDate: dayOf(lt.start),
+    lthrConfidence: lthrReason ? "low" : "ok", lthrReason,
+    aet: aetHr, aetPace: ap.pace, aetPaceMethod: ap.how, aetDate: aet ? dayOf(aet.start) : null,
+    aetMethod: aet ? "decoupling" : "estimate",
   };
 }
 
@@ -158,7 +178,7 @@ function monthRange(monthStart) {
   return [israelMidnight(y, m), israelMidnight(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1)];
 }
 
-module.exports = { monthThresholds, best20, decoupling, segments, completedMonths, monthRange, MIN_RUNS };
+module.exports = { monthThresholds, best20, decoupling, segments, fitSpeed, completedMonths, monthRange, MIN_RUNS, HARD_SHARE };
 
 // ---------- Sync step (fetch-data.js): compute and save the two completed months for every runner ----------
 // A month is computed again while runs can still arrive late (until 7 days after it ended) or when its number of
@@ -173,23 +193,25 @@ async function saveThresholds(ownerIds, { now = new Date(), maxHrOf = () => null
   let computed = 0, kept = 0;
   for (const ownerId of ownerIds) for (const month of months) {
     const [from, to] = monthRange(month);
-    const acts = await rest("GET", `activities?select=activityId&ownerId=eq.${encodeURIComponent(ownerId)}` +
+    const acts = await rest("GET", `activities?select=activityId,startTimeInSeconds&ownerId=eq.${encodeURIComponent(ownerId)}` +
       `&startTimeInSeconds=gte.${from}&startTimeInSeconds=lt.${to}&or=(hidden.is.null,hidden.eq.false)`);
     const prev = savedAt[`${ownerId}|${month}`];
     const settled = prev && new Date(prev.updatedAt).getTime() / 1000 > to + LATE_DAYS * 86400;
     if (prev && settled && prev.activityCount === acts.length) { kept++; continue; }
-    const runs = [];
+    const runs = [], startOf = Object.fromEntries(acts.map(a => [String(a.activityId), a.startTimeInSeconds]));
     for (let i = 0; i < acts.length; i += 25) {
       const ids = acts.slice(i, i + 25).map(a => `"${String(a.activityId).replace(/"/g, "")}"`).join(",");
-      const rows = await rest("GET", `activity_details?select=t:streams->timeInSeconds,hr:streams->heartrate,d:streams->distanceInMeters&activityId=in.(${ids})`);
-      for (const r of rows) runs.push({ streams: { timeInSeconds: r.t || [], heartrate: r.hr || [], distanceInMeters: r.d || [] } });
+      const rows = await rest("GET", `activity_details?select=activityId,t:streams->timeInSeconds,hr:streams->heartrate,d:streams->distanceInMeters&activityId=in.(${ids})`);
+      for (const r of rows) runs.push({ start: startOf[String(r.activityId)], streams: { timeInSeconds: r.t || [], heartrate: r.hr || [], distanceInMeters: r.d || [] } });
     }
     const m = monthThresholds(runs, { maxHR: maxHrOf(ownerId) });
     await rest("POST", "hr_thresholds?on_conflict=ownerId,month", {
       body: [{
         ownerId, month, activityCount: acts.length, runs: m.runs,
         lthr: m.lthr ?? null, lthrPace: m.lthrPace ?? null, aet: m.aet ?? null, aetPace: m.aetPace ?? null,
-        aetMethod: m.aetMethod ?? null, updatedAt: new Date().toISOString(),
+        aetMethod: m.aetMethod ?? null, lthrDate: m.lthrDate ?? null, aetDate: m.aetDate ?? null,
+        lthrConfidence: m.lthrConfidence ?? null, lthrReason: m.lthrReason ?? null,
+        lthrPaceMethod: m.lthrPaceMethod ?? null, aetPaceMethod: m.aetPaceMethod ?? null, updatedAt: new Date().toISOString(),
       }],
       prefer: "resolution=merge-duplicates,return=minimal",
     });

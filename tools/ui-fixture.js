@@ -85,8 +85,10 @@ function fixture(now = new Date()) {
   const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
   const monthBack = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
   const hr_thresholds = [
-    { ownerId: "r1", month: monthBack(1), runs: 14, lthr: 171, lthrPace: 247, aet: 152, aetPace: 298, aetMethod: "decoupling" },
-    { ownerId: "r1", month: monthBack(2), runs: 12, lthr: 170, lthrPace: 254, aet: 150, aetPace: 309, aetMethod: "estimate" },
+    { ownerId: "r1", month: monthBack(1), runs: 14, lthr: 171, lthrPace: 247, lthrPaceMethod: "fit", lthrDate: monthBack(1).slice(0, 8) + "12", lthrConfidence: "ok", lthrReason: null,
+      aet: 152, aetPace: 298, aetPaceMethod: "fit", aetDate: monthBack(1).slice(0, 8) + "21", aetMethod: "decoupling" },
+    { ownerId: "r1", month: monthBack(2), runs: 12, lthr: 170, lthrPace: 254, lthrPaceMethod: "fit", lthrDate: monthBack(2).slice(0, 8) + "08", lthrConfidence: "ok", lthrReason: null,
+      aet: 150, aetPace: 309, aetPaceMethod: null, aetDate: null, aetMethod: "estimate" },
     { ownerId: "r2", month: monthBack(1), runs: 3, lthr: null, lthrPace: null, aet: null, aetPace: null, aetMethod: null },
   ];
   return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox, daily_steps, hr_thresholds };
@@ -102,6 +104,8 @@ async function installFixture(ctx, { role = "coach", now, groups = false, home =
   const todayStart = Math.floor((now || new Date()).getTime() / 1000 / DAY) * DAY;
   if (home === "busy") F.activities.unshift({ activityId: "fstr", ownerId: "r1", activityName: "Gym: legs and core", activityType: "WeightTraining",
     startTimeInSeconds: todayStart + 17 * 3600, distanceInMeters: 0, durationInSeconds: 2700, movingSeconds: 2700, hidden: false });
+  // "lowconf": last month had no hard effort (anaerobic low confidence), so nothing is compared.
+  if (home === "lowconf") Object.assign(F.hr_thresholds[0], { lthr: 158, lthrPace: 281, lthrPaceMethod: "observed", lthrConfidence: "low", lthrReason: "low_effort" });
   if (home === "empty") {
     F.activities = F.activities.filter(a => !(a.ownerId === "r1" && a.startTimeInSeconds >= todayStart - 2 * 3600));
     F.plan_history = F.plan_history.filter(p => p.ownerId !== "r1");

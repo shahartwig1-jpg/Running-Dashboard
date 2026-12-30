@@ -178,9 +178,17 @@
   .hv-pace { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
   .hv-tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: var(--grid); color: var(--text-secondary); vertical-align: 2px; }
   .hv-na { color: var(--text-secondary); font-size: 13px; }
-  .hv-thr th, .hv-thr td { overflow-wrap: anywhere; }
-  @media (max-width: 420px) { .hv-thr th, .hv-thr td { padding: 8px 4px; } }
+  .hv-tag { white-space: nowrap; }
+  @media (max-width: 420px) {
+    .hv-thr, .hv-thr thead, .hv-thr tbody { display: block; }
+    .hv-thr tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; border-bottom: 1px solid var(--border); }
+    .hv-thr th, .hv-thr td { border: 0; padding: 6px 0; min-width: 0; }
+    .hv-thr thead th:first-child { display: none; }
+    .hv-thr tbody th { grid-column: 1 / -1; padding-bottom: 0; }
+    .hv-thr tbody th .hv-pace { display: inline; margin-left: 6px; }
+  }
   .hv-cmp { display: flex; align-items: center; gap: 2px; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+  .hv-ev { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
   .hv-how { margin-top: 6px; font-size: 12px; }
   .hv-how summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; min-height: 24px; }
   .hv-how p { margin: 6px 0 0; font-size: 12px; }
@@ -1745,7 +1753,7 @@ function renderNextRace() {
 /* ---------- Home: the signed-in runner's own numbers at a glance ----------
    Last run, steps today, the heart-rate thresholds of the two completed months (hr_thresholds, written by the sync,
    see hr-thresholds.js), today's plan, this week so far, last night's sleep. Missing data says so; never 0. */
-let HR_THRESHOLDS = []; // hr_thresholds rows: { ownerId, month, runs, lthr, lthrPace, aet, aetPace, aetMethod }
+let HR_THRESHOLDS = []; // hr_thresholds rows (supabase/hr_thresholds.sql): values, how each was found, and the runs behind them
 function completedMonthsIsrael() { // same rule as hr-thresholds.js completedMonths()
   const [y, m] = PD.israelYMD(TODAY).split("-").map(Number);
   const back = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
@@ -1760,21 +1768,35 @@ function hvThresholdsHtml(me) {
   const row = m => HR_THRESHOLDS.find(r => r.ownerId === me && String(r.month).slice(0, 10) === m);
   const a = row(last), b = row(prev);
   const has = r => !!(r && r.lthr);
-  const cell = (r, hr, pace, est) => !has(r) ? `<td class="hv-na">${r ? `Not enough evidence<span class="hv-pace">${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate</span>` : "No data yet"}</td>`
-    : `<td><b>${r[hr]}</b> bpm${est ? ` <span class="hv-tag">Estimate</span>` : ""}<span class="hv-pace">${r[pace] ? fmtPace(r[pace]) + " /km" : "pace –"}</span></td>`;
+  const shortDay = ymd => ymd ? new Date(String(ymd).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+  // Is this month's value sound enough to compare? Anaerobic: a hard enough effort with max HR known.
+  // Aerobic: observed from a steady run (an estimate never is). Rows from before these fields count as not sound.
+  const sound = (r, hr) => has(r) && (hr === "lthr" ? r.lthrConfidence === "ok" : r.aetMethod === "decoupling");
+  const tags = (r, hr) => hr === "aet" && r.aetMethod === "estimate" ? `<span class="hv-tag">Rough estimate</span>`
+    : hr === "lthr" && r.lthrConfidence !== "ok" ? `<span class="hv-tag">Low confidence</span>` : "";
+  const evidence = (r, hr) => hr === "aet" ? (r.aetDate ? `${shortDay(r.aetDate)} run` : "90% of anaerobic")
+    : [r.lthrDate ? `${shortDay(r.lthrDate)} run` : "", r.lthrReason === "low_effort" ? "no hard effort" : r.lthrReason === "no_max_hr" ? "max HR not set" : ""].filter(Boolean).join(" · ");
+  const cell = (r, hr, pace) => !has(r) ? `<td class="hv-na">${r ? `Not enough evidence<span class="hv-pace">${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate</span>` : "No data yet"}</td>`
+    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-pace">${r[pace] ? fmtPace(r[pace]) + " /km" : "pace –"}</span><span class="hv-ev">${esc(evidence(r, hr))}</span></td>`;
   const change = (hr, pace) => {
-    if (!has(a) || !has(b) || !a[pace] || !b[pace]) return "";
-    if (hr === "aet" && (a.aetMethod !== "decoupling" || b.aetMethod !== "decoupling")) return `<span class="hv-cmp">Not comparable</span>`;
+    if (!has(a) || !has(b)) return "";
+    // Compared only when both months are sound and their paces were found the same way.
+    if (!sound(a, hr) || !sound(b, hr) || !a[pace] || !b[pace] || a[pace + "Method"] !== b[pace + "Method"]) return `<span class="hv-cmp">Not comparable</span>`;
     const d = b[pace] - a[pace];
     if (!d) return `<span class="hv-cmp">Same pace</span>`;
     return `<span class="hv-cmp">${icon(d > 0 ? "arrow-up" : "arrow-down", 12)}${Math.abs(d)} s ${d > 0 ? "faster" : "slower"}</span>`;
   };
-  const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace, hr === "aet" && b?.aetMethod === "estimate")}${cell(a, hr, pace, hr === "aet" && a?.aetMethod === "estimate").replace(/<\/td>$/, change(hr, pace) + "</td>")}</tr>`;
+  const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace)}${cell(a, hr, pace).replace(/<\/td>$/, change(hr, pace) + "</td>")}</tr>`;
   const runsLine = [b, a].map((r, i) => `${monthName(i ? last : prev)}: ${r ? `${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate` : "no data"}`).join(" · ");
   return `<div class="card hv-card hv-wide" id="hvThresholds"><div class="card-head">${icon("heart-pulse", 18)}<h2 class="grow">Thresholds</h2></div>
     <table class="hv-thr"><thead><tr><th><span class="sr-only">Threshold</span></th><th scope="col">${monthName(prev, "short")}</th><th scope="col">${monthName(last, "short")}</th></tr></thead>
     <tbody>${line("Aerobic", "Steady run, pace held", "aet", "aetPace")}${line("Anaerobic", "Best 20 min of training", "lthr", "lthrPace")}</tbody></table>
-    <p class="sub hv-foot">${esc(runsLine)}.</p><details class="hv-how"><summary>How these are worked out</summary><p class="sub">Anaerobic: your hardest 20 minutes of training that month, so a month without hard efforts reads low. Aerobic: your steadiest long run where pace held against heart rate. With no such run it's estimated as 90% of the anaerobic value and not compared. Pace is what you ran at that heart rate. Heart-rate source (chest strap or wrist): not identified yet.</p></details></div>`;
+    <p class="sub hv-foot">${esc(runsLine)}. Heart-rate source (chest strap or wrist): unknown.</p>
+    <details class="hv-how"><summary>How these are worked out</summary><p class="sub">These come from your training, not a lab or field test.
+    <b>Anaerobic</b>: your hardest 20 continuous minutes of the month. It counts as reliable only when that effort reached 88% of your max heart rate (set in Intervals.icu); otherwise it's marked low confidence, because an easy month reads low without you losing fitness.
+    <b>Aerobic</b>: your hardest steady run of 40+ minutes in which heart rate held against pace (drift under 5%). With no such run it's a rough estimate, 90% of the anaerobic value.
+    <b>Pace</b>: read from all your steady running that month, only within the heart rates you actually ran; otherwise the pace of that run itself.
+    Months are compared only when both are reliable and measured the same way.</p></details></div>`;
 }
 // Seven days ending today, Israel time. A day the sync hasn't covered is "no data" (an outline), not 0.
 function hvWeekChartHtml(me, today) {
@@ -5185,7 +5207,7 @@ async function loadFromSupabase(accessToken) {
     supaGet(`run_notes?select=activityId,text,coverPhotoUrl&updatedAt=gte.${cutoffDate}`, accessToken).catch(() => []), // run_descriptions.sql not run yet -> no descriptions
     supaGet(INBOX_SELECT, accessToken).catch(() => []), // workout_inbox.sql not run yet -> no inbox
     supaGet(`groups?select=id,name&order=createdAt`, accessToken).catch(() => []), // groups.sql not run yet -> one group
-    supaGet(`hr_thresholds?select=ownerId,month,runs,lthr,lthrPace,aet,aetPace,aetMethod`, accessToken).catch(() => []), // hr_thresholds.sql not run yet -> "not enough data"
+    supaGet(`hr_thresholds?select=ownerId,month,runs,lthr,lthrPace,lthrPaceMethod,lthrDate,lthrConfidence,lthrReason,aet,aetPace,aetPaceMethod,aetDate,aetMethod`, accessToken).catch(() => []), // hr_thresholds.sql not run yet -> "not enough data"
   ]);
   LOADED = { runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, recordsRaw, profilesRaw, sigsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, thresholdsRaw };
   GROUPS = Array.isArray(groupsRaw) ? groupsRaw : [];

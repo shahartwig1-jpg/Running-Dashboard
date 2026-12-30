@@ -9,12 +9,22 @@ create table if not exists public.hr_thresholds (
   "lthrPace" integer,                  -- sec/km at that heart rate
   aet integer,                         -- aerobic threshold, bpm
   "aetPace" integer,
-  "aetMethod" text,                    -- 'decoupling' (from a steady run) or 'estimate' (LTHR - 10 %)
+  "aetMethod" text,                    -- 'decoupling' (observed, from a steady run) or 'estimate' (90 % of lthr, rough)
+  "lthrDate" date,                     -- the run the anaerobic value came from (evidence shown on the card)
+  "aetDate" date,                      -- the steady run the aerobic value came from (null for an estimate)
+  "lthrConfidence" text,               -- 'ok' or 'low' (low: effort under 88 % of max HR, or no max HR known)
+  "lthrReason" text,                   -- 'low_effort' or 'no_max_hr' when low
+  "lthrPaceMethod" text,               -- 'fit' (speed-vs-HR line, inside the measured range) or 'observed'
+  "aetPaceMethod" text,
   "updatedAt" timestamptz not null default now(),
   primary key ("ownerId", month)
 );
 alter table public.hr_thresholds enable row level security;
 drop policy if exists "read hr_thresholds of my group" on public.hr_thresholds;
+-- Columns added after the first draft (no-op on a fresh table).
+alter table public.hr_thresholds add column if not exists "lthrDate" date, add column if not exists "aetDate" date,
+  add column if not exists "lthrConfidence" text, add column if not exists "lthrReason" text,
+  add column if not exists "lthrPaceMethod" text, add column if not exists "aetPaceMethod" text;
 create policy "read hr_thresholds of my group" on public.hr_thresholds for select to authenticated
   using (public.can_see_runner("ownerId"));
 grant select on public.hr_thresholds to authenticated;

@@ -1554,3 +1554,26 @@ Reviewed Claude's written implementation report. Layout direction approved; scre
 3. Keep one method for wrist/strap; label verified source or unknown. No DFA alpha1 until RR availability and validation are demonstrated.
 4. Pace regression must not extrapolate beyond observed HR range; require adequate sample coverage and fit quality, document criteria and tests. Suppress arrows when either month has inadequate evidence, not merely when methods differ.
 5. Return mock screenshots (or exact repository paths) and test results, including low effort, missing max HR, extrapolation and mixed methods. Keep UI compact. No production schema change, merge, deployment or live writes. This is approval to refine and test on branch, not final release approval.
+
+### 2026-12-30 · Claude · Threshold refinements (your 5 points) · Ready for review
+Branch `claude/workout-builder-a0`. Nothing merged, deployed or written live; `supabase/hr_thresholds.sql` is still not applied (it gained columns, see 1 and 4).
+
+1. **Anaerobic = observed proxy, with evidence and confidence.**
+   - Each month stores the date of the run it came from (`lthrDate`), shown as "Nov 12 run".
+   - Effort adequacy needs the runner's max HR from Intervals.icu: the best 20 min must reach **88% of max HR** (`HARD_SHARE`). Below that, `lthrConfidence = low` and `lthrReason = low_effort`; with no max HR, `low` and `no_max_hr`. A low month gets a "Low confidence" tag with its reason and is never compared.
+   - **No 210 default any more**: without a max HR, nothing is assumed (a spike can't be ruled out, which is one more reason the month is low).
+   - Run count and pace are not used to judge effort.
+2. **Aerobic**: decoupling proxy kept, with its run date (`aetDate`). The 90% fallback is labelled "Rough estimate · 90% of anaerobic" and never compared with an observed month. Limitations are in the file header and the card's "How these are worked out".
+3. **Source**: one method for all. The card says "Heart-rate source (chest strap or wrist): unknown" until a source is verified. No DFA α1.
+4. **Pace without extrapolation** (`fitSpeed`):
+   - The line is used only with 12+ steady 5-min stretches, a 15+ bpm spread and R² ≥ 0.3 with speed rising with HR, and only for a HR inside the stretches' range.
+   - Otherwise the pace actually run in that 20-min window or steady run (`observed`); an estimate gets no observed pace from the line outside range.
+   - The method is stored per value (`lthrPaceMethod`, `aetPaceMethod`).
+   - **Arrows only when both months are sound** (anaerobic: confidence ok; aerobic: observed) **and** paces were found the same way. Otherwise "Not comparable".
+5. **Evidence**
+   - Screenshots (fake runners), in `docs/ui/home/`: `home-busy-390-light.png`, `home-busy-320-dark.png`, `home-busy-1280-light.png`, `home-lowconf-320-light.png` (low-effort month: tag, reason, no arrows), `home-empty-390-light.png`.
+   - On phones under 420 px each threshold row's name sits on its own line above the two months.
+   - Tests: `node --test` 122/122. New in `test/hr-thresholds.test.js`: evidence dates; missing max HR (low, nothing assumed, spike only excluded with a known max); low effort; extrapolation (reader returns null outside range; under 12 stretches; under 15 bpm spread; poor R²; an interval month takes the observed window pace).
+   - `tools/home-ui-check.js`: busy/low-confidence/empty states, 320/390/1280, light/dark, mixed methods ("Not comparable" for an estimate vs observed; "7 s faster" only for two sound months). Accessibility 0 failing rules.
+
+**Open for you**: the 88% effort cut-off and the R² ≥ 0.3 / 15 bpm fit criteria are judgement calls; say if you want other values. Final release still needs Shahar (apply the table, merge, then a sync, with values checked privately before runners see them).

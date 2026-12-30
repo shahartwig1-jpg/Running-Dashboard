@@ -26,7 +26,7 @@ const OUT = process.argv[2];
     for (const t of ["Today", "Planned", "Completed", "Gym: legs and core", "Running, last 7 days", "Thresholds", "Steps today", "Last night"]) check(text.includes(t), `${tag}: shows "${t}"`);
     check(await p.$$eval("#homeView .hv-label.done", x => x.length) === 2, `${tag}: two completed activities today (run + gym)`);
     check(await p.$$eval(".hv-bar", x => x.length) === 7 && await p.$$eval(".hv-bar.today", x => x.length) === 1, `${tag}: 7 bars, today highlighted`);
-    check(/Not comparable/.test(text) && /s faster/.test(text) && /Estimate/.test(text), `${tag}: estimate labelled and not compared; measured months compared`);
+    check(/Not comparable/.test(text) && /7 s faster/.test(text) && /Rough estimate/.test(text) && /run/.test(text), `${tag}: estimate labelled and not compared; sound months compared; evidence dates shown`);
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${tag}: no sideways scrolling`);
     await shot(p, `home-busy-${vp.width}-${theme}`);
     if (vp.width === 390 && theme === "light") {
@@ -34,6 +34,17 @@ const OUT = process.argv[2];
       check(await p.evaluate(() => document.getElementById("overlay").style.display === "block"), `${tag}: a completed activity opens its page`);
     }
     check(errors.length === 0, `${tag}: no page errors${errors.length ? " — " + errors.join(" | ") : ""}`);
+    await ctx.close();
+  }
+  for (const vp of [{ width: 320, height: 700 }, { width: 390, height: 844 }]) {
+    const { ctx, p, errors } = await open(vp, { home: "lowconf" }, "light");
+    const t = await p.textContent("#hvThresholds"), tag = `low confidence ${vp.width}px`;
+    check(/Low confidence/.test(t) && /no hard effort/.test(t), `${tag}: low-effort month labelled with its reason`);
+    check(!/ s (faster|slower)/.test(t) && (t.match(/Not comparable/g) || []).length === 2, `${tag}: no arrows, both rows "Not comparable"`);
+    check(/Rough estimate/.test(t) && /90% of anaerobic/.test(t), `${tag}: the estimate is labelled as a rough estimate`);
+    check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${tag}: no sideways scrolling`);
+    await shot(p, `home-lowconf-${vp.width}-light`);
+    check(errors.length === 0, `${tag}: no page errors`);
     await ctx.close();
   }
   {
