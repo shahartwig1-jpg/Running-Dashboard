@@ -40,6 +40,31 @@ node serve.js
 { "id": "i123456", "name": "יואב", "apiKey": "..." }
 ```
 
+## קבוצות אימון
+
+אחרי שמריצים את `supabase/groups.sql`, כל רץ שייך לקבוצה אחת, ורואה באפליקציה רק את הרצים, הריצות והתוכניות של הקבוצה שלו. ההפרדה נאכפת במסד הנתונים, לא רק במסך. מאמן רואה את כל הקבוצות, ועובר ביניהן בתפריט החשבון (Group).
+
+כל הרצים הקיימים נמצאים בקבוצה `main` ("Angels running group").
+
+**קבוצה חדשה** (ב-SQL Editor של Supabase):
+
+```sql
+insert into groups (id, name) values ('g2', 'שם הקבוצה');
+```
+
+**רץ חדש בקבוצה:** שורה ב-`runners` עם ה-`group_id` של הקבוצה, ושורה ב-`runner_emails` עם המייל שלו כדי שיוכל להירשם:
+
+```sql
+insert into runners (id, name, device, group_id) values ('i123456', 'שם', '', 'g2');
+insert into runner_emails ("ownerId", email) values ('i123456', 'his-email@example.com');
+```
+
+הסנכרון לוקח רצים גם מטבלת `runners`, כך שאין צורך לעדכן את הסוד `ATHLETES_JSON`. הרץ צריך רק לאשר אותך כמאמן ב-Intervals.icu.
+
+**העברת רץ בין קבוצות:** `update runners set group_id = 'g2' where id = 'i123456';`
+
+מרוצים: מרוץ בלי קבוצה (`group_id` ריק) מופיע לכולם. כדי שמרוץ יופיע רק לקבוצה אחת: `update races set group_id = 'g2' where id = ...;`
+
 ## שימור נתונים (Supabase)
 
 `data.json` ו-`details/*.json` הם קבצים "חד-פעמיים" — כל הרצה של `fetch-data.js` דורסת אותם מחדש, ומוגבלים לחלון של 70 הימים האחרונים (`DAYS_BACK`). כדי שהיסטוריית ריצות לא תלך לאיבוד, כל ריצה, פרטי ריצה (הפסקות + סטרימס), לילות שינה, ותכנית האימונים (כולל שבועות עברו) נשמרים *גם* לצמיתות ב-**Supabase** — Postgres בענן, בטיר החינמי.

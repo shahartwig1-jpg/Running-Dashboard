@@ -84,8 +84,20 @@ function fixture(now = new Date()) {
 }
 
 // Install the fake backend on a Playwright browser context. role: "coach" | "runner" | "signedOut".
-async function installFixture(ctx, { role = "coach", now } = {}) {
+// groups: true = two training groups (r1-r4 "Main group", r5-r6 "New trainees"); a runner gets only their
+// own group's rows, as the database's row-level security would send them.
+async function installFixture(ctx, { role = "coach", now, groups = false } = {}) {
   const F = fixture(now);
+  if (groups) {
+    F.runners.forEach((r, i) => { r.group_id = i < 4 ? "main" : "g2"; });
+    F.groups = [{ id: "main", name: "Main group" }, { id: "g2", name: "New trainees" }];
+    if (role === "runner") {
+      const ids = new Set(F.runners.filter(r => r.group_id === "main").map(r => r.id));
+      F.runners = F.runners.filter(r => ids.has(r.id));
+      for (const k of ["activities", "plan_history", "sleep", "records"]) F[k] = F[k].filter(x => ids.has(x.ownerId));
+      F.groups = F.groups.slice(0, 1);
+    }
+  }
   const email = role === "coach" ? "coach@example.com" : "runner@example.com";
   await ctx.addInitScript(([signedIn, email]) => {
     if (signedIn) localStorage.setItem("runDashboardSession", JSON.stringify({ access_token: "tok", refresh_token: "r", expires_at: 4102444800, user: { id: "u1", email } }));
@@ -104,6 +116,7 @@ async function installFixture(ctx, { role = "coach", now } = {}) {
     }
     if (url.includes("/storage/v1/object/workout-inbox/")) return json({ Key: "ok" });
     if (url.includes("/rest/v1/runners")) return json(F.runners);
+    if (url.includes("/rest/v1/groups")) return json(F.groups || []);
     if (url.includes("/rest/v1/roles")) return json([{ email: "coach@example.com", role: "coach" }]);
     if (url.includes("/rest/v1/activities")) return json(F.activities);
     if (url.includes("/rest/v1/plan_history")) return json(F.plan_history);
