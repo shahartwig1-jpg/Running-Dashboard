@@ -171,6 +171,11 @@
   .hv-bar-d { font-size: 12px; color: var(--text-secondary); }
   .hv-bar.today .hv-bar-d { color: inherit; font-weight: 700; }
   .hv-thr { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .hv-runners { margin-bottom: 10px; }
+  .hv-thr-card .card-head h2 { font-size: 14px; }
+  .hv-thr-card .hv-thr th, .hv-thr-card .hv-thr td { padding: 5px 6px; }
+  .hv-thr-card .hv-thr b { font-size: 16px; }
+  .hv-thr-card .hv-ev { display: inline; margin-left: 6px; }
   .hv-thr th, .hv-thr td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
   .hv-thr thead th { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
   .hv-thr tbody th { font-weight: 600; }
@@ -179,14 +184,7 @@
   .hv-tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: var(--grid); color: var(--text-secondary); vertical-align: 2px; }
   .hv-na { color: var(--text-secondary); font-size: 13px; }
   .hv-tag { white-space: nowrap; }
-  @media (max-width: 420px) {
-    .hv-thr, .hv-thr thead, .hv-thr tbody { display: block; }
-    .hv-thr tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; border-bottom: 1px solid var(--border); }
-    .hv-thr th, .hv-thr td { border: 0; padding: 6px 0; min-width: 0; }
-    .hv-thr thead th:first-child { display: none; }
-    .hv-thr tbody th { grid-column: 1 / -1; padding-bottom: 0; }
-    .hv-thr tbody th .hv-pace { display: inline; margin-left: 6px; }
-  }
+
   .hv-ev { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
   .hv-how { margin-top: 6px; font-size: 12px; }
   .hv-how summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; min-height: 24px; }
@@ -309,10 +307,10 @@
   .filters button { display: inline-flex; align-items: center; }
   .filters { flex-wrap: wrap; }
   @media (max-width: 600px) {
-    #runnerFilters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px;
+    #runnerFilters, .hv-runners { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px;
       -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
-    #runnerFilters::-webkit-scrollbar { display: none; }
-    #runnerFilters button { flex: 0 0 auto; white-space: nowrap; }
+    #runnerFilters::-webkit-scrollbar, .hv-runners::-webkit-scrollbar { display: none; }
+    #runnerFilters button, .hv-runners button { flex: 0 0 auto; white-space: nowrap; }
   }
 
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
@@ -1668,7 +1666,7 @@ addEventListener("popstate", e => {
 
 function shellTabs() {
   const t = [["week", "calendar", "Week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
-  if (myRunner()) t.unshift(["home", "house", "Home"]); // the runner's own quick numbers (renderHomeView)
+  if (myRunner() || (getSession()?.access_token && RUNNERS.length)) t.unshift(["home", "house", "Home"]); // quick numbers per runner (renderHomeView)
   if (getSession()?.access_token && isCoach()) t.push(["plans", "calendar-days", "Plans"]);
   else if (myRunner()) t.push(["plan", "calendar-days", "My plan"]);
   return t;
@@ -1768,26 +1766,23 @@ function hvThresholdsHtml(me) {
   const a = row(last), b = row(prev);
   const has = r => !!(r && r.lthr);
   const shortDay = ymd => ymd ? new Date(String(ymd).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
-  // Is this month's value sound enough to compare? Anaerobic: a hard enough effort with max HR known.
-  // Aerobic: observed from a steady run (an estimate never is). Rows from before these fields count as not sound.
-  const tags = (r, hr) => hr === "aet" && r.aetMethod === "estimate" ? `<span class="hv-tag">Rough estimate</span>`
-    : r[hr + "Confidence"] !== "ok" ? `<span class="hv-tag">Low confidence</span>` : "";
-  const evidence = (r, hr) => hr === "aet" ? (r.aetDate ? `${shortDay(r.aetDate)} run` : "90% of anaerobic")
-    : [r.lthrDate ? `${shortDay(r.lthrDate)} run` : "", r.lthrReason === "low_effort" ? "no hard effort" : r.lthrReason === "no_max_hr" ? "max HR not set" : ""].filter(Boolean).join(" · ");
-  const cell = (r, hr, pace) => !has(r) ? `<td class="hv-na">${r ? `Not enough evidence<span class="hv-pace">${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate</span>` : "No data yet"}</td>`
-    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-ev">${esc(evidence(r, hr))}</span></td>`; // heart rate only: no paces (owner's call)
-  // Values side by side only: no "faster"/"slower". A pace at a slightly different heart rate, on another course,
-  // in other weather or from another sensor isn't a like-for-like test, so the app makes no fitness claim.
-  const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace)}${cell(a, hr, pace)}</tr>`;
+  // A short mark on a value that isn't a measured, confident one (explained under "How these are estimated").
+  const tag = (r, hr) => hr === "aet" && r.aetMethod === "estimate" ? `<span class="hv-tag" title="Rough estimate: 90% of the anaerobic value">Estimate</span>`
+    : r[hr + "Confidence"] !== "ok" ? `<span class="hv-tag" title="${r.lthrReason === "low_effort" ? "No hard effort that month" : r.lthrReason === "no_max_hr" ? "Max heart rate not set in Intervals.icu" : "Leans on a low-confidence anaerobic value"}">Low</span>` : "";
+  const evidence = (r, hr) => hr === "aet" ? (r.aetDate ? shortDay(r.aetDate) : "") : (r.lthrDate ? shortDay(r.lthrDate) : "");
+  // Heart rate only (owner's call), the two months side by side and never compared.
+  const cell = (r, hr) => !has(r) ? `<td class="hv-na">${r ? "Not enough runs" : "No data"}</td>`
+    : `<td><b>${r[hr]}</b> ${tag(r, hr)}${evidence(r, hr) ? `<span class="hv-ev">${esc(evidence(r, hr))} run</span>` : ""}</td>`;
+  const line = (label, hr) => `<tr><th scope="row">${label}</th>${cell(b, hr)}${cell(a, hr)}</tr>`;
   const runsLine = [b, a].map((r, i) => `${monthName(i ? last : prev)}: ${r ? `${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate` : "no data"}`).join(" · ");
-  return `<div class="card hv-card hv-wide" id="hvThresholds"><div class="card-head">${icon("heart-pulse", 18)}<h2 class="grow">Estimated thresholds</h2></div>
+  return `<div class="card hv-card hv-wide hv-thr-card" id="hvThresholds"><div class="card-head">${icon("heart-pulse", 16)}<h2 class="grow">Estimated thresholds</h2><span class="pill">bpm</span></div>
     <table class="hv-thr"><thead><tr><th><span class="sr-only">Threshold</span></th><th scope="col">${monthName(prev, "short")}</th><th scope="col">${monthName(last, "short")}</th></tr></thead>
-    <tbody>${line("Aerobic", "Steady run, pace held", "aet", "aetPace")}${line("Anaerobic", "Highest 20-min heart rate", "lthr", "lthrPace")}</tbody></table>
-    <p class="sub hv-foot">${esc(runsLine)}. Heart-rate source (chest strap or wrist): unknown.</p>
-    <details class="hv-how"><summary>How these are estimated</summary><p class="sub">Estimated from your training, not measured in a lab or a field test.
-    <b>Anaerobic</b>: your highest 20-minute average heart rate of the month. It's marked low confidence unless that effort reached 88% of your max heart rate (set in Intervals.icu), because a month of easy running gives a low number without any loss of fitness.
-    <b>Aerobic</b>: your highest steady run of 40+ minutes in which heart rate held against pace (drift within 5%). With no such run it's a rough estimate, 90% of the anaerobic value.
-    The two months are shown side by side, not compared: effort, course, weather and sensor all differ between runs.</p></details></div>`;
+    <tbody>${line("Aerobic", "aet")}${line("Anaerobic", "lthr")}</tbody></table>
+    <details class="hv-how"><summary>How these are estimated</summary><p class="sub">Estimated from training, not measured in a lab or a field test.
+    <b>Anaerobic</b>: the highest 20-minute average heart rate of the month. "Low" unless that effort reached 88% of max heart rate (set in Intervals.icu): a month of easy running gives a low number without any loss of fitness.
+    <b>Aerobic</b>: the highest steady run of 40+ minutes in which heart rate held against pace (drift within 5%). "Estimate" when there was no such run: 90% of the anaerobic value.
+    The date is the run each value came from. The months are shown side by side, not compared: effort, course, weather and sensor differ between runs.
+    ${esc(runsLine)}. Heart-rate source (chest strap or wrist): unknown.</p></details></div>`;
 }
 // Seven days ending today, Israel time. A day the sync hasn't covered is "no data" (an outline), not 0.
 function hvWeekChartHtml(me, today) {
@@ -1810,17 +1805,24 @@ function hvWeekChartHtml(me, today) {
     <p class="sr-only">${esc(summary)}: ${days.map(x => `${dayName(x.d)} ${x.known ? fmtKm(x.km) + " km" : "no data"}`).join(", ")}.</p>
     <div class="hv-bars">${bars}</div><p class="sub hv-foot" aria-hidden="true">${esc(summary)}</p></div>`;
 }
+// Whose Home is shown: picked with the runner buttons on the page; a signed-in runner starts on themselves.
+let homeRunnerId = null;
+function homeRunner() {
+  if (homeRunnerId && RUNNERS.some(r => r.id === homeRunnerId)) return homeRunnerId;
+  const mine = myRunner();
+  return mine && RUNNERS.some(r => r.id === mine) ? mine : RUNNERS[0]?.id || null;
+}
 function renderHomeView() {
   const el = document.getElementById("homeView");
-  const me = myRunner();
-  if (!me) { el.innerHTML = ""; return; }
+  const me = homeRunner(), own = me && me === myRunner();
+  if (!me) { el.innerHTML = `<h1 class="view-title">Home</h1><div class="card"><p class="sub">No runners yet.</p></div>`; return; }
   const r = runnerById(me), today = PD.israelYMD(TODAY);
   const checked = RUNNER_CHECKED[me], syncedToday = checked > 0 && PD.israelYMD(checked) === today;
   // Today: the plan (one entry per day in plan_history) and every activity recorded today, listed separately.
   // A plan is never marked done from a run on the same day: nothing links the two yet.
   const planText = String((((PLAN_HISTORY[me] || {})[planWeek(0).key]) || [])[israelWeekday()] || "").trim();
   const planned = !planText ? `<div class="hv-item"><span class="hv-ic">${icon("calendar-days", 18)}</span><span class="hv-it"><span class="hv-label">Planned</span>No plan for today</span></div>`
-    : `<button type="button" class="hv-item" data-go="plan"><span class="hv-ic">${icon(isRestText(planText) && planText.length < 20 ? "moon" : "calendar-days", 18)}</span><span class="hv-it"><span class="hv-label">Planned</span>${isRestText(planText) && planText.length < 20 ? "Rest day" : esc(planText)}</span>${icon("chevron-right", 16)}</button>`;
+    : `<${own ? `button type="button" class="hv-item" data-go="plan"` : `div class="hv-item"`}><span class="hv-ic">${icon(isRestText(planText) && planText.length < 20 ? "moon" : "calendar-days", 18)}</span><span class="hv-it"><span class="hv-label">Planned</span>${isRestText(planText) && planText.length < 20 ? "Rest day" : esc(planText)}</span>${own ? icon("chevron-right", 16) + "</button>" : "</div>"}`; // My plan is the signed-in runner's own
   const todays = ALL_ACTIVITIES.filter(a => a.ownerId === me && PD.activityYMD(a.startTimeInSeconds) === today).sort((x, y) => x.startTimeInSeconds - y.startTimeInSeconds);
   const time = a => new Date(a.startTimeInSeconds * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...WALL });
   const done = todays.map(a => {
@@ -1839,17 +1841,23 @@ function renderHomeView() {
   const night = SLEEP.filter(x => x.ownerId === me && x.sleepSecs > 0 && x.date >= PD.addDays(today, -1)).sort((x, y) => y.date.localeCompare(x.date))[0];
   const small = (ic, title, body) => `<div class="card hv-card hv-small"><div class="card-head">${icon(ic, 16)}<h2 class="grow">${title}</h2></div>${body}</div>`;
   const dateLine = new Date(today + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
-  el.innerHTML = `<p class="hv-date">${esc(dateLine)}</p><h1 class="view-title hv-hi">Hi ${esc((r?.name || "").split(" ")[0])}</h1>
+  // Runner buttons, as on the other screens: the signed-in runner first.
+  const order = [...RUNNERS].sort((x, y) => (y.id === myRunner()) - (x.id === myRunner()));
+  const picker = RUNNERS.length > 1 ? `<div class="filters hv-runners" role="group" aria-label="Runner">${order.map(x =>
+    `<button type="button" data-home-runner="${esc(x.id)}" aria-pressed="${x.id === me}">${runnerAvatarHtml(x, "sm")}${esc(x.id === myRunner() ? "Me" : x.name)}</button>`).join("")}</div>` : "";
+  el.innerHTML = `${picker}<p class="hv-date">${esc(dateLine)}</p><h1 class="view-title hv-hi">${own ? `Hi ${esc((r?.name || "").split(" ")[0])}` : esc(r?.name || "")}</h1>
     <div class="hv-grid">
       <div class="card hv-card hv-wide"><div class="card-head">${icon("calendar-days", 18)}<h2 class="grow">Today</h2></div>
         <div class="hv-list">${planned}${done || noneYet}</div>${lastLink}</div>
       ${hvWeekChartHtml(me, today)}
-      ${hvThresholdsHtml(me)}
       ${small("footprints", "Steps today", stepRow ? `<span class="hv-big">${stepRow.steps.toLocaleString("en-US")}</span><span class="hv-meta">${avg ? avgLabel : "No earlier days yet"}</span>` : `<span class="hv-big">–</span><span class="hv-meta">${avg ? `No steps synced for today yet · ${avgLabel}` : "No step data"}</span>`)}
       ${small("moon", "Last night", night ? `<span class="hv-big">${fmtHoursMin(night.sleepSecs / 3600).replace(" hours", "")}<small> h</small></span><span class="hv-meta">Sleep</span>` : `<span class="hv-big">–</span><span class="hv-meta">No sleep synced for last night</span>`)}
+      ${hvThresholdsHtml(me)}
     </div>`;
 }
 document.getElementById("homeView").addEventListener("click", e => {
+  const h = e.target.closest("[data-home-runner]");
+  if (h) { homeRunnerId = h.dataset.homeRunner; renderHomeView(); h.blur(); document.querySelector(`[data-home-runner="${CSS.escape(homeRunnerId)}"]`)?.focus({ preventScroll: true }); return; }
   const b = e.target.closest("[data-activity]");
   if (b) { openDetail(b.dataset.activity); return; }
   const g = e.target.closest("[data-go]");
