@@ -28,7 +28,7 @@ function fixture(now = new Date()) {
         activityId: `f${ri}${String(d).padStart(2, "0")}`, ownerId: r.id,
         activityName: names[(d + ri) % names.length], activityType: d % 11 === 4 ? "Ride" : "Run",
         startTimeInSeconds: start, distanceInMeters: Math.round(km * 1000), durationInSeconds: moving + 40, movingSeconds: moving,
-        averageHeartRateInBeatsPerMinute: 138 + Math.round(rnd() * 25), deviceName: r.device, hidden: false,
+        averageHeartRateInBeatsPerMinute: 138 + Math.round(rnd() * 25), deviceName: r.device, hidden: false, fetchedAt: now.toISOString(),
       });
     }
   });
@@ -80,14 +80,42 @@ function fixture(now = new Date()) {
     { id: "44444444-4444-4444-8444-444444444444", athlete_id: "r1", requested_date: ymdIn(-2), kind: "text", status: "sent", created_at: now.toISOString(),
       body_text: "6x800", processor_note: null, draft_item: { uid: "wb_cccccccccccccccccccccccc", date: ymdIn(-2), title: "6 × 800 m", steps: [st("work", { type: "distance", meters: 800 })] } },
   ];
-  return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox };
+  // Home page: daily steps for the last week, and heart-rate thresholds for the two completed months (Israel time).
+  const daily_steps = runners.flatMap(r => [0, 1, 2, 3, 4, 5, 6, 7].map(n => ({ ownerId: r.id, date: inDays(-n), steps: 6000 + n * 700 + r.id.length * 300 })));
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
+  const monthBack = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
+  const hr_thresholds = [
+    { ownerId: "r1", month: monthBack(1), runs: 14, lthr: 171, lthrPace: 247, lthrPaceMethod: "fit", lthrDate: monthBack(1).slice(0, 8) + "12", lthrConfidence: "ok", lthrReason: null,
+      aet: 152, aetPace: 298, aetPaceMethod: "fit", aetDate: monthBack(1).slice(0, 8) + "21", aetMethod: "decoupling", aetConfidence: "ok" },
+    { ownerId: "r1", month: monthBack(2), runs: 12, lthr: 170, lthrPace: 254, lthrPaceMethod: "fit", lthrDate: monthBack(2).slice(0, 8) + "08", lthrConfidence: "ok", lthrReason: null,
+      aet: 150, aetPace: null, aetPaceMethod: null, aetDate: null, aetMethod: "estimate", aetConfidence: "low" },
+    { ownerId: "r2", month: monthBack(1), runs: 3, lthr: null, lthrPace: null, aet: null, aetPace: null, aetMethod: null },
+  ];
+  return { runners, activities, plan_history, races, sleep, records, detail, workout_inbox, daily_steps, hr_thresholds };
 }
 
 // Install the fake backend on a Playwright browser context. role: "coach" | "runner" | "signedOut".
 // groups: true = two training groups (r1-r4 "Main group", r5-r6 "New trainees"); a runner gets only their
 // own group's rows, as the database's row-level security would send them.
-async function installFixture(ctx, { role = "coach", now, groups = false } = {}) {
+// home: "busy" = the runner (r1) also did a strength session today; "empty" = nothing today, no plan today,
+// no thresholds, steps or sleep (the Home page's empty and missing states).
+async function installFixture(ctx, { role = "coach", now, groups = false, home = null } = {}) {
   const F = fixture(now);
+  const todayStart = Math.floor((now || new Date()).getTime() / 1000 / DAY) * DAY;
+  if (home === "busy") F.activities.unshift({ activityId: "fstr", ownerId: "r1", activityName: "Gym: legs and core", activityType: "WeightTraining",
+    startTimeInSeconds: todayStart + 17 * 3600, distanceInMeters: 0, durationInSeconds: 2700, movingSeconds: 2700, hidden: false });
+  // "lowconf": last month had no hard effort (anaerobic low confidence), so nothing is compared.
+  // It also has only 3 earlier days of steps ("Average of 3 days").
+  if (home === "lowconf") {
+    Object.assign(F.hr_thresholds[0], { lthr: 158, lthrPace: 281, lthrPaceMethod: "observed", lthrConfidence: "low", lthrReason: "low_effort", aetConfidence: "low" });
+    const r1Days = F.daily_steps.filter(x => x.ownerId === "r1").map(x => x.date).sort().reverse().slice(0, 4); // today + 3 days
+    F.daily_steps = F.daily_steps.filter(x => x.ownerId !== "r1" || r1Days.includes(x.date));
+  }
+  if (home === "empty") {
+    F.activities = F.activities.filter(a => !(a.ownerId === "r1" && a.startTimeInSeconds >= todayStart - 2 * 3600));
+    F.plan_history = F.plan_history.filter(p => p.ownerId !== "r1");
+    F.hr_thresholds = []; F.daily_steps = F.daily_steps.filter(x => x.ownerId !== "r1"); F.sleep = F.sleep.filter(x => x.ownerId !== "r1");
+  }
   if (groups) {
     F.runners.forEach((r, i) => { r.group_id = i < 4 ? "main" : "g2"; });
     F.groups = [{ id: "main", name: "Main group" }, { id: "g2", name: "New trainees" }];
@@ -116,6 +144,8 @@ async function installFixture(ctx, { role = "coach", now, groups = false } = {})
     }
     if (url.includes("/storage/v1/object/workout-inbox/")) return json({ Key: "ok" });
     if (url.includes("/rest/v1/runners")) return json(F.runners);
+    if (url.includes("/rest/v1/daily_steps")) return json(F.daily_steps);
+    if (url.includes("/rest/v1/hr_thresholds")) return json(F.hr_thresholds);
     if (url.includes("/rest/v1/groups")) return json(F.groups || []);
     if (url.includes("/rest/v1/roles")) return json([{ email: "coach@example.com", role: "coach" }]);
     if (url.includes("/rest/v1/activities")) return json(F.activities);

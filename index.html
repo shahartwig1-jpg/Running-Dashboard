@@ -125,6 +125,7 @@
   .acct-menu .group-pick select { flex: 1; min-width: 0; min-height: 36px; font: inherit; color: inherit; background: var(--surface, transparent); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
   .bottomnav { display: none; }
   /* Views: the page shows one section at a time; [data-views] lists the views an element belongs to. */
+  body[data-view="home"] .wrap > [data-views]:not([data-views~="home"]),
   body[data-view="week"] .wrap > [data-views]:not([data-views~="week"]),
   body[data-view="runs"] .wrap > [data-views]:not([data-views~="runs"]),
   body[data-view="races"] .wrap > [data-views]:not([data-views~="races"]),
@@ -138,6 +139,59 @@
   .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .card-head h2 { margin: 0; }
   .card-head .grow { flex: 1; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .hv-date { margin: 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+  .hv-hi { margin-top: 2px; }
+  .hv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .hv-grid .card { margin: 0; }
+  .hv-wide { grid-column: 1 / -1; }
+  @media (min-width: 900px) { .hv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .hv-wide { grid-column: span 2; } }
+  .hv-small .card-head h2 { font-size: 14px; }
+  .hv-big { display: block; font-size: 28px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .hv-big small { font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+  .hv-meta { display: block; color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .hv-list { display: grid; gap: 4px; }
+  .hv-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 6px; border-radius: 10px; }
+  button.hv-item, .hv-last { cursor: pointer; }
+  button.hv-item:hover, .hv-last:hover { background: var(--grid); }
+  .hv-item:focus-visible, .hv-last:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+  .hv-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--grid); }
+  .hv-it { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .hv-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary); }
+  .hv-label.done { color: var(--accent-strong); }
+  .hv-last { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 10px 6px 2px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-secondary); }
+  .hv-last span { flex: 1; }
+  .hv-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; }
+  .hv-bar { display: grid; justify-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+  .hv-bar-v { font-size: 12px; font-weight: 600; }
+  .hv-bar-col { display: flex; align-items: flex-end; width: 100%; max-width: 34px; height: 96px; }
+  .hv-bar-col span { display: block; width: 100%; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .hv-bar.today .hv-bar-col span { background: var(--accent); }
+  .hv-bar.unknown .hv-bar-col span { background: none; border: 1.5px dashed var(--border); }
+  .hv-bar-d { font-size: 12px; color: var(--text-secondary); }
+  .hv-bar.today .hv-bar-d { color: inherit; font-weight: 700; }
+  .hv-thr { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .hv-thr th, .hv-thr td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .hv-thr thead th { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+  .hv-thr tbody th { font-weight: 600; }
+  .hv-thr b { font-size: 17px; }
+  .hv-pace { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+  .hv-tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; background: var(--grid); color: var(--text-secondary); vertical-align: 2px; }
+  .hv-na { color: var(--text-secondary); font-size: 13px; }
+  .hv-tag { white-space: nowrap; }
+  @media (max-width: 420px) {
+    .hv-thr, .hv-thr thead, .hv-thr tbody { display: block; }
+    .hv-thr tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; border-bottom: 1px solid var(--border); }
+    .hv-thr th, .hv-thr td { border: 0; padding: 6px 0; min-width: 0; }
+    .hv-thr thead th:first-child { display: none; }
+    .hv-thr tbody th { grid-column: 1 / -1; padding-bottom: 0; }
+    .hv-thr tbody th .hv-pace { display: inline; margin-left: 6px; }
+  }
+  .hv-ev { display: block; font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
+  .hv-how { margin-top: 6px; font-size: 12px; }
+  .hv-how summary { cursor: pointer; color: var(--text-secondary); font-weight: 600; min-height: 24px; }
+  .hv-how p { margin: 6px 0 0; font-size: 12px; }
+  .hv-foot { margin: 8px 0 0; font-size: 12px; }
   .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--grid); color: var(--text-secondary); white-space: nowrap; }
   .linkish { font: inherit; font-size: 13px; font-weight: 600; color: var(--text-secondary); background: none; border: 0; padding: 0 4px; min-height: 32px; cursor: pointer; border-radius: 6px; }
   .linkish:hover { color: var(--text-primary); text-decoration: underline; }
@@ -154,6 +208,8 @@
   .race-row .sub { margin: 2px 0 0; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .date-box span, :root:not([data-theme="light"]) .me-signout { color: var(--accent); } }
   :root[data-theme="dark"] .date-box span, :root[data-theme="dark"] .me-signout { color: var(--accent); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hv-label.done { color: var(--accent); } }
+  :root[data-theme="dark"] .hv-label.done { color: var(--accent); }
   /* My plan (runner, read-only) */
   .mp-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
   .mp-head .view-title { margin: 0; flex: 1 1 auto; }
@@ -987,6 +1043,7 @@
   </div>
 
 
+  <section id="homeView" data-views="home" aria-label="Home"></section>
   <section id="myPlanView" data-views="plan" aria-label="My plan"></section>
   <section id="meView" data-views="me" aria-label="Me"></section>
 
@@ -1560,8 +1617,8 @@ function fmtHoursMin(hours) {
 // (run detail, runner profile, Plans) open in #overlay and get a browser-history entry, so the
 // phone's back gesture and the page's "← back" button do the same thing.
 const ii = (n, s = 16) => icon(n, s).replace('class="ic"', 'class="ic ii"'); // an icon inside text
-const VIEWS = ["week", "runs", "races", "plan", "me"];
-const VIEW_LABEL = { week: "This week", runs: "Runs", races: "Races", plan: "My plan", me: "Me" };
+const VIEWS = ["home", "week", "runs", "races", "plan", "me"];
+const VIEW_LABEL = { home: "Home", week: "This week", runs: "Runs", races: "Races", plan: "My plan", me: "Me" };
 let curView = "week";
 let leaveGuard = null;   // a Plans page with unsaved typing sets this; it is asked before that page is left
 let restoring = false;   // true while a page is reopened from the browser history
@@ -1610,7 +1667,8 @@ addEventListener("popstate", e => {
 });
 
 function shellTabs() {
-  const t = [["week", "house", "This week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
+  const t = [["week", "calendar", "Week"], ["runs", "activity", "Runs"], ["races", "flag", "Races"]];
+  if (myRunner()) t.unshift(["home", "house", "Home"]); // the runner's own quick numbers (renderHomeView)
   if (getSession()?.access_token && isCoach()) t.push(["plans", "calendar-days", "Plans"]);
   else if (myRunner()) t.push(["plan", "calendar-days", "My plan"]);
   return t;
@@ -1690,6 +1748,113 @@ function renderNextRace() {
     <div class="race-row"><div class="date-box" aria-hidden="true"><span>${d.toLocaleDateString("en-US", { month: "short" })}</span><b>${d.getDate()}</b></div>
     <div><b>${esc(r.name)}</b><p class="sub">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${r.location ? ` · ${esc(r.location)}` : ""}${n ? ` · ${n} going` : ""}</p></div></div>`;
 }
+
+/* ---------- Home: the signed-in runner's own numbers at a glance ----------
+   Last run, steps today, the heart-rate thresholds of the two completed months (hr_thresholds, written by the sync,
+   see hr-thresholds.js), today's plan, this week so far, last night's sleep. Missing data says so; never 0. */
+let HR_THRESHOLDS = []; // hr_thresholds rows (supabase/hr_thresholds.sql): values, how each was found, and the runs behind them
+function completedMonthsIsrael() { // same rule as hr-thresholds.js completedMonths()
+  const [y, m] = PD.israelYMD(TODAY).split("-").map(Number);
+  const back = k => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 10);
+  return [back(1), back(2)];
+}
+const monthName = (ymd, len = "long") => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-US", { month: len, timeZone: "UTC" });
+const HV_ICON = { run: "activity", ride: "bike", swim: "waves", strength: "dumbbell", other: "watch" };
+// The two months' thresholds side by side. A change is shown only when both months used the same method
+// (an estimate is never compared with a measured value), and then in words, not colour alone.
+function hvThresholdsHtml(me) {
+  const [last, prev] = completedMonthsIsrael();
+  const row = m => HR_THRESHOLDS.find(r => r.ownerId === me && String(r.month).slice(0, 10) === m);
+  const a = row(last), b = row(prev);
+  const has = r => !!(r && r.lthr);
+  const shortDay = ymd => ymd ? new Date(String(ymd).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : "";
+  // Is this month's value sound enough to compare? Anaerobic: a hard enough effort with max HR known.
+  // Aerobic: observed from a steady run (an estimate never is). Rows from before these fields count as not sound.
+  const tags = (r, hr) => hr === "aet" && r.aetMethod === "estimate" ? `<span class="hv-tag">Rough estimate</span>`
+    : r[hr + "Confidence"] !== "ok" ? `<span class="hv-tag">Low confidence</span>` : "";
+  const evidence = (r, hr) => hr === "aet" ? (r.aetDate ? `${shortDay(r.aetDate)} run` : "90% of anaerobic")
+    : [r.lthrDate ? `${shortDay(r.lthrDate)} run` : "", r.lthrReason === "low_effort" ? "no hard effort" : r.lthrReason === "no_max_hr" ? "max HR not set" : ""].filter(Boolean).join(" · ");
+  const cell = (r, hr, pace) => !has(r) ? `<td class="hv-na">${r ? `Not enough evidence<span class="hv-pace">${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate</span>` : "No data yet"}</td>`
+    : `<td><b>${r[hr]}</b> bpm ${tags(r, hr)}<span class="hv-ev">${esc(evidence(r, hr))}</span></td>`; // heart rate only: no paces (owner's call)
+  // Values side by side only: no "faster"/"slower". A pace at a slightly different heart rate, on another course,
+  // in other weather or from another sensor isn't a like-for-like test, so the app makes no fitness claim.
+  const line = (label, hint, hr, pace) => `<tr><th scope="row">${label}<span class="hv-pace">${hint}</span></th>${cell(b, hr, pace)}${cell(a, hr, pace)}</tr>`;
+  const runsLine = [b, a].map((r, i) => `${monthName(i ? last : prev)}: ${r ? `${r.runs} run${r.runs === 1 ? "" : "s"} with heart rate` : "no data"}`).join(" · ");
+  return `<div class="card hv-card hv-wide" id="hvThresholds"><div class="card-head">${icon("heart-pulse", 18)}<h2 class="grow">Estimated thresholds</h2></div>
+    <table class="hv-thr"><thead><tr><th><span class="sr-only">Threshold</span></th><th scope="col">${monthName(prev, "short")}</th><th scope="col">${monthName(last, "short")}</th></tr></thead>
+    <tbody>${line("Aerobic", "Steady run, pace held", "aet", "aetPace")}${line("Anaerobic", "Highest 20-min heart rate", "lthr", "lthrPace")}</tbody></table>
+    <p class="sub hv-foot">${esc(runsLine)}. Heart-rate source (chest strap or wrist): unknown.</p>
+    <details class="hv-how"><summary>How these are estimated</summary><p class="sub">Estimated from your training, not measured in a lab or a field test.
+    <b>Anaerobic</b>: your highest 20-minute average heart rate of the month. It's marked low confidence unless that effort reached 88% of your max heart rate (set in Intervals.icu), because a month of easy running gives a low number without any loss of fitness.
+    <b>Aerobic</b>: your highest steady run of 40+ minutes in which heart rate held against pace (drift within 5%). With no such run it's a rough estimate, 90% of the anaerobic value.
+    The two months are shown side by side, not compared: effort, course, weather and sensor all differ between runs.</p></details></div>`;
+}
+// Seven days ending today, Israel time. A day the sync hasn't covered is "no data" (an outline), not 0.
+function hvWeekChartHtml(me, today) {
+  const checked = RUNNER_CHECKED[me], checkedDay = checked > 0 ? PD.israelYMD(checked) : null;
+  const days = [6, 5, 4, 3, 2, 1, 0].map(n => {
+    const d = PD.addDays(today, -n);
+    const kmDay = ACTIVITIES.filter(a => a.ownerId === me && PD.activityYMD(a.startTimeInSeconds) === d).reduce((t, a) => t + km(a), 0);
+    const known = kmDay > 0 || (checkedDay != null && (checkedDay > d || (d === today && checkedDay === today)));
+    return { d, km: kmDay, known, today: d === today };
+  });
+  const max = Math.max(5, ...days.map(x => x.km));
+  const total = days.filter(x => x.known).reduce((t, x) => t + x.km, 0), missing = days.filter(x => !x.known).length;
+  const dayName = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  const summary = `${fmtKm(total)} km in the last 7 days` + (missing ? ` (${missing} day${missing > 1 ? "s" : ""} not synced yet)` : "");
+  const bars = days.map(x => `<div class="hv-bar${x.today ? " today" : ""}${x.known ? "" : " unknown"}" aria-hidden="true">
+      <span class="hv-bar-v">${x.known ? (x.km ? fmtKm(x.km) : "0") : "–"}</span>
+      <span class="hv-bar-col"><span style="height:${x.known ? Math.max(x.km ? 4 : 0, Math.round(x.km / max * 100)) : 100}%"></span></span>
+      <span class="hv-bar-d">${x.today ? "Today" : dayName(x.d)}</span></div>`).join("");
+  return `<div class="card hv-card hv-wide"><div class="card-head">${icon("activity", 18)}<h2 class="grow">Running, last 7 days</h2><span class="pill">km</span></div>
+    <p class="sr-only">${esc(summary)}: ${days.map(x => `${dayName(x.d)} ${x.known ? fmtKm(x.km) + " km" : "no data"}`).join(", ")}.</p>
+    <div class="hv-bars">${bars}</div><p class="sub hv-foot" aria-hidden="true">${esc(summary)}</p></div>`;
+}
+function renderHomeView() {
+  const el = document.getElementById("homeView");
+  const me = myRunner();
+  if (!me) { el.innerHTML = ""; return; }
+  const r = runnerById(me), today = PD.israelYMD(TODAY);
+  const checked = RUNNER_CHECKED[me], syncedToday = checked > 0 && PD.israelYMD(checked) === today;
+  // Today: the plan (one entry per day in plan_history) and every activity recorded today, listed separately.
+  // A plan is never marked done from a run on the same day: nothing links the two yet.
+  const planText = String((((PLAN_HISTORY[me] || {})[planWeek(0).key]) || [])[israelWeekday()] || "").trim();
+  const planned = !planText ? `<div class="hv-item"><span class="hv-ic">${icon("calendar-days", 18)}</span><span class="hv-it"><span class="hv-label">Planned</span>No plan for today</span></div>`
+    : `<button type="button" class="hv-item" data-go="plan"><span class="hv-ic">${icon(isRestText(planText) && planText.length < 20 ? "moon" : "calendar-days", 18)}</span><span class="hv-it"><span class="hv-label">Planned</span>${isRestText(planText) && planText.length < 20 ? "Rest day" : esc(planText)}</span>${icon("chevron-right", 16)}</button>`;
+  const todays = ALL_ACTIVITIES.filter(a => a.ownerId === me && PD.activityYMD(a.startTimeInSeconds) === today).sort((x, y) => x.startTimeInSeconds - y.startTimeInSeconds);
+  const time = a => new Date(a.startTimeInSeconds * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...WALL });
+  const done = todays.map(a => {
+    const sp = sportOf(a), dist = a.distanceInMeters > 0 ? `${fmtKm(km(a))} km · ` : "";
+    return `<button type="button" class="hv-item" data-activity="${esc(a.activityId)}"><span class="hv-ic">${icon(HV_ICON[sp] || "watch", 18)}</span><span class="hv-it"><span class="hv-label done">Completed · ${time(a)}</span>${esc(a.activityName || SPORT_LABEL[sp])}<span class="hv-meta">${dist}${fmtDur(movingSec(a))}${sp === "run" && a.distanceInMeters > 0 ? ` · ${fmtPace(movingSec(a) / km(a))} /km` : ""}</span></span>${icon("chevron-right", 16)}</button>`;
+  }).join("");
+  const noneYet = `<div class="hv-item"><span class="hv-ic">${icon("watch", 18)}</span><span class="hv-it"><span class="hv-label">Recorded</span>${syncedToday ? "Nothing recorded yet today" : "Not synced yet today: activities from today may be missing"}</span></div>`;
+  // Last run: only when it wasn't today (today's runs are listed above), as one compact link.
+  const lastRun = ACTIVITIES.filter(a => a.ownerId === me).sort((x, y) => y.startTimeInSeconds - x.startTimeInSeconds)[0];
+  const lastLink = lastRun && PD.activityYMD(lastRun.startTimeInSeconds) !== today
+    ? `<button type="button" class="hv-last" data-activity="${esc(lastRun.activityId)}">${icon("activity", 16)}<span>Last run: <b>${fmtKm(km(lastRun))} km</b> · ${esc(fmtDate(lastRun.startTimeInSeconds))}</span>${icon("chevron-right", 16)}</button>` : "";
+  const stepRow = STEPS.find(x => x.ownerId === me && x.date === today);
+  const week = [1, 2, 3, 4, 5, 6, 7].map(n => STEPS.find(x => x.ownerId === me && x.date === PD.addDays(today, -n))).filter(Boolean);
+  const avg = week.length ? Math.round(week.reduce((t, x) => t + x.steps, 0) / week.length) : null;
+  const avgLabel = avg ? `${week.length === 7 ? "7-day average" : `Average of ${week.length} day${week.length > 1 ? "s" : ""}`} ${avg.toLocaleString("en-US")}` : "";
+  const night = SLEEP.filter(x => x.ownerId === me && x.sleepSecs > 0 && x.date >= PD.addDays(today, -1)).sort((x, y) => y.date.localeCompare(x.date))[0];
+  const small = (ic, title, body) => `<div class="card hv-card hv-small"><div class="card-head">${icon(ic, 16)}<h2 class="grow">${title}</h2></div>${body}</div>`;
+  const dateLine = new Date(today + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+  el.innerHTML = `<p class="hv-date">${esc(dateLine)}</p><h1 class="view-title hv-hi">Hi ${esc((r?.name || "").split(" ")[0])}</h1>
+    <div class="hv-grid">
+      <div class="card hv-card hv-wide"><div class="card-head">${icon("calendar-days", 18)}<h2 class="grow">Today</h2></div>
+        <div class="hv-list">${planned}${done || noneYet}</div>${lastLink}</div>
+      ${hvWeekChartHtml(me, today)}
+      ${hvThresholdsHtml(me)}
+      ${small("footprints", "Steps today", stepRow ? `<span class="hv-big">${stepRow.steps.toLocaleString("en-US")}</span><span class="hv-meta">${avg ? avgLabel : "No earlier days yet"}</span>` : `<span class="hv-big">–</span><span class="hv-meta">${avg ? `No steps synced for today yet · ${avgLabel}` : "No step data"}</span>`)}
+      ${small("moon", "Last night", night ? `<span class="hv-big">${fmtHoursMin(night.sleepSecs / 3600).replace(" hours", "")}<small> h</small></span><span class="hv-meta">Sleep</span>` : `<span class="hv-big">–</span><span class="hv-meta">No sleep synced for last night</span>`)}
+    </div>`;
+}
+document.getElementById("homeView").addEventListener("click", e => {
+  const b = e.target.closest("[data-activity]");
+  if (b) { openDetail(b.dataset.activity); return; }
+  const g = e.target.closest("[data-go]");
+  if (g) { if (g.dataset.go === "plan") { myPlanOffset = 0; renderMyPlan(); } go(g.dataset.go); } // today's plan: the current week
+});
 
 // My plan: the signed-in runner's week, read-only (plan_history; RLS lets every signed-in user read it).
 let myPlanOffset = 0;
@@ -4540,7 +4705,7 @@ document.body.addEventListener("click", e => {
   btn.textContent = minimized ? "Expand" : "Minimize";
 }, true);
 
-function renderAll() { renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderWeekPlan(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
+function renderAll() { renderHomeView(); renderHome(); renderRunnerFilters(); renderProfileLink(); renderWeekNav(); renderHighlights(); renderWeekPlan(); renderRaces(); renderGroupSessions(); renderBars(); renderFeed(); updateWeekNavRow(); renderToday(); renderNextRace(); renderMyPlan(); renderMe(); renderShell(); }
 
 document.getElementById("runnerFilters").addEventListener("click", e => {
   const btn = e.target.closest("button[data-runner]");
@@ -4974,6 +5139,7 @@ function applyLoaded() {
   setActivities(acts);
   SLEEP = mineOnly(L.sleepRaw);
   STEPS = mineOnly(L.stepsRaw);
+  HR_THRESHOLDS = mineOnly(L.thresholdsRaw);
   HIGHLIGHTS = (L.highlightsRaw || []).filter(inGroup);
   // Race sign-ups are by short login name; a coach looking at one group sees only that group's names.
   const authorInGroup = a => { const o = AUTHOR_RUNNER[String(a).toLowerCase()]; return !g || !o || ids.has(o); };
@@ -5011,7 +5177,7 @@ async function loadFromSupabase(accessToken) {
   const cutoffSec = Math.floor(Date.now() / 1000) - 90 * 86400;
   const cutoffDate = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
 
-  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, groupsRaw] = await Promise.all([
+  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, groupsRaw, thresholdsRaw] = await Promise.all([
     // groups.sql not run yet -> no group_id column: load without it (one group, as before).
     supaGet(`runners?select=id,name,device,group_id&order=id`, accessToken).catch(() => supaGet(`runners?select=id,name,device&order=id`, accessToken)),
     supaGet(`activities?select=*&startTimeInSeconds=gte.${cutoffSec}&order=startTimeInSeconds.desc`, accessToken),
@@ -5033,8 +5199,9 @@ async function loadFromSupabase(accessToken) {
     supaGet(`run_notes?select=activityId,text,coverPhotoUrl&updatedAt=gte.${cutoffDate}`, accessToken).catch(() => []), // run_descriptions.sql not run yet -> no descriptions
     supaGet(INBOX_SELECT, accessToken).catch(() => []), // workout_inbox.sql not run yet -> no inbox
     supaGet(`groups?select=id,name&order=createdAt`, accessToken).catch(() => []), // groups.sql not run yet -> one group
+    supaGet(`hr_thresholds?select=ownerId,month,runs,lthr,lthrPace,lthrPaceMethod,lthrDate,lthrConfidence,lthrReason,aet,aetPace,aetPaceMethod,aetDate,aetMethod`, accessToken).catch(() => []), // hr_thresholds.sql not run yet -> "not enough data"
   ]);
-  LOADED = { runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, recordsRaw, profilesRaw, sigsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw };
+  LOADED = { runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, recordsRaw, profilesRaw, sigsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, thresholdsRaw };
   GROUPS = Array.isArray(groupsRaw) ? groupsRaw : [];
 
   AUTHOR_RUNNER = Object.fromEntries((Array.isArray(authorsRaw) ? authorsRaw : []).map(r => [String(r.author).toLowerCase(), r.ownerId]));
@@ -5047,6 +5214,12 @@ async function loadFromSupabase(accessToken) {
 
   document.getElementById("signOutBtn").hidden = false;
   document.getElementById("acctSep").hidden = false;
+  // A runner opening the app without a ?view= lands on Home (their own numbers) instead of the group's week.
+  if (myRunner() && !new URLSearchParams(location.search).get("view") && curView === "week" && !overlayOpen()) {
+    history.replaceState({ ...(history.state || {}), v: "home" }, "", urlFor("home"));
+    shownState = history.state;
+    showView("home");
+  }
   renderShell();
   updateNotifyBtn();
   renderInboxCoach();
