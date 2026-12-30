@@ -195,9 +195,10 @@ module.exports = { monthThresholds, best20, decoupling, segments, fitSpeed, comp
 // ---------- Sync step (fetch-data.js): compute and save the two completed months for every runner ----------
 // Runs after the sync has stored the new runs' streams. A month is computed again whenever what it would be computed
 // from changes: its key lists the formula version, the runner's max HR and every running activity of the month with
-// its stream-detail state (stored or not yet). So a late stream, a replaced run, a new max HR or a formula change
-// all trigger a fresh calculation, and an unchanged month isn't re-read. Runs still without streams are simply not
-// in the result yet; they're retried on every sync by the same key.
+// its stored stream version (Intervals.icu's `analyzed` time, or "?" when no stream is stored yet). So a late
+// stream, a re-analysed or edited run, a replaced run, a new max HR or a formula change all trigger a fresh
+// calculation, and an unchanged month isn't re-read. Fetching missing or revised streams is fetch-data.js's job
+// (detailsToFetch), which runs just before this.
 // Runner ids and numbers stay out of the log (the CI log is public): it prints counts only.
 async function saveThresholds(ownerIds, { now = new Date(), maxHrOf = () => null } = {}) {
   const { rest } = require("./records");
@@ -210,14 +211,14 @@ async function saveThresholds(ownerIds, { now = new Date(), maxHrOf = () => null
     const acts = (await rest("GET", `activities?select=activityId,activityType,startTimeInSeconds&ownerId=eq.${encodeURIComponent(ownerId)}` +
       `&startTimeInSeconds=gte.${from}&startTimeInSeconds=lt.${to}&or=(hidden.is.null,hidden.eq.false)`)).filter(a => isRun(a.activityType));
     const inList = list => list.map(a => `"${String(a.activityId).replace(/"/g, "")}"`).join(",");
-    const stored = new Set();
+    const stored = new Map(); // activityId -> stored stream version ("" before versions were kept)
     for (let i = 0; i < acts.length; i += 100) {
-      const rows = await rest("GET", `activity_details?select=activityId&streams=not.is.null&activityId=in.(${inList(acts.slice(i, i + 100))})`);
-      for (const r of rows) stored.add(String(r.activityId));
+      const rows = await rest("GET", `activity_details?select=activityId,rev:streams->>rev&streams=not.is.null&activityId=in.(${inList(acts.slice(i, i + 100))})`);
+      for (const r of rows) stored.set(String(r.activityId), r.rev || "");
     }
     const maxHR = maxHrOf(ownerId) || null;
     const ids = acts.map(a => String(a.activityId)).sort();
-    const sourceKey = `v${FORMULA_VERSION}|max${maxHR || "-"}|` + ids.map(id => id + (stored.has(id) ? "" : "?")).join(",");
+    const sourceKey = `v${FORMULA_VERSION}|max${maxHR || "-"}|` + ids.map(id => id + (stored.has(id) ? "@" + stored.get(id) : "?")).join(",");
     if (keyOf[`${ownerId}|${month}`] === sourceKey) { kept++; continue; }
     const startOf = Object.fromEntries(acts.map(a => [String(a.activityId), a.startTimeInSeconds]));
     const withStreams = ids.filter(id => stored.has(id)), runs = [];

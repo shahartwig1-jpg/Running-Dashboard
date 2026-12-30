@@ -185,24 +185,37 @@ async function fetchDetail(apiKey, activityId) {
   return { activityId, laps, streams };
 }
 
-async function fetchDetails(activities, keyOf) {
-  fs.mkdirSync(DETAIL_DIR, { recursive: true });
-  const missing = activities.filter(a => !fs.existsSync(path.join(DETAIL_DIR, `${a.activityId}.json`)));
-  console.log(`\n${missing.length} run(s) missing their detail file (${activities.length - missing.length} already on disk)...`);
+// Which runs need their detail (laps + streams) read from Intervals.icu this sync, most urgent first:
+//  1. never stored;
+//  2. stored from an older version of the activity: Intervals.icu's `analyzed` time changed (re-analysed, edited,
+//     its file replaced), so the stored streams may be out of date;
+//  3. stored without streams (the streams call failed): retried every sync;
+//  4. stored before revisions were kept (no rev): refreshed a few at a time, so old runs pick up their revision
+//     without one huge sync.
+// stored: Map activityId -> { rev, hasStreams } from Supabase; revOf(id): the run's `analyzed` time from the list.
+function detailsToFetch(activities, stored, revOf, { max = 80, legacyMax = 30 } = {}) {
+  const tiers = [[], [], [], []];
+  for (const a of activities) {
+    const id = String(a.activityId), s = stored.get(id), rev = revOf(id) || null;
+    if (!s) tiers[0].push(a);
+    else if (s.hasStreams && s.rev && rev && s.rev !== rev) tiers[1].push(a);
+    else if (!s.hasStreams) tiers[2].push(a);
+    else if (!s.rev && rev) tiers[3].push(a);
+  }
+  return [...tiers[0], ...tiers[1], ...tiers[2], ...tiers[3].slice(0, legacyMax)].slice(0, max);
+}
 
-  let restored = 0, fetched = 0, failed = 0;
-  for (const a of missing) {
-    const filePath = path.join(DETAIL_DIR, `${a.activityId}.json`);
-    const cached = await supa.getActivityDetail(String(a.activityId));
-    if (cached) {
-      // Already in Supabase (file cache was probably deleted/cloned fresh) — no need to hit the API again.
-      fs.writeFileSync(filePath, JSON.stringify({ activityId: a.activityId, laps: cached.laps || [], streams: cached.streams || null }));
-      restored++;
-      continue;
-    }
+async function fetchDetails(activities, keyOf, revOf = () => null) {
+  fs.mkdirSync(DETAIL_DIR, { recursive: true });
+  const stored = await supa.getDetailStates(activities.map(a => String(a.activityId)));
+  const todo = detailsToFetch(activities, stored, revOf);
+  console.log(`\n${todo.length} run detail(s) to read from Intervals.icu (new, revised, missing streams or not yet versioned)...`);
+  let fetched = 0, failed = 0;
+  for (const a of todo) {
     try {
       const detail = await fetchDetail(keyOf(a.ownerId), a.activityId);
-      fs.writeFileSync(filePath, JSON.stringify(detail));
+      if (detail.streams) detail.streams.rev = revOf(String(a.activityId)) || null; // the version these streams belong to
+      fs.writeFileSync(path.join(DETAIL_DIR, `${a.activityId}.json`), JSON.stringify(detail));
       await supa.upsertActivityDetail(String(a.activityId), detail.laps, detail.streams, new Date().toISOString());
       fetched++;
     } catch (e) {
@@ -210,7 +223,7 @@ async function fetchDetails(activities, keyOf) {
       failed++;
     }
   }
-  console.log(`Details: ${fetched} fetched from Intervals.icu, ${restored} restored from Supabase, ${failed} failed.`);
+  console.log(`Details: ${fetched} read from Intervals.icu, ${failed} failed.`);
 }
 
 async function discover(cfg) {
@@ -286,6 +299,7 @@ async function fetchAll(cfg) {
   const oldestEpoch = Math.floor(new Date(oldest).getTime() / 1000);
   const newestEpoch = Math.floor(new Date(newest).getTime() / 1000) + 86400; // include all of "today"
   const runners = [], activities = [], sleep = [], newRuns = [];
+  const revById = {}; // activityId -> Intervals.icu's last analysis time, to spot revised activities
   const keyByAthlete = {}; // needed again in fetchDetails, since laps/streams are per-activity calls
   const fetchedAt = new Date().toISOString();
 
@@ -296,6 +310,7 @@ async function fetchAll(cfg) {
     try {
       const raw = await call(key, `/athlete/${ath.id}/activities?oldest=${oldest}&newest=${newest}`);
       const mine = raw.map(a => normalize(a, ath.id)).filter(keepActivity);
+      for (const r of raw) revById[String(r.id)] = r.analyzed || r.icu_sync_date || null; // detail version (not stored on activities)
       activities.push(...mine);
       const device = (mine.find(a => isRun(a) && a.deviceName) || mine.find(a => a.deviceName))?.deviceName || ""; // the running watch, not a bike computer
       runners.push({ id: ath.id, name: ath.name || ath.id, device, slot: (i % 8) + 1 });
@@ -407,7 +422,7 @@ async function fetchAll(cfg) {
   console.log(`\nWrote ${activities.length} runs from ${runners.length} runners -> data.json` +
     ` (+ ${sleep.length} night(s) of sleep data, ${planHistoryRows.length} plan-history row(s) total)`);
 
-  await fetchDetails(activities, ownerId => keyByAthlete[ownerId]);
+  await fetchDetails(activities, ownerId => keyByAthlete[ownerId], id => revById[id]);
   // Monthly heart-rate thresholds (supabase/hr_thresholds.sql, hr-thresholds.js), after the new runs' streams are
   // stored so they count this time. Never allowed to fail the sync.
   try {
@@ -438,4 +453,4 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { normalize, normalizeLap, normalizeStreams, keepActivity, hrMeta };
+module.exports = { normalize, normalizeLap, normalizeStreams, keepActivity, hrMeta, detailsToFetch };

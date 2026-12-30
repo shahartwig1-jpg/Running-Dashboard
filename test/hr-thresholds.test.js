@@ -92,6 +92,7 @@ function fakeDb() {
     if (u.includes("/activity_details?")) {
       const ids = param("activityId").slice(4, -1).split(",").map(x => x.replace(/"/g, ""));
       const have = ids.filter(id => db.details[id]);
+      if (q.includes("rev:streams")) return ok(have.map(activityId => ({ activityId, rev: db.details[activityId].rev || null })));
       if (!q.includes("streams->")) return ok(have.map(activityId => ({ activityId })));
       db.streamReads += have.length;
       return ok(have.map(id => { const s = db.details[id]; return { activityId: id, t: s.timeInSeconds, hr: s.heartrate, d: s.distanceInMeters }; }));
@@ -148,6 +149,17 @@ test("sync step: a replaced run, a new max HR or a new formula version means com
   assert.equal(nov(db).lthrConfidence, "ok");
   nov(db).sourceKey = nov(db).sourceKey.replace(/^v\d+/, "v1"); // a row saved by an older formula
   assert.equal(await sync(db, { maxHrOf: () => 160 }), 1, "formula version changed");
+});
+
+test("sync step: the same run with revised streams (re-analysed or edited) is computed again", async () => {
+  const db = fakeDb();
+  [easy(145), easy(150), tempo(), drifting()].forEach((r, k) => db.add("i1", `a${k}`, 3 + k * 5, r));
+  db.details.a2.rev = "2026-11-14T08:00:00Z";
+  await sync(db, { maxHrOf: () => 190 });
+  const before = nov(db).lthr;
+  db.details.a2 = { ...run([[600, [120, 150], 3.0], [1500, 178, 4.1], [600, 140, 2.9]]).streams, rev: "2026-12-02T09:00:00Z" }; // same id, new version
+  assert.equal(await sync(db, { maxHrOf: () => 190 }), 1);
+  assert.ok(nov(db).lthr > before, `${before} -> ${nov(db).lthr}`);
 });
 
 test("sync step: rides, swims and gym sessions never touch a running threshold", async () => {

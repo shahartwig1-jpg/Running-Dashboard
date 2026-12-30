@@ -74,6 +74,20 @@ async function getActivityDetail(activityId) {
   return rows && rows.length ? rows[0] : null;
 }
 
+// What Supabase holds for each run's detail: Map activityId -> { rev, hasStreams } (runs with no row are absent).
+// Reads only the stored version and whether streams exist, never the streams themselves.
+async function getDetailStates(ids) {
+  const out = new Map(), q = list => list.map(id => `"${String(id).replace(/"/g, "")}"`).join(",");
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const withStreams = await request("GET", "activity_details", { query: `?select=activityId,rev:streams->>rev&streams=not.is.null&activityId=in.(${encodeURIComponent(q(part))})` });
+    for (const r of withStreams || []) out.set(String(r.activityId), { rev: r.rev || null, hasStreams: true });
+    const without = await request("GET", "activity_details", { query: `?select=activityId&streams=is.null&activityId=in.(${encodeURIComponent(q(part))})` });
+    for (const r of without || []) out.set(String(r.activityId), { rev: null, hasStreams: false });
+  }
+  return out;
+}
+
 // Runners the app knows (id + name), for the sync's roster (see roster.js).
 async function getRunners() {
   return request("GET", "runners", { query: "?select=id,name&order=id" });
@@ -116,6 +130,6 @@ async function hideActivities(activityIds) {
 
 module.exports = {
   upsertRunners, upsertActivities, upsertSleep, upsertPlanDays,
-  upsertActivityDetail, getActivityDetail, getPlanHistory, getRunners,
+  upsertActivityDetail, getActivityDetail, getDetailStates, getPlanHistory, getRunners,
   getActivityIds, deleteActivities, hideActivities,
 };

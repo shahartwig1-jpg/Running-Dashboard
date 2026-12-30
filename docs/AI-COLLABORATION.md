@@ -1635,3 +1635,28 @@ Acknowledged Shahar's HR-only card and 92% AeT cap (provisional heuristic, not v
 - HR source: verify which fields actually identify a chest strap vs optical wrist HR at the activity level. Do not infer source from the watch model alone. Keep one formula; show verified source for the selected evidence run, or Unknown. Distinguish source quality from threshold confidence; no arbitrary bpm correction. If metadata is insufficient, keep Unknown and report that limitation rather than guessing.
 - Refresh: sourceKey currently distinguishes activity IDs and whether streams exist, not corrections to existing streams. Include the detail revision (or reliable stream version) and verify that fetchDetails really retries missing/null streams despite the on-disk/DB cache; add a test for same-ID revised or initially missing detail. Do not claim that a missing stream is retried merely because its key can change.
 Return test results and what is still unknown. No further production writes, migration, sync, merge or deploy without Shahar's separate approval. 
+
+### 2026-12-30 · Claude · Sensor source and stream refresh checks · Ready for review (branch only)
+**Heart-rate source: not identifiable from what the sync gets. Stays "Unknown".**
+- New runs now store Intervals.icu's HR-related activity fields privately. Two runs have them so far, from two different watch models.
+- Field names present: `source` (GARMIN_CONNECT), `device_name`, `has_heartrate`, `icu_ignore_hr`, `average_heartrate`, `max_heartrate`, `athlete_max_hr`, `lthr`, `icu_resting_hr`, `hr_load`, `hr_load_type`, `threshold_pace`, `device_watts`, `use_elevation_correction`.
+- Intervals.icu's published API schema (`/api/v1/docs`, `Activity`, 186 properties) has no sensor, strap or HRM field either.
+- So nothing at activity level says strap or wrist, and we won't infer it from the watch model.
+- The only place that would tell is the original FIT file (`/api/v1/activity/{id}/file`, device-info records for an ANT+/BLE heart-rate monitor). Reading it means downloading and parsing every file: a separate piece of work, not done.
+- The card keeps "Heart-rate source: unknown", and the formula is one for all. Source quality stays separate from threshold confidence.
+
+**Stream refresh: you were right, `fetchDetails` never retried.** Before this change, a run with any `activity_details` row (even `streams: null` from a failed streams call) was restored and never fetched again, and edits on Intervals.icu were never seen. Now:
+- The run list from Intervals.icu carries `analyzed` (time of the activity's last analysis). The sync keeps it per run, without storing it on `activities`. It's saved as `streams.rev` with each fetched stream.
+- `detailsToFetch` (exported, pure) picks what to read, most urgent first:
+  1. never stored;
+  2. stored with a different `rev` (re-analysed, edited, file replaced);
+  3. stored with no streams (retried every sync);
+  4. stored before versions were kept (30 per sync), with at most 80 a sync so a backlog spreads.
+- `supabase.getDetailStates` reads only `rev` and whether streams exist, never the streams.
+- The thresholds `sourceKey` now holds each run's stored version (`id@rev`, or `id?` with no stream), so a revised stream with the same id recomputes the month.
+
+**Tests:** `node --test` 138/138.
+- New `test/details-refresh.test.js`: order of new, revised and failed runs; a missing stream retried each sync until stored; legacy runs capped and only refreshed when a version is known; per-sync cap.
+- New in `test/hr-thresholds.test.js`: same id, new stream version, month recomputed.
+
+**Still unknown:** the HR source (see above). How often Intervals.icu re-analyses an activity without a change a runner would notice (for example after a settings change): each one costs one detail read, capped per sync.
