@@ -120,6 +120,9 @@
   .acct-menu button:hover, .acct-menu button:focus-visible { background: var(--grid); }
   .acct-menu button:disabled { opacity: .6; cursor: default; }
   .acct-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .acct-menu .group-pick { display: flex; align-items: center; gap: 8px; padding: 6px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; font-size: 13px; }
+  .acct-menu .group-pick label { color: var(--text-muted); }
+  .acct-menu .group-pick select { flex: 1; min-width: 0; min-height: 36px; font: inherit; color: inherit; background: var(--surface, transparent); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
   .bottomnav { display: none; }
   /* Views: the page shows one section at a time; [data-views] lists the views an element belongs to. */
   body[data-view="week"] .wrap > [data-views]:not([data-views~="week"]),
@@ -902,13 +905,14 @@
 </div>
 
 <header class="appbar"><div class="in">
-  <h1 class="brand"><span class="logo"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0" /><path d="M16 17h4" /><path d="M4 13h4" /></svg></span><span>RunDash<small>Angels running group</small></span></h1>
+  <h1 class="brand"><span class="logo"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0" /><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0" /><path d="M16 17h4" /><path d="M4 13h4" /></svg></span><span>RunDash<small id="brandSub">Angels running group</small></span></h1>
   <nav class="tabs" id="tabs" aria-label="Sections"></nav>
   <span class="grow"></span>
   <div class="acct">
     <button class="acct-btn" id="acctBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu" aria-label="Account and settings"></button>
     <div class="acct-menu" id="acctMenu" hidden>
       <div class="who" id="acctWho" hidden></div>
+      <div class="group-pick" id="groupPick" hidden></div>
       <button id="myProfileBtn" type="button" hidden></button>
       <button id="myPlanBtn" type="button" hidden></button>
       <button id="themeToggle" type="button"></button>
@@ -4769,7 +4773,7 @@ async function uploadHighlightPhoto(highlightId, file, authorName, accessToken) 
 
 async function submitHighlight(weekStartStr, description, files, accessToken) {
   const authorName = authorNameFromSession();
-  const [row] = await supaPostReturning("weekly_highlights", { weekStart: weekStartStr, authorName, description }, accessToken);
+  const [row] = await supaPostReturning("weekly_highlights", { weekStart: weekStartStr, authorName, description, ...(currentGroupId() ? { group_id: currentGroupId() } : {}) }, accessToken);
   for (const file of files) {
     await uploadHighlightPhoto(row.id, file, authorName, accessToken);
   }
@@ -4931,12 +4935,85 @@ document.getElementById("notifyBtn").addEventListener("click", async e => {
   }
 });
 
+/* ---------- Training groups (supabase/groups.sql) ----------
+   The database already sends a runner only their own group's rows. A coach gets every group and sees one
+   at a time: the group picked in the account menu (remembered on this device). With one group, or before
+   groups.sql is run (no group_id on runners), nothing is filtered and the app looks as before. */
+let LOADED = null;   // the rows loadFromSupabase fetched, before the group filter
+let GROUPS = [];     // [{ id, name }] the user may see
+const GROUP_KEY = "runDashboardGroup";
+function currentGroupId() {
+  const runners = LOADED?.runnersRaw || [];
+  if (!runners.some(r => r.group_id)) return null;          // groups.sql not run yet
+  const mine = runners.find(r => r.id === MY_RUNNER_ID)?.group_id;
+  if (!isCoach()) return mine || null;
+  const saved = localStorage.getItem(GROUP_KEY);
+  if (saved && GROUPS.some(g => g.id === saved)) return saved;
+  return mine || GROUPS[0]?.id || null;
+}
+const currentGroup = () => GROUPS.find(g => g.id === currentGroupId()) || null;
+function applyLoaded() {
+  const L = LOADED, g = currentGroupId();
+  const runners = g ? L.runnersRaw.filter(r => r.group_id === g) : L.runnersRaw;
+  const ids = new Set(runners.map(r => r.id));
+  const mineOnly = list => g ? (Array.isArray(list) ? list : []).filter(x => ids.has(x.ownerId)) : (Array.isArray(list) ? list : []);
+  const acts = mineOnly(L.activitiesRaw), actIds = new Set(acts.map(a => String(a.activityId)));
+  const ofRuns = list => g ? (Array.isArray(list) ? list : []).filter(x => actIds.has(String(x.activityId))) : (Array.isArray(list) ? list : []);
+  const inGroup = x => !g || x.group_id == null || x.group_id === g;
+  RUNNERS = runners.map((r, i) => ({ ...r, slot: (i % 12) + 1 }));
+  setRecords(mineOnly(L.recordsRaw));
+  ROUTE_SIGS = Object.fromEntries(ofRuns(L.sigsRaw).filter(r => Array.isArray(r.sig) && r.sig.length).map(r => [r.activityId, r.sig]));
+  groupCache = { src: null, len: -1, sessions: [] }; // fingerprints arrived: detection must run again
+  PROFILES = Object.fromEntries(mineOnly(L.profilesRaw).map(p => [p.ownerId, p]));
+  FITNESS = Object.fromEntries(mineOnly(L.fitnessRaw).map(p => [p.ownerId, p]));
+  const notes = ofRuns(L.notesRaw);
+  NOTES = Object.fromEntries(notes.filter(n => n.text).map(n => [n.activityId, n.text]));
+  COVERS = Object.fromEntries(notes.filter(n => n.coverPhotoUrl).map(n => [n.activityId, n.coverPhotoUrl]));
+  BODY = Object.fromEntries(mineOnly(L.bodyRaw).map(p => [p.ownerId, p]));
+  INBOX = (Array.isArray(L.inboxRaw) ? L.inboxRaw : []).filter(x => !g || ids.has(x.athlete_id));
+  setActivities(acts);
+  SLEEP = mineOnly(L.sleepRaw);
+  STEPS = mineOnly(L.stepsRaw);
+  HIGHLIGHTS = (L.highlightsRaw || []).filter(inGroup);
+  // Race sign-ups are by short login name; a coach looking at one group sees only that group's names.
+  const authorInGroup = a => { const o = AUTHOR_RUNNER[String(a).toLowerCase()]; return !g || !o || ids.has(o); };
+  RACES = (L.racesRaw || []).filter(inGroup).map(r => Array.isArray(r.race_rsvps) ? { ...r, race_rsvps: r.race_rsvps.filter(v => authorInGroup(v.authorName)) } : r);
+  PLAN_HISTORY = {};
+  for (const row of mineOnly(L.planRaw)) {
+    PLAN_HISTORY[row.ownerId] ??= {};
+    PLAN_HISTORY[row.ownerId][row.weekStart] ??= new Array(7).fill(null);
+    PLAN_HISTORY[row.ownerId][row.weekStart][row.weekday] = row.text;
+  }
+  if (selectedRunnerId !== null && !ids.has(selectedRunnerId)) selectedRunnerId = null;
+  TODAY = new Date();
+  computeWeeks();
+  renderGroupPick();
+}
+// Header subtitle = the group's name (the existing group is "Angels running group"); the coach's picker sits in the account menu.
+function renderGroupPick() {
+  const sub = document.getElementById("brandSub"), pick = document.getElementById("groupPick");
+  const g = currentGroup();
+  sub.textContent = g ? g.name : "Angels running group";
+  pick.hidden = !(isCoach() && GROUPS.length > 1);
+  if (pick.hidden) return;
+  const cur = currentGroupId();
+  pick.innerHTML = `<label for="groupSelect">Group</label><select id="groupSelect">${GROUPS.map(x => `<option value="${esc(x.id)}"${x.id === cur ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+}
+document.getElementById("groupPick").addEventListener("change", e => {
+  if (e.target.id !== "groupSelect") return;
+  localStorage.setItem(GROUP_KEY, e.target.value);
+  applyLoaded();
+  renderAll();
+  renderInboxCoach();
+});
+
 async function loadFromSupabase(accessToken) {
   const cutoffSec = Math.floor(Date.now() / 1000) - 90 * 86400;
   const cutoffDate = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
 
-  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw] = await Promise.all([
-    supaGet(`runners?select=id,name,device&order=id`, accessToken),
+  const [runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, rolesRaw, recordsRaw, profilesRaw, myRunnerId, sigsRaw, authorsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw, groupsRaw] = await Promise.all([
+    // groups.sql not run yet -> no group_id column: load without it (one group, as before).
+    supaGet(`runners?select=id,name,device,group_id&order=id`, accessToken).catch(() => supaGet(`runners?select=id,name,device&order=id`, accessToken)),
     supaGet(`activities?select=*&startTimeInSeconds=gte.${cutoffSec}&order=startTimeInSeconds.desc`, accessToken),
     supaGet(`sleep?select=*&date=gte.${cutoffDate}`, accessToken),
     supaGet(`plan_history?select=ownerId,weekStart,weekday,text&order=ownerId,weekStart,weekday`, accessToken),
@@ -4955,37 +5032,18 @@ async function loadFromSupabase(accessToken) {
     supaGet(`runner_body?select=*`, accessToken).catch(() => []), // only your own row (or all, for a coach) comes back
     supaGet(`run_notes?select=activityId,text,coverPhotoUrl&updatedAt=gte.${cutoffDate}`, accessToken).catch(() => []), // run_descriptions.sql not run yet -> no descriptions
     supaGet(INBOX_SELECT, accessToken).catch(() => []), // workout_inbox.sql not run yet -> no inbox
+    supaGet(`groups?select=id,name&order=createdAt`, accessToken).catch(() => []), // groups.sql not run yet -> one group
   ]);
+  LOADED = { runnersRaw, activitiesRaw, sleepRaw, planRaw, highlightsRaw, racesRaw, recordsRaw, profilesRaw, sigsRaw, stepsRaw, fitnessRaw, bodyRaw, notesRaw, inboxRaw };
+  GROUPS = Array.isArray(groupsRaw) ? groupsRaw : [];
 
-  RUNNERS = runnersRaw.map((r, i) => ({ ...r, slot: (i % 12) + 1 }));
-  setRecords(recordsRaw);
   AUTHOR_RUNNER = Object.fromEntries((Array.isArray(authorsRaw) ? authorsRaw : []).map(r => [String(r.author).toLowerCase(), r.ownerId]));
-  ROUTE_SIGS = Object.fromEntries(sigsRaw.filter(r => Array.isArray(r.sig) && r.sig.length).map(r => [r.activityId, r.sig]));
-  groupCache = { src: null, len: -1, sessions: [] }; // fingerprints arrived: detection must run again
-  PROFILES = Object.fromEntries(profilesRaw.map(p => [p.ownerId, p]));
-  FITNESS = Object.fromEntries((Array.isArray(fitnessRaw) ? fitnessRaw : []).map(p => [p.ownerId, p]));
-  NOTES = Object.fromEntries((Array.isArray(notesRaw) ? notesRaw : []).filter(n => n.text).map(n => [n.activityId, n.text]));
-  COVERS = Object.fromEntries((Array.isArray(notesRaw) ? notesRaw : []).filter(n => n.coverPhotoUrl).map(n => [n.activityId, n.coverPhotoUrl]));
-  BODY = Object.fromEntries((Array.isArray(bodyRaw) ? bodyRaw : []).map(p => [p.ownerId, p]));
   MY_RUNNER_ID = typeof myRunnerId === "string" ? myRunnerId : null;
-  INBOX = Array.isArray(inboxRaw) ? inboxRaw : [];
   // Only overwrite the hardcoded fallback once roles.sql has actually been run and seeded —
   // an empty/missing table must never turn into "nobody is a coach".
   const coachesFromDb = rolesRaw.filter(r => r.role === "coach").map(r => r.email.toLowerCase());
   if (coachesFromDb.length) COACH_EMAILS = coachesFromDb;
-  setActivities(activitiesRaw);
-  SLEEP = sleepRaw;
-  STEPS = Array.isArray(stepsRaw) ? stepsRaw : [];
-  HIGHLIGHTS = highlightsRaw;
-  RACES = racesRaw;
-  PLAN_HISTORY = {};
-  for (const row of planRaw) {
-    PLAN_HISTORY[row.ownerId] ??= {};
-    PLAN_HISTORY[row.ownerId][row.weekStart] ??= new Array(7).fill(null);
-    PLAN_HISTORY[row.ownerId][row.weekStart][row.weekday] = row.text;
-  }
-  TODAY = new Date();
-  computeWeeks();
+  applyLoaded();
 
   document.getElementById("signOutBtn").hidden = false;
   document.getElementById("acctSep").hidden = false;
