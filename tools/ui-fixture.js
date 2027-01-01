@@ -54,10 +54,10 @@ function fixture(now = new Date()) {
   const records = [{ ownerId: "r1", distance: "10k", seconds: 2460, distanceInMeters: 10000, activityId: activities.find(a => a.ownerId === "r1").activityId, startTimeInSeconds: activities.find(a => a.ownerId === "r1").startTimeInSeconds, previousSeconds: 2500 }];
   const detail = a => {
     const n = Math.max(2, Math.floor(a.distanceInMeters / 1000));
-    const laps = [...Array(n)].map((_, i) => ({ distanceInMeters: 1000, durationInSeconds: Math.round(a.movingSeconds / n) + (i % 2 ? 6 : -6), averageHeartRateInBeatsPerMinute: a.averageHeartRateInBeatsPerMinute + (i % 3) }));
+    const laps = [...Array(n)].map((_, i) => ({ distanceInMeters: 1000, durationInSeconds: Math.round(a.movingSeconds / n) + (i % 2 ? 6 : -6), averageHeartRateInBeatsPerMinute: a.averageHeartRateInBeatsPerMinute + (i % 3), elevationGainInMeters: 4 + (i % 4) * 3 }));
     const pts = 120, dist = [...Array(pts)].map((_, i) => Math.round(a.distanceInMeters * i / (pts - 1)));
     return { activityId: a.activityId, laps, streams: {
-      timeInSeconds: dist.map((_, i) => Math.round(a.movingSeconds * i / (pts - 1))), distanceInMeters: dist,
+      timeInSeconds: dist.map((_, i) => Math.round(a.movingSeconds * i / (pts - 1) + (i && i < pts - 1 ? 18 * Math.sin(i / 5) : 0))), distanceInMeters: dist, // uneven km splits
       heartrate: dist.map((_, i) => a.averageHeartRateInBeatsPerMinute - 10 + Math.round(12 * Math.sin(i / 9) + i / 12)),
       paceSecPerKm: dist.map((_, i) => Math.round(a.movingSeconds / (a.distanceInMeters / 1000) + 12 * Math.sin(i / 7))),
     } };
