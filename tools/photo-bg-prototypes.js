@@ -1,0 +1,31 @@
+// Home screen over each blurred scene (tools/photo-backgrounds.js), light and dark, fake data.
+// The scene sits in a fixed layer under a semi-transparent wash; cards become frosted glass.
+const { chromium } = require("playwright");
+const { installFixture } = require("./ui-fixture");
+const fs = require("fs");
+const BASE = process.env.UI_BASE || "http://localhost:8371/";
+const SRC = process.argv[2], OUT = process.argv[3] || ".";
+const scenes = ["track", "dawn", "trail", "stadium", "city", "sea"];
+(async () => {
+  const b = await chromium.launch();
+  for (const theme of ["light", "dark"]) for (const s of scenes) {
+    const img = "data:image/jpeg;base64," + fs.readFileSync(`${SRC}/bg-${s}.jpg`).toString("base64");
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    await ctx.addInitScript(t => localStorage.setItem("runDashboardTheme", t), theme);
+    await installFixture(ctx, { role: "runner", home: "busy" });
+    const p = await ctx.newPage();
+    await p.goto(BASE); await p.waitForSelector("#homeView .hv-grid"); await p.waitForTimeout(2000);
+    const dark = theme === "dark";
+    await p.addStyleTag({ content: `
+      body { background: transparent !important; }
+      body::before { content: ""; position: fixed; inset: 0; z-index: -2; background: url(${img}) center / cover no-repeat; }
+      body::after { content: ""; position: fixed; inset: 0; z-index: -1; background: ${dark ? "linear-gradient(180deg, rgba(10,10,10,.30) 0, rgba(10,10,10,.45) 30%, rgba(10,10,10,.70))" : "linear-gradient(180deg, rgba(249,249,247,.30) 0, rgba(249,249,247,.45) 30%, rgba(249,249,247,.72))"}; }
+      .card { background: ${dark ? "rgba(26,26,25,.72)" : "rgba(252,252,251,.78)"} !important; -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+      .hv-date, .hv-hi { text-shadow: 0 1px 12px ${dark ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.9)"}; }
+      .filters button { background: ${dark ? "rgba(26,26,25,.7)" : "rgba(252,252,251,.8)"}; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }` });
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: `${OUT}/photo-${s}-${theme}.png` });
+    await ctx.close();
+  }
+  await b.close(); console.log("done");
+})();
