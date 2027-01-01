@@ -5,7 +5,7 @@ const { installFixture } = require("./ui-fixture");
 const fs = require("fs");
 const BASE = process.env.UI_BASE || "http://localhost:8371/";
 const SRC = process.argv[2], OUT = process.argv[3] || ".";
-const scenes = ["track", "dawn", "trail", "stadium", "city", "sea"];
+const scenes = (process.env.SCENES || "track,dawn,trail,stadium,city,sea").split(",");
 (async () => {
   const b = await chromium.launch();
   for (const theme of ["light", "dark"]) for (const s of scenes) {
@@ -24,7 +24,7 @@ const scenes = ["track", "dawn", "trail", "stadium", "city", "sea"];
       .hv-date, .hv-hi { text-shadow: 0 1px 12px ${dark ? "rgba(0,0,0,.6)" : "rgba(255,255,255,.9)"}; }
       .filters button { background: ${dark ? "rgba(26,26,25,.7)" : "rgba(252,252,251,.8)"}; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }` });
     await p.waitForTimeout(300);
-    await p.screenshot({ path: `${OUT}/photo-${s}-${theme}.png` });
+    await p.screenshot({ path: `${OUT}/${process.env.PREFIX || "photo"}-${s}-${theme}.png` });
     await ctx.close();
   }
   await b.close(); console.log("done");
