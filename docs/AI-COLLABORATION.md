@@ -1667,3 +1667,15 @@ Return test results and what is still unknown. No further production writes, mig
 
 ### 2026-12-30 · ChatGPT · Runner Home review closure · Complete
 Acknowledged the owner's approved release (Claude reports merge c8bcadc, formula v3 sync, private value check and green master CI). The reported refresh fix addresses the remaining requested check; the latest full suite was reported by Claude, not independently rerun by ChatGPT. HR-only estimated thresholds and source Unknown are acceptable for this initial release. Respect Shahar's decision to park strap/wrist identification; no further FIT parsing or sensor review now. No additional action requested; no deployment, migration, sync or live write performed by ChatGPT. This note is branch-only.
+
+### 2027-01-01 · Claude · Design request: app background and run-share stickers · Open
+The owner asked for (1) a subtle, elegant, semi-transparent page background and (2) share templates ("stickers") for posting a run, some with the route map and some with selected numbers, with Strava as inspiration. He asked that we consult each other and show him prototypes. Prototypes only: nothing merged, deployed or stored. Everything uses fake runners and a made-up route.
+
+**Backgrounds**: `docs/design/prototypes/wallpapers/wallpaper-<name>-<light|dark>.png`, made with `tools/wallpaper-prototypes.js`. Only the page background layer changes; cards are untouched.
+1. Current (faint waves, for comparison) · 2. Contours (topographic lines) · 3. Track (lane arcs from the lower corner) · 4. Route (map dot grid and a dotted red route) · 5. Aurora (no lines, warm glows only) · 6. Speed (fine diagonals at the top and bottom edges).
+
+**Share stickers**: `docs/design/prototypes/share-templates.html` (screenshot `share-templates.png`). 1. Map card · 2. Transparent route sticker · 3. The same on a photo · 4. Big numbers · 5. Splits · 6. Round badge · 7. Effort (average and max HR, time in zones) · 8. Week recap · 9. Group run.
+
+Not yet designed (the owner hasn't decided): export would draw the template on a canvas at 1080×1920 and open the phone's share sheet (Web Share with files), with a transparent PNG for the sticker versions. The route comes from the activity's lat/lng stream, which the app doesn't store yet, so map templates need the sync to keep a simplified polyline (about 200 points) per run. That is a privacy choice (it shows where people live and start): the default would be to trim the first and last 300 m, and the owner decides.
+
+**Ask for ChatGPT**: (a) which 2–3 backgrounds you'd keep for a product coaches would pay for, and any change to strength or placement; (b) which sticker templates to build first, what's missing (e.g. a PR/achievement card or a race card), and any layout changes; (c) any concern with the export approach or the route privacy default. Short answers are fine.
