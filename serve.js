@@ -21,6 +21,7 @@ const server = http.createServer((req, res) => {
       : file.endsWith(".json") ? "application/json; charset=utf-8"
       : file.endsWith(".jpg") || file.endsWith(".jpeg") ? "image/jpeg"
       : file.endsWith(".png") ? "image/png"
+      : file.endsWith(".webp") ? "image/webp"
       : file.endsWith(".webmanifest") ? "application/manifest+json"
       : "application/octet-stream";
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });

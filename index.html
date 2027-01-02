@@ -29,6 +29,9 @@
     --avatar-fg: #ffffff;
     --good:           #006300;
     --bg-glow-1: rgba(227,73,72,0.07);
+    --hero-scrim-top: color-mix(in srgb, var(--page) 72%, transparent);
+    --hero-scrim-mid: color-mix(in srgb, var(--page) 64%, transparent);
+    --card-alpha: 85%;
     --bg-glow-2: rgba(0,0,0,0.035);
     --bg-pattern: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNDAiIGhlaWdodD0iMjQwIj48ZyBmaWxsPSJub25lIiBzdHJva2U9IiMwMDAwMDAiIHN0cm9rZS13aWR0aD0iMS40IiBvcGFjaXR5PSIwLjA1Ij48cGF0aCBkPSJNLTIwIDQwIFEgNDAgMCAxMDAgNDAgVCAyNjAgNDAiLz48cGF0aCBkPSJNLTIwIDk1IFEgNDAgNTUgMTAwIDk1IFQgMjYwIDk1Ii8+PHBhdGggZD0iTS0yMCAxNTAgUSA0MCAxMTAgMTAwIDE1MCBUIDI2MCAxNTAiLz48cGF0aCBkPSJNLTIwIDIwNSBRIDQwIDE2NSAxMDAgMjA1IFQgMjYwIDIwNSIvPjwvZz48L3N2Zz4=");
   }
@@ -50,6 +53,12 @@
       --avatar-fg: #ffffff;
       --good:           #0ca30c;
       --bg-glow-1: rgba(230,103,103,0.10);
+    --hero-scrim-top: color-mix(in srgb, var(--page) 58%, transparent);
+    --hero-scrim-mid: color-mix(in srgb, var(--page) 48%, transparent);
+    --card-alpha: 82%;
+    --hero-scrim-top: color-mix(in srgb, var(--page) 58%, transparent);
+    --hero-scrim-mid: color-mix(in srgb, var(--page) 48%, transparent);
+    --card-alpha: 82%;
       --bg-glow-2: rgba(255,255,255,0.03);
       --bg-pattern: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNDAiIGhlaWdodD0iMjQwIj48ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMS40IiBvcGFjaXR5PSIwLjA2Ij48cGF0aCBkPSJNLTIwIDQwIFEgNDAgMCAxMDAgNDAgVCAyNjAgNDAiLz48cGF0aCBkPSJNLTIwIDk1IFEgNDAgNTUgMTAwIDk1IFQgMjYwIDk1Ii8+PHBhdGggZD0iTS0yMCAxNTAgUSA0MCAxMTAgMTAwIDE1MCBUIDI2MCAxNTAiLz48cGF0aCBkPSJNLTIwIDIwNSBRIDQwIDE2NSAxMDAgMjA1IFQgMjYwIDIwNSIvPjwvZz48L3N2Zz4=");
     }
@@ -83,19 +92,27 @@
   .wb-note, .ws-card .t, .ws-entries, .sheet-head h3, .sheet-sub, .t-title, textarea, input:not([type]), input[type="text"] { unicode-bidi: plaintext; }
   textarea, input:not([type]), input[type="text"] { text-align: start; }
   body {
-    background:
-      radial-gradient(1000px 520px at 8% -12%, var(--bg-glow-1), transparent 60%),
-      radial-gradient(900px 480px at 105% -5%, var(--bg-glow-2), transparent 55%),
-      var(--bg-pattern),
-      var(--page);
-    background-repeat: no-repeat, no-repeat, repeat, no-repeat;
-    background-attachment: fixed, fixed, fixed, fixed;
+    background: var(--page);
     color: var(--text-primary);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     padding: 0 0 48px;
     min-height: 100vh;
   }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 20px 0; }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .card { background: var(--surface-1); } }
+  .view-title, .hv-date { text-shadow: 0 0 14px var(--page), 0 0 2px var(--page); }
+  /* Forest Trail: a photographic scene at the top of every page that fades into the page colour below the
+     first cards (owner's pick, 2027-01-01). It scrolls with the page. The scrim is heavier at the very top,
+     where the titles sit, so text stays readable in both themes. */
+  body::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: min(640px, 78vh); z-index: -1; pointer-events: none;
+    background:
+      linear-gradient(180deg, var(--hero-scrim-top) 0%, var(--hero-scrim-mid) 38%, color-mix(in srgb, var(--page) 88%, transparent) 72%, var(--page) 100%),
+      url("bg/forest-trail.jpg") center 30% / cover no-repeat;
+    background:
+      linear-gradient(180deg, var(--hero-scrim-top) 0%, var(--hero-scrim-mid) 38%, color-mix(in srgb, var(--page) 88%, transparent) 72%, var(--page) 100%),
+      image-set(url("bg/forest-trail.webp") type("image/webp"), url("bg/forest-trail.jpg") type("image/jpeg")) center 30% / cover no-repeat;
+  }
 
   /* App shell: app bar (brand, desktop tabs, account menu) and, on phones, a bottom tab bar. */
   .appbar { position: sticky; top: 0; z-index: 25; background: color-mix(in srgb, var(--page) 92%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
@@ -140,7 +157,7 @@
   .card-head h2 { margin: 0; }
   .card-head .grow { flex: 1; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .hv-date { margin: 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+  .hv-date { margin: 0; color: var(--text-primary); font-size: 13px; font-weight: 600; }
   .hv-hi { margin-top: 2px; }
   .hv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
   .hv-grid .card { margin: 0; }
@@ -327,7 +344,8 @@
   .cards.single { grid-template-columns: 1fr; }
   @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
   .card {
-    background: var(--surface-1);
+    background: color-mix(in srgb, var(--surface-1) var(--card-alpha), transparent);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     border: 1px solid var(--border); border-radius: 12px;
     padding: 16px;
   }
@@ -715,9 +733,25 @@
   #overlay .mini-tile .value { font-size: 16px; font-weight: 700; }
   #overlay .section-title { font-size: 13px; font-weight: 600; margin: 18px 0 8px; }
   #overlay .chart-note { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
-  #overlay .sticker-preview { background: linear-gradient(135deg, #1e3c64, #0b1220); border-radius: 12px; padding: 14px; text-align: center; }
-  #overlay .sticker-preview img { width: auto; max-width: 100%; max-height: 460px; height: auto; display: inline-block; }
-  #overlay .sticker-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .stk { display: grid; gap: 10px; } .stk [hidden] { display: none !important; }
+  .stk-tpls, .stk-chips, .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .stk-tpls button, .seg button, .stk-chip span { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; }
+  .stk-tpls button[aria-pressed="true"], .seg button[aria-pressed="true"], .stk-chip input:checked + span { background: var(--text-primary); color: var(--page); border-color: var(--text-primary); }
+  .stk-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .stk-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stk-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .stk-row[hidden] { display: none; }
+  .stk-k { font-size: 12px; color: var(--text-muted); min-width: 64px; }
+  .stk-prev { position: relative; border-radius: 14px; padding: 22px; min-height: 180px; display: grid; place-items: center; overflow: hidden; }
+  .stk-prev[data-bg="photo"] { background: linear-gradient(0deg, rgba(0,0,0,.25), rgba(0,0,0,.25)), url("bg/forest-trail.jpg") center 40% / cover; }
+  .stk-prev[data-bg="light"] { background: linear-gradient(160deg, #f8e7cf, #e9d3b4 45%, #b9d4e6); }
+  .stk-prev[data-bg="clear"] { background: repeating-conic-gradient(#d6d3d1 0 25%, #f5f5f4 0 50%) 0 0 / 18px 18px; }
+  .stk-prev img { max-width: 100%; max-height: 340px; width: auto; height: auto; display: block; }
+  .stk-wait { position: absolute; font-size: 12px; color: #fff; background: rgba(0,0,0,.45); padding: 4px 10px; border-radius: 999px; }
+  .stk-wait[hidden] { display: none; }
+  .stk-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .stk-actions[hidden] { display: none; }
+  .primary-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 18px; border-radius: 12px; border: 0; background: var(--accent-strong, #dc2626); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  .primary-btn:disabled { opacity: .55; cursor: default; }
+  .primary-btn:focus-visible, .stk button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #overlay .sticker-msg { font-size: 12px; color: var(--text-muted); }
   #overlay table { width: 100%; border-collapse: collapse; font-size: 12px; }
   #overlay th { text-align: start; font-weight: 600; color: var(--text-muted); padding: 5px 6px; border-bottom: 1px solid var(--baseline); position: sticky; top: 0; background: var(--surface-1); }
@@ -1073,6 +1107,7 @@
 <script src="plan-dates.js"></script>
 <script src="workout-schema.js"></script>
 <script src="ui-icons.js"></script>
+<script src="stickers.js"></script>
 <script>
 "use strict";
 
@@ -4414,33 +4449,118 @@ async function renderSticker(a) {
   return canvas;
 }
 
+// Share sticker (stickers.js): the runner picks a layout, the metrics and white or black lettering, then copies
+// a transparent PNG to paste over their own photo or story. The preview surface is never part of the image.
+function stickerMetrics(a, detail) {
+  const m = [];
+  if (km(a) > 0) m.push({ key: "distance", label: "Distance", value: km(a).toFixed(2), unit: "km" });
+  if (km(a) > 0 && movingSec(a) > 0) m.push({ key: "pace", label: "Avg pace", value: fmtPace(paceOf(a)), unit: "/km" });
+  if (movingSec(a) > 0) m.push({ key: "time", label: a.movingSeconds > 0 ? "Moving time" : "Time", value: fmtDur(movingSec(a)), unit: "" });
+  const elev = (detail?.laps || []).reduce((t, l) => t + (Number(l.elevationGainInMeters) || 0), 0);
+  if (elev > 0) m.push({ key: "elev", label: "Elev gain", value: String(Math.round(elev)), unit: "m" });
+  if (a.averageHeartRateInBeatsPerMinute > 0) m.push({ key: "hr", label: "Avg HR", value: String(Math.round(a.averageHeartRateInBeatsPerMinute)), unit: "bpm" });
+  return m;
+}
+const STK_PREFS_KEY = "rdSticker";
+function stickerPrefs() { try { return JSON.parse(localStorage.getItem(STK_PREFS_KEY)) || {}; } catch { return {}; } }
+function saveStickerPrefs(p) { try { localStorage.setItem(STK_PREFS_KEY, JSON.stringify(p)); } catch {} }
+
 function stickerSectionHtml(a) {
   if (!a || !(km(a) > 0) || sportOf(a) !== "run") return "";
   return `<div class="section-title">Share sticker</div>
-    <div class="sticker-preview"><img id="stickerImg" alt="Stats sticker" hidden></div>
-    <div class="sticker-actions">
-      <button id="copyStickerBtn" class="week-nav-btn" type="button">${ii("clipboard-copy")}Copy sticker</button>
-      <span id="stickerMsg" class="sticker-msg"></span>
+    <div class="stk" id="stk">
+      <div class="stk-tpls" id="stkTpls" role="group" aria-label="Sticker layout"></div>
+      <div class="stk-prev" id="stkPrev" data-bg="photo"><img id="stickerImg" alt="Sticker preview" hidden><span class="stk-wait" id="stkWait">Drawing…</span></div>
+      <div class="stk-row"><span class="stk-k">Preview on</span><div class="seg" role="group" aria-label="Preview background" id="stkBg">
+        <button type="button" data-bg="photo">Dark photo</button><button type="button" data-bg="light">Light photo</button><button type="button" data-bg="clear">Transparent</button></div></div>
+      <div class="stk-row" id="stkMetricsRow"><span class="stk-k">Show</span><div class="stk-chips" id="stkMetrics" role="group" aria-label="Metrics on the sticker"></div></div>
+      <div class="stk-row"><span class="stk-k">Lettering</span><div class="seg" role="group" aria-label="Lettering colour" id="stkInk">
+        <button type="button" data-ink="white">White</button><button type="button" data-ink="black">Black</button></div></div>
+      <div class="stk-actions">
+        <button id="copyStickerBtn" class="primary-btn" type="button">${ii("clipboard-copy")}Copy to clipboard</button>
+        <span id="stickerMsg" class="sticker-msg" role="status" aria-live="polite"></span>
+      </div>
+      <div class="stk-actions" id="stkFallback" hidden>
+        <button id="shareStickerBtn" class="week-nav-btn" type="button" hidden>${ii("share-2")}Share PNG</button>
+        <button id="dlStickerBtn" class="week-nav-btn" type="button">${ii("download")}Download PNG</button>
+      </div>
     </div>`;
 }
 
-function initSticker(a) {
-  const img = document.getElementById("stickerImg"), btn = document.getElementById("copyStickerBtn"), msg = document.getElementById("stickerMsg");
-  if (!img || !btn) return;
-  renderSticker(a).then(c => { img.src = c.toDataURL("image/png"); img.hidden = false; })
-    .catch(() => { msg.textContent = "Couldn't draw the sticker."; });
-  btn.addEventListener("click", async () => {
-    msg.textContent = "";
+function initSticker(a, detail) {
+  const root = document.getElementById("stk");
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  const metrics = stickerMetrics(a, detail), splits = kmSplits(detail?.streams);
+  const tpls = [...templatesFor({ metrics, splits }), { id: "angels", name: "Angels" }]; // the group's original sticker
+  const prefs = stickerPrefs();
+  const st = {
+    tpl: tpls.some(t => t.id === prefs.tpl) ? prefs.tpl : "strip",
+    keys: Array.isArray(prefs.keys) ? prefs.keys : ["distance", "pace", "time"],
+    ink: prefs.ink === "black" ? "black" : "white",
+    bg: ["photo", "light", "clear"].includes(prefs.bg) ? prefs.bg : "photo",
+  };
+  let blob = null, url = null, seq = 0;
+  const canCopy = !!(window.ClipboardItem && navigator.clipboard?.write);
+  const file = () => blob && new File([blob], `rundash-${String(a.activityId).replace(/\W/g, "")}.png`, { type: "image/png" });
+  const canShare = () => { try { return !!(navigator.canShare && blob && navigator.canShare({ files: [file()] })); } catch { return false; } };
+  const showFallback = on => { $("stkFallback").hidden = !on; $("shareStickerBtn").hidden = !canShare(); };
+  if (!canCopy) { $("copyStickerBtn").hidden = true; $("stickerMsg").textContent = "This browser can't copy images. Share or download it instead."; }
+
+  function paint() {
+    $("stkTpls").innerHTML = tpls.map(t => `<button type="button" data-tpl="${t.id}" aria-pressed="${t.id === st.tpl}">${esc(t.name)}</button>`).join("");
+    const usesMetrics = ["strip", "hero", "grid"].includes(st.tpl);
+    $("stkMetricsRow").hidden = !usesMetrics;
+    $("stkMetrics").innerHTML = metrics.map(m => `<label class="stk-chip"><input type="checkbox" data-key="${m.key}" ${st.keys.includes(m.key) ? "checked" : ""}><span>${esc(m.label)}</span></label>`).join("");
+    root.querySelectorAll("#stkInk button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ink === st.ink)));
+    root.querySelectorAll("#stkBg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.bg === st.bg)));
+    root.querySelector("#stkInk").closest(".stk-row").hidden = st.tpl === "angels";
+    $("stkPrev").dataset.bg = st.bg;
+  }
+  async function render() {
+    const my = ++seq; blob = null; $("copyStickerBtn").disabled = true; $("stkWait").hidden = false;
     try {
-      if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error("no image clipboard");
-      // The image is handed over as a promise so Safari still counts this as the tap that started the copy.
-      const blob = renderSticker(a).then(c => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/png")));
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      msg.textContent = "Copied! Paste it onto your photo or story.";
+      const chosen = metrics.filter(m => st.keys.includes(m.key));
+      const canvas = st.tpl === "angels" ? cropSticker(await renderSticker(a)) : drawSticker({ template: st.tpl, metrics: chosen.length ? chosen : metrics.slice(0, 1), splits, ink: st.ink });
+      const b = await new Promise((res, rej) => canvas.toBlob(x => x ? res(x) : rej(new Error("toBlob")), "image/png"));
+      if (my !== seq) return; // a newer choice is already drawing
+      blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
+      const img = $("stickerImg"); img.src = url; img.hidden = false; img.dataset.w = canvas.width; img.dataset.h = canvas.height;
+      $("copyStickerBtn").disabled = false; if (!$("stkFallback").hidden || !canCopy) showFallback(true);
+    } catch { if (my === seq) $("stickerMsg").textContent = "Couldn't draw the sticker."; }
+    finally { if (my === seq) $("stkWait").hidden = true; }
+  }
+  const changed = () => { saveStickerPrefs(st); $("stickerMsg").textContent = canCopy ? "" : $("stickerMsg").textContent; paint(); render(); };
+  root.addEventListener("click", e => {
+    const t = e.target.closest("[data-tpl]"); if (t) { st.tpl = t.dataset.tpl; changed(); return; }
+    const k = e.target.closest("[data-ink]"); if (k) { st.ink = k.dataset.ink; changed(); return; }
+    const g = e.target.closest("#stkBg [data-bg]"); if (g) { st.bg = g.dataset.bg; saveStickerPrefs(st); paint(); }
+  });
+  root.addEventListener("change", e => {
+    const c = e.target.closest("[data-key]"); if (!c) return;
+    const on = metrics.filter(m => (m.key === c.dataset.key ? c.checked : st.keys.includes(m.key))).map(m => m.key);
+    if (!on.length) { c.checked = true; return; } // keep at least one metric
+    st.keys = on; changed();
+  });
+  $("copyStickerBtn").addEventListener("click", async () => {
+    const msg = $("stickerMsg"); msg.textContent = "";
+    if (!blob) return;
+    try {
+      // The image goes in as an already drawn blob, inside this tap, so Safari counts the tap as the permission.
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": Promise.resolve(blob) })]);
+      msg.textContent = "Copied. Paste it onto your photo or story."; // only once the write has really finished
     } catch {
-      msg.textContent = "Couldn't copy on this device — press and hold the sticker above to save or copy it.";
+      msg.textContent = "Couldn't copy the image on this device. Share or download it instead.";
+      showFallback(true);
     }
   });
+  $("shareStickerBtn").addEventListener("click", async () => {
+    try { await navigator.share({ files: [file()] }); } catch (e) { if (e?.name !== "AbortError") $("stickerMsg").textContent = "Couldn't open sharing. Download it instead."; }
+  });
+  $("dlStickerBtn").addEventListener("click", () => {
+    if (!url) return; const l = document.createElement("a"); l.href = url; l.download = file().name; document.body.appendChild(l); l.click(); l.remove();
+  });
+  paint(); render();
 }
 
 async function openDetail(activityId) {
@@ -4473,7 +4593,7 @@ async function openDetail(activityId) {
       Details are only kept for the last 20 runs — rerun <code>node fetch-data.js</code> if this is a new run.</div>
       ${recordBannerHtml(activityId)}${groupResultsHtml(activityId)}${stickerSectionHtml(a)}
       <div id="engagement"></div>`;
-    initSticker(a);
+    initSticker(a, null);
     loadEngagement(activityId);
     return;
   }
@@ -4518,7 +4638,7 @@ async function openDetail(activityId) {
     `<div class="section-title">Laps (${detail.laps?.length || 0})</div>${lapsHtml}` +
     chartsHtml +
     `<div id="engagement"></div>`;
-  initSticker(a);
+  initSticker(a, detail);
   loadEngagement(activityId);
   if (routeOf(detail)) drawRouteMap(document.getElementById("routeMap"), routeOf(detail));
 }
