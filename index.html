@@ -167,6 +167,14 @@
   .hv-big { display: block; font-size: 28px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
   .hv-big small { font-size: 14px; font-weight: 600; color: var(--text-secondary); }
   .hv-meta { display: block; color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .hv-mini { display: flex; gap: 5px; height: 64px; margin-top: 12px; }
+  .hv-mini-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  .hv-mini-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+  .hv-mini-bar { width: 100%; border-radius: 4px 4px 2px 2px; background: var(--accent-soft, color-mix(in srgb, var(--accent) 30%, transparent)); }
+  .hv-mini-col.today .hv-mini-bar { background: var(--accent); }
+  .hv-mini-bar.none { background: none; border: 1px dashed var(--border); }
+  .hv-mini-col span { font-size: 10px; color: var(--text-muted); line-height: 1; }
+  .hv-mini-col.today span { color: var(--text-primary); font-weight: 700; }
   .hv-list { display: grid; gap: 4px; }
   .hv-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 6px; border-radius: 10px; }
   button.hv-item, .hv-last { cursor: pointer; }
@@ -1840,6 +1848,17 @@ function hvWeekChartHtml(me, today) {
     <p class="sr-only">${esc(summary)}: ${days.map(x => `${dayName(x.d)} ${x.known ? fmtKm(x.km) + " km" : "no data"}`).join(", ")}.</p>
     <div class="hv-bars">${bars}</div><p class="sub hv-foot" aria-hidden="true">${esc(summary)}</p></div>`;
 }
+// A small 7-day bar chart for a Home card: one bar per day ending today, today in the accent colour, a day with
+// no synced value drawn as an empty outline (not a 0). `fmt` writes a value for the bar's title and the summary.
+function hvMiniBars(days, fmt, what) {
+  const max = Math.max(...days.map(d => d.v || 0), 1);
+  const letter = ymd => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "narrow", timeZone: "UTC" });
+  const known = days.filter(d => d.v != null);
+  const summary = known.length ? `${what}, last 7 days: ` + days.map(d => `${new Date(d.d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${d.v != null ? fmt(d.v) : "no data"}`).join(", ") : `${what}: no data for the last 7 days`;
+  return `<div class="hv-mini" aria-hidden="true">${days.map(d => `<div class="hv-mini-col${d.today ? " today" : ""}" title="${esc(d.d)}: ${d.v != null ? esc(fmt(d.v)) : "no data"}">
+      <div class="hv-mini-track"><div class="hv-mini-bar${d.v == null ? " none" : ""}" style="height:${d.v != null ? Math.max(6, Math.round(d.v / max * 100)) : 100}%"></div></div>
+      <span>${letter(d.d)}</span></div>`).join("")}</div><span class="sr-only">${esc(summary)}</span>`;
+}
 // Whose Home is shown: picked with the runner buttons on the page; a signed-in runner starts on themselves.
 let homeRunnerId = null;
 function homeRunner() {
@@ -1874,7 +1893,12 @@ function renderHomeView() {
   const avg = week.length ? Math.round(week.reduce((t, x) => t + x.steps, 0) / week.length) : null;
   const avgLabel = avg ? `${week.length === 7 ? "7-day average" : `Average of ${week.length} day${week.length > 1 ? "s" : ""}`} ${avg.toLocaleString("en-US")}` : "";
   const night = SLEEP.filter(x => x.ownerId === me && x.sleepSecs > 0 && x.date >= PD.addDays(today, -1)).sort((x, y) => y.date.localeCompare(x.date))[0];
-  const small = (ic, title, body) => `<div class="card hv-card hv-small"><div class="card-head">${icon(ic, 16)}<h2 class="grow">${title}</h2></div>${body}</div>`;
+  const last7 = [6, 5, 4, 3, 2, 1, 0].map(n => PD.addDays(today, -n));
+  const stepDays = last7.map(d => ({ d, today: d === today, v: STEPS.find(x => x.ownerId === me && x.date === d)?.steps ?? null }));
+  const sleepDays = last7.map(d => ({ d, today: d === today, v: (SLEEP.find(x => x.ownerId === me && x.date === d && x.sleepSecs > 0)?.sleepSecs ?? null) }));
+  const stepsChart = stepDays.some(x => x.v != null) ? hvMiniBars(stepDays, v => v.toLocaleString("en-US") + " steps", "Steps") : "";
+  const sleepChart = sleepDays.some(x => x.v != null) ? hvMiniBars(sleepDays, v => fmtHoursMin(v / 3600), "Sleep") : "";
+  const small = (ic, title, body, chart = "") => `<div class="card hv-card hv-small"><div class="card-head">${icon(ic, 16)}<h2 class="grow">${title}</h2></div>${body}${chart}</div>`;
   const dateLine = new Date(today + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
   // Runner buttons, as on the other screens: the signed-in runner first.
   const order = [...RUNNERS].sort((x, y) => (y.id === myRunner()) - (x.id === myRunner()));
@@ -1885,8 +1909,8 @@ function renderHomeView() {
       <div class="card hv-card hv-wide"><div class="card-head">${icon("calendar-days", 18)}<h2 class="grow">Today</h2></div>
         <div class="hv-list">${planned}${done || noneYet}</div>${lastLink}</div>
       ${hvWeekChartHtml(me, today)}
-      ${small("footprints", "Steps today", stepRow ? `<span class="hv-big">${stepRow.steps.toLocaleString("en-US")}</span><span class="hv-meta">${avg ? avgLabel : "No earlier days yet"}</span>` : `<span class="hv-big">–</span><span class="hv-meta">${avg ? `No steps synced for today yet · ${avgLabel}` : "No step data"}</span>`)}
-      ${small("moon", "Last night", night ? `<span class="hv-big">${fmtHoursMin(night.sleepSecs / 3600).replace(" hours", "")}<small> h</small></span><span class="hv-meta">Sleep</span>` : `<span class="hv-big">–</span><span class="hv-meta">No sleep synced for last night</span>`)}
+      ${small("footprints", "Steps today", stepRow ? `<span class="hv-big">${stepRow.steps.toLocaleString("en-US")}</span><span class="hv-meta">${avg ? avgLabel : "No earlier days yet"}</span>` : `<span class="hv-big">–</span><span class="hv-meta">${avg ? `No steps synced for today yet · ${avgLabel}` : "No step data"}</span>`, stepsChart)}
+      ${small("moon", "Last night", night ? `<span class="hv-big">${fmtHoursMin(night.sleepSecs / 3600).replace(" hours", "")}<small> h</small></span><span class="hv-meta">Sleep</span>` : `<span class="hv-big">–</span><span class="hv-meta">No sleep synced for last night</span>`, sleepChart)}
       ${hvThresholdsHtml(me)}
     </div>`;
 }
